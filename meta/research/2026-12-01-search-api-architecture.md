@@ -1021,7 +1021,7 @@ Four suites, all run in containers through `make` (section 6.6):
 | **Evaluation** (`make test-eval`) | Search *quality* on a labelled dataset | The real stack | Minutes |
 
 **Coverage:** `pytest-cov` across unit + component, with a **90% minimum**
-(`--cov-fail-under=90`); `make check` fails below it.
+(`fail_under = 90` in `pyproject.toml`); `make check` fails below it.
 
 ### 7.1 Unit tests (core logic)
 
