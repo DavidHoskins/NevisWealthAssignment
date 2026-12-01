@@ -3,7 +3,7 @@ date: "2026-12-01T21:00:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0005"
-status: draft
+status: complete
 ---
 
 # 0005: App Skeleton and Test Layout Implementation Plan
@@ -154,6 +154,27 @@ from pathlib import Path
 
 import pytest
 
+TESTS_DIR = Path(__file__).parent
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    for item in items:
+        item.add_marker(item.path.relative_to(TESTS_DIR).parts[0])
+```
+
+Notes (for the user; the file itself has no comments, rule 1):
+
+- pytest calls this hook once, after collecting every test. Each test gets
+  the marker named by the first folder under `tests/`, so
+  `pytest -m component` selects exactly `tests/component/`.
+- Every test gets the marker named by its first folder under `tests/`.
+  `--strict-markers` rejects any folder that isn't a registered marker, so a
+  stray test stops the run with an internal error naming it.
+- A hook may declare only the arguments it uses (`items`).
+
+Amended after the Phase 4 simplify pass. Original code and note:
+
+```python
 SUITES = ("unit", "component", "integration", "evaluation")
 TESTS_DIR = Path(__file__).parent
 
@@ -165,14 +186,19 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             item.add_marker(suite)
 ```
 
-Notes (for the user; the file itself has no comments, rule 1):
-
-- pytest calls this hook once, after collecting every test. Each test gets
-  the marker named by the first folder under `tests/`, so
-  `pytest -m component` selects exactly `tests/component/`.
+```
 - The marker names match the ones registered in `pyproject.toml`, and
   `--strict-markers` would reject a typo.
-- A hook may declare only the arguments it uses (`items`).
+```
+
+Why: `SUITES` repeated the `markers` list in `pyproject.toml`, and its guard
+left any test outside the four folders (directly in `tests/`, or in a
+misspelled folder) unmarked. Plain `pytest` ran it, but every `-m` selection,
+and so every 0006 `make test-*` target, skipped it silently. Without the
+guard, `--strict-markers` rejects such a test (exit code 3, ending
+`'<name>' not found in `markers` configuration option`), so
+`pyproject.toml` is the only list of suites. Evidence is in the validation
+file's simplify section.
 
 #### 3. Component client fixture
 
@@ -302,9 +328,9 @@ Why:
 
 #### Manual Verification:
 
-- [ ] The user reviews the tests and confirms they cover the ticket's
+- [x] The user reviews the tests and confirms they cover the ticket's
       acceptance criteria.
-- [ ] The agent commits the tests after the user's OK.
+- [x] The agent commits the tests after the user's OK.
 
 ---
 
@@ -349,8 +375,9 @@ Notes:
 
 #### Manual Verification:
 
-- [ ] The user runs `pytest` and sees it pass.
-- [ ] The agent commits `app/main.py` after the user's OK.
+- [x] The user runs `pytest` and sees it pass (run by the agent at the user's
+      request).
+- [x] The agent commits `app/main.py` after the user's OK.
 
 ---
 
@@ -391,11 +418,11 @@ port is published and nothing is needed on the host.
 
 #### Automated Verification (agent runs, results recorded):
 
-- [ ] Before: the container exits at once, `docker exec` fails (container
+- [x] Before: the container exits at once, `docker exec` fails (container
       not running), and the logs show `Could not import module "app.main"`.
-- [ ] After: `200` and the OpenAPI document; the logs show uvicorn's startup
+- [x] After: `200` and the OpenAPI document; the logs show uvicorn's startup
       lines and the `GET /openapi.json` request.
-- [ ] No `nevis-smoke` container is left (`docker ps -a`).
+- [x] No `nevis-smoke` container is left (`docker ps -a`).
 
 ---
 

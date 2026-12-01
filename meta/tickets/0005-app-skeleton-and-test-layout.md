@@ -4,7 +4,7 @@ title: "App Skeleton and Test Layout"
 date: "2026-12-01T17:19:41+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0001"
 tags: [scaffolding, fastapi, testing]
@@ -13,7 +13,7 @@ tags: [scaffolding, fastapi, testing]
 # 0005: App Skeleton and Test Layout
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -44,13 +44,13 @@ can call.
 
 ## Acceptance Criteria
 
-- [ ] Given the app, when `GET /openapi.json` is called, then it returns `200`
+- [x] Given the app, when `GET /openapi.json` is called, then it returns `200`
       with a valid OpenAPI document.
-- [ ] Given the app, when `GET /docs` is called, then it returns `200` HTML.
-- [ ] Given the app, when an unknown path is called, then it returns `404`.
-- [ ] `create_app()` returns a new app each call (no shared global state
+- [x] Given the app, when `GET /docs` is called, then it returns `200` HTML.
+- [x] Given the app, when an unknown path is called, then it returns `404`.
+- [x] `create_app()` returns a new app each call (no shared global state
       between tests).
-- [ ] The tests pass with `mypy --strict` and ruff clean.
+- [x] The tests pass with `mypy --strict` and ruff clean.
 
 ## Open Questions
 
