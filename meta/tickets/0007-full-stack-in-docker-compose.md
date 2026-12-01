@@ -36,18 +36,19 @@ exact tags and digests (8.1). OpenSearch security is off locally (8.5).
   2 GB heap; named data volume; health check on `_cluster/health`.
 - `ollama`: `ollama/ollama:0.40.19` pinned by digest; named model volume;
   health check with `ollama list`.
-- `api`: the `runtime` image; starts after `opensearch` is healthy; reads
-  `.env`.
+- `api`: the `runtime` image; starts after `opensearch` and `ollama` are
+  healthy; reads `.env` if present (`required: false`).
 - Networks `search` (`api`, `opensearch`) and `llm` (`api`, `ollama`); not
   `internal`, since both services download models.
 - Ports bound to `127.0.0.1` only: `8000`, `9200`, `11434`.
 - `.env.example` with the variables needed so far, and a placeholder for
   `API_KEYS`.
 - `Makefile` targets: `env` (creates `.env` from `.env.example` with a random
-  `API_KEYS` value, never overwrites), `up`, `down`, `clean`
-  (`docker compose down -v`), `logs`, `ps`.
-- The `tools` service from 0006 is unaffected and needs none of these
-  services.
+  `API_KEYS` value, never overwrites), `up` (`docker compose up -d --build
+  --wait`), `down`, `clean` (`docker compose down -v`), `logs`, `ps`.
+- The `tools` service from 0006 needs none of these services. It goes in a
+  `tools` profile so `make up` doesn't start it; `make build` builds `tools`
+  and `api`.
 - The README gets a "Running the stack" section, stating that security is off
   and this setup is **for local use only**.
 

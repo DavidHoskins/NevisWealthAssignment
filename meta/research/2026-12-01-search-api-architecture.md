@@ -150,8 +150,8 @@ user before going ahead.
 | Service | Image | Role |
 |---|---|---|
 | `opensearch` | `opensearchproject/opensearch:3.10.1` | Data store, search engine and embedding model. Single node, security plugin **off locally, on for deployment** (8.5), 2 GB heap, data kept in a named volume, health check on `_cluster/health` |
-| `ollama` | `ollama/ollama` (stock image) | Local LLM for summaries (`qwen2.5:1.5b`, configurable). Model files kept in a named volume, so the startup download happens once |
-| `api` | Built from this repo (`Dockerfile`) | FastAPI on `:8000`. Starts after `opensearch` reports healthy |
+| `ollama` | `ollama/ollama:0.40.19` | Local LLM for summaries (`qwen2.5:1.5b`, configurable). Model files kept in a named volume, so the startup download happens once |
+| `api` | Built from this repo (`Dockerfile`) | FastAPI on `:8000`. Starts after `opensearch` and `ollama` report healthy |
 
 ### 1.2 Startup: check, then initialise
 
@@ -938,7 +938,7 @@ which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
 | `make certs` | **Deployment:** create the CA plus node and admin TLS certificates in `certs/`, with openssl in a container (won't overwrite) |
 | `make deploy-env` | **Deployment:** generate OpenSearch passwords and `internal_users.yml` with bcrypt hashes (won't overwrite) |
 | `make test-deploy-smoke` | Bring up the deployment configuration (security on) locally and run the security checks (8.5) |
-| `make up` / `make down` | Start / stop the stack (opensearch, ollama, api) |
+| `make up` / `make down` | Build `api` and start the stack (opensearch, ollama, api), waiting until it's healthy / stop it |
 | `make clean` | `docker compose down -v`: **wipes all data and models** (the development reset, section 1.2) |
 | `make logs`, `make ps` | Follow logs; show service status |
 | `make test-unit` | Unit tests (`tools` container, no services needed) |
@@ -954,7 +954,8 @@ which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
 | `make help` | List the targets (the default target) |
 
 - **`tools` service:** the `dev` image target, with the repo bind-mounted,
-  used by every non-runtime target (`docker compose run --rm tools …`).
+  used by every non-runtime target (`docker compose run --rm tools …`). It
+  is in a `tools` profile, so `make up` doesn't start it.
 - **Line endings:** a `.gitattributes` with `* text=auto eol=lf` is added
   before any code. Git on Windows otherwise converts files to CRLF on
   checkout, which breaks the Makefile, shell scripts and `.env` inside the
