@@ -109,9 +109,11 @@ uvc 'printf ... > /tmp/probe.py && uvx mypy==2.4.1 /tmp/probe.py'
 
 #### Automated Verification (results recorded):
 
-- [ ] The three `uv` commands fail because there is no `pyproject.toml`.
-- [ ] ruff shows no `Settings path`, target version `none`, line length 88.
-- [ ] mypy reports no errors on the probe file (strict not applied).
+- [x] The three `uv` commands fail because there is no `pyproject.toml`.
+      Found: `uv lock --check` and `uv sync` fail; `uv run python --version`
+      passes, because outside a project uv runs the image's Python.
+- [x] ruff shows no `Settings path`, target version `none`, line length 88.
+- [x] mypy reports no errors on the probe file (strict not applied).
 
 ---
 
@@ -151,7 +153,6 @@ dev = [
 package = false
 
 [tool.ruff]
-target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
@@ -160,14 +161,10 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "RUF", "ASYNC", "PT", "S"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
 
-[tool.ruff.lint.isort]
-known-first-party = ["app"]
-
 [tool.ruff.format]
 line-ending = "lf"
 
 [tool.mypy]
-python_version = "3.12"
 strict = true
 files = ["app", "tests"]
 plugins = ["pydantic.mypy"]
@@ -209,6 +206,11 @@ Notes:
 - `package = false`: uv installs the dependencies only. `app` is imported
   from the working directory (`pythonpath = ["."]` for pytest; uvicorn runs
   from the app directory in 0004).
+- No `target-version`, `python_version` or `known-first-party`: ruff takes
+  the target from `requires-python`, mypy uses the environment's 3.12, and
+  ruff finds `app/` at the root as first-party. A Python bump changes only
+  `requires-python` and the base image (removed in the Phase 4 simplify
+  pass).
 - `pydantic.mypy` lets mypy check Pydantic model constructors under strict.
 - `filterwarnings = ["error"]` makes deprecations fail tests (ADR-0008,
   design 6.3).
@@ -218,7 +220,7 @@ Notes:
 
 #### Manual Verification:
 
-- [ ] User reviews `pyproject.toml` before the lock is generated.
+- [x] User reviews `pyproject.toml` before the lock is generated.
 
 ---
 
@@ -237,23 +239,29 @@ it with `--frozen`.
 
 #### Automated Verification (results recorded):
 
-- [ ] `uvc 'uv lock --check'` exits 0.
-- [ ] `uvc 'uv sync --frozen --no-build'` exits 0 (no source builds) and
+- [x] `uvc 'uv lock --check'` exits 0.
+- [x] `uvc 'uv sync --frozen --no-build'` exits 0 (no source builds) and
       installs all 14 direct dependencies.
-- [ ] `uvc 'uv sync --frozen --no-build && uv run python --version'` prints
+- [x] `uvc 'uv sync --frozen --no-build && uv run python --version'` prints
       `Python 3.12.x`.
-- [ ] `uvc 'uv sync --frozen --no-build && uv run ruff check --show-settings /tmp/probe.py | grep ...'`
+- [x] `uvc 'uv sync --frozen --no-build && uv run ruff check --show-settings /tmp/probe.py | grep ...'`
       shows `Settings path: "/src/pyproject.toml"`, target version 3.12, line
       length 100.
-- [ ] `uvc 'uv sync --frozen --no-build && uv run mypy /tmp/probe.py'` fails
-      with `no-untyped-def` (strict read from config) and loads the pydantic
-      plugin without error.
-- [ ] `uvc 'uv sync --frozen --no-build && uv run pytest --markers'` lists
+- [x] `uvc 'uv sync --frozen --no-build && uv run mypy --cache-dir /tmp/mypy_cache /tmp/probe.py'`
+      fails with `no-untyped-def` (strict read from config) and loads the
+      pydantic plugin without error. `--cache-dir` keeps `.mypy_cache/` out of
+      the repo.
+- [x] `uvc 'uv sync --frozen --no-build && uv run pytest --markers .'` lists
       the four markers and gives no config error under `--strict-config`.
-- [ ] `uvc 'uv sync --frozen --no-build && uv run coverage debug config'`
+      The `.` skips `testpaths`: until 0005 creates `tests/`, a bare `pytest`
+      fails because `filterwarnings = ["error"]` turns the empty-testpaths
+      warning into an error.
+- [x] `uvc 'uv sync --frozen --no-build && uv run coverage debug config'`
       shows `branch: True`, `fail_under: 90.0`, `source: ['app']`.
-- [ ] `ls -ln uv.lock` shows the WSL user's UID; `ls -d .venv` fails.
-- [ ] `git ls-files --eol pyproject.toml uv.lock` (after `git add`) shows
+- [x] `ls -ln uv.lock` shows the WSL user's UID; `ls -d .venv` fails. On
+      `/mnt/f` (drvfs) every file shows UID 1000, so the UID check is weak
+      there; `-u` on `docker run` is what prevents root-owned files.
+- [x] `git ls-files --eol pyproject.toml uv.lock` (after `git add`) shows
       `i/lf w/lf`.
 
 ---

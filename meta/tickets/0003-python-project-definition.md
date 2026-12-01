@@ -39,8 +39,9 @@ Python is held at 3.12 because opensearch-py only declares and tests up to
   `pytest-cov`, `respx`, `ruff`, `mypy`.
 - Versions are the ones in the table in section 6.3 of the design, or the
   latest that still resolve on 3.12.
-- ruff: `target-version = "py312"`, lint and format settings.
-- mypy: `strict = true`, `python_version = "3.12"`.
+- ruff: lint and format settings; the target version comes from
+  `requires-python`.
+- mypy: `strict = true`; the Python version is the environment's 3.12.
 - pytest: test paths, `asyncio_mode`, markers for `unit`, `component`,
   `integration`, `evaluation`.
 - coverage: source `app`, `fail_under = 90` for unit + component runs.

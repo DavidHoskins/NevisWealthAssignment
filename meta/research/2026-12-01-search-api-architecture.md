@@ -866,8 +866,9 @@ Language :: Python :: 3.x" labels, fetched in a container):
 is then a one-line change (`python:3.x-slim`, `requires-python`), checked by
 the full test suite.
 
-Pinned as `requires-python = ">=3.12,<3.13"`, the `python:3.12-slim` base
-image, ruff `target-version = "py312"` and mypy `python_version = "3.12"`.
+Pinned as `requires-python = ">=3.12,<3.13"` and the `python:3.12-slim` base
+image. ruff takes its target version from `requires-python`, and mypy checks
+against the Python it runs on.
 
 ### 6.4 Dependencies and code quality
 
