@@ -45,6 +45,8 @@ lint, type check, unit and component tests, with a 90% coverage minimum (7).
     flag
   - `lock`: regenerate `uv.lock` in the container
   - `help` (default): lists the targets
+- ruff is limited to code: `extend-exclude = ["*.md"]` under `[tool.ruff]`
+  in `pyproject.toml`, so `make format` never rewrites Markdown.
 - Every target fails with a non-zero exit code when its check fails.
 - The README gets a "Developer workflow" section listing these targets.
 
@@ -55,6 +57,8 @@ lint, type check, unit and component tests, with a 90% coverage minimum (7).
 - [ ] Given a deliberate type error, `make typecheck` and `make check` fail.
 - [ ] Given coverage below 90%, `make check` fails.
 - [ ] `make test-unit` and `make test-component` run only their own suite.
+- [ ] Given a badly formatted ` ```python ` block in a Markdown file, `make
+      format` leaves it unchanged, and ruff checks only `.py` files.
 - [ ] Files written by the container (caches, formatted code, `uv.lock`) are
       owned by the WSL user, not root.
 
@@ -84,6 +88,19 @@ lint, type check, unit and component tests, with a 90% coverage minimum (7).
 - The `dev` image (0004) sets both, with the virtualenv in `/opt/venv`,
   owned by root and on `PATH`. Run the tools directly (`pytest`, `ruff`,
   `mypy`); `uv run` would try to sync `/opt/venv` as the WSL user and fail.
+- ruff 0.17 formats ` ```python ` blocks inside `.md` files by default
+  (found in 0005: `ruff format --check` covered 39 files, 11 `.py` and 28
+  `.md`, while `ruff check` covered only the `.py` files). Without the
+  exclude, `make format` would rewrite Python snippets in `CLAUDE.md` and
+  `meta/`, including the validation records and the verbatim "original"
+  snippets kept in plans for auditing. Blocks that aren't valid Python are
+  skipped. `extend-exclude` keeps ruff's default excludes. This is a config
+  change with no code to test, so it's verified by commands before and
+  after (CLAUDE.md rule 3), for example `ruff format --check` file counts.
+- `test-unit` and `test-component` select with `-m unit` and `-m component`.
+  `tests/conftest.py` (0005) marks every test with its first folder under
+  `tests/`, and `--strict-markers` stops the run (exit 3) for a test outside
+  a registered suite folder.
 
 ## Drafting Notes
 
