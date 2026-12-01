@@ -81,6 +81,9 @@ lint, type check, unit and component tests, with a 90% coverage minimum (7).
 - `lock` replaces 0003's one-off `docker run`, which runs as the WSL user
   with `UV_PYTHON_DOWNLOADS=never` (so uv uses the image's 3.12) and
   `UV_PROJECT_ENVIRONMENT` outside the repo. Keep both settings.
+- The `dev` image (0004) sets both, with the virtualenv in `/opt/venv`,
+  owned by root and on `PATH`. Run the tools directly (`pytest`, `ruff`,
+  `mypy`); `uv run` would try to sync `/opt/venv` as the WSL user and fail.
 
 ## Drafting Notes
 

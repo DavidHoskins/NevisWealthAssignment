@@ -974,10 +974,6 @@ All runtime settings are environment variables, loaded and validated by
 | `OPENSEARCH_USERNAME` | _(unset locally)_ | App user (`nevis_app`) in deployment |
 | `OPENSEARCH_PASSWORD` | _(unset locally)_ | App user password in deployment |
 | `OPENSEARCH_CA_CERT` | _(unset locally)_ | CA for verifying OpenSearch's certificate in deployment |
-
-**Validation:** if `OPENSEARCH_URL` is `https://`, then username, password and
-CA certificate are **required** and certificate verification is always on;
-startup fails otherwise (ADR-0008). There's no "skip verify" option.
 | `OPENSEARCH_STARTUP_TIMEOUT_SECONDS` | `120` | Longest wait for cluster health at startup |
 | `EMBEDDING_MODEL_NAME` | `huggingface/sentence-transformers/all-MiniLM-L6-v2` | Pretrained model registered in ML Commons |
 | `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` | `300` | Longest wait for model register/deploy tasks |
@@ -1000,6 +996,10 @@ startup fails otherwise (ADR-0008). There's no "skip verify" option.
 | `LOG_REDACT_FIELDS` | `email:mask,first_name,last_name,description,social_links,title,content,summary,q` | Sensitive log fields and their strategy (`mask`/`redact`/`hash`; default `redact`) |
 | `LOG_REDACT_HMAC_KEY` | _(unset)_ | Secret for the `hash` strategy; startup fails if `hash` is used without it |
 | `API_KEYS` | _(required)_ | Comma-separated API keys; startup fails if empty. `make env` writes a random development key into `.env` (8.4) |
+
+**Validation:** if `OPENSEARCH_URL` is `https://`, then username, password and
+CA certificate are **required** and certificate verification is always on;
+startup fails otherwise (ADR-0008). There's no "skip verify" option.
 
 **Not environment variables, on purpose:** chunk size and overlap, hybrid
 weights, analyzers, and vector settings live in the **versioned**

@@ -35,9 +35,14 @@ image; the `api` service uses `runtime` (6.1).
   `uv.lock` with `--frozen`.
 - Layer order: dependencies first, then app code, so code changes don't
   reinstall dependencies.
-- `dev` target: runtime and dev dependencies.
-- `runtime` target: runtime dependencies only, runs as a non-root user,
-  starts `uvicorn app.main:app` on `0.0.0.0:8000`.
+- The virtualenv is outside the working directory (`/opt/venv`), so the
+  `tools` bind mount (0006) doesn't hide it.
+- `dev` target: runtime and dev dependencies, no app code (the repo is
+  bind-mounted).
+- `runtime` target: runtime dependencies and `app/` only, no uv, runs as a
+  non-root user, starts `uvicorn app.main:app` on `0.0.0.0:8000`.
+- An empty `app/__init__.py` is added, so `runtime` can copy `app/` before
+  0005 fills it.
 - No secrets or `.env` in any layer.
 
 ## Acceptance Criteria
@@ -64,7 +69,7 @@ image; the `api` service uses `runtime` (6.1).
 
 ## Assumptions
 
-- `app/main.py` doesn't exist yet, so the `runtime` image is built and
+- `app/main.py` doesn't exist yet (0005), so the `runtime` image is built and
   checked here but only started in 0007.
 
 ## Technical Notes

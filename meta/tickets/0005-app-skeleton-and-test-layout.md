@@ -32,6 +32,7 @@ can call.
 ## Requirements
 
 - `app/main.py` with `create_app() -> FastAPI` and a module-level `app`.
+  The empty `app/__init__.py` already exists (0004).
 - Only the packages needed now are created; the rest of the 6.1 tree is added
   by the tickets that fill it.
 - `tests/unit/`, `tests/component/`, `tests/integration/`, `tests/evaluation/`,
@@ -68,7 +69,8 @@ can call.
 ## Technical Notes
 
 - Until 0006 adds `make test-component`, the tests are run with
-  `docker run` of the `dev` image.
+  `docker run` of the `dev` image, with the repo bind-mounted (the image
+  holds no code).
 
 ## Drafting Notes
 
