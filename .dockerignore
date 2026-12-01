@@ -1,0 +1,32 @@
+.git
+.env
+certs
+opensearch/security/internal_users.yml
+meta
+.claude
+CLAUDE.md
+Nevis - Backend Home Assignment.pdf
+Nevis - Assignment.txt
+
+**/__pycache__
+**/.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+.coverage.*
+htmlcov
+coverage.xml
+.venv
+**/*.egg-info
+build
+dist
+
+**/.terraform
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfvars
+
+.vscode
+.idea
+**/.DS_Store
+**/Thumbs.db

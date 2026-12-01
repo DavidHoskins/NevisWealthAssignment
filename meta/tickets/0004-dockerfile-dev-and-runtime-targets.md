@@ -49,6 +49,9 @@ image; the `api` service uses `runtime` (6.1).
       `mypy` are not importable or on `PATH`).
 - [ ] Changing a file under `app/` and rebuilding reuses the cached dependency
       layer.
+- [ ] The build context honours `.dockerignore` (0002):
+      a throwaway `COPY . /ctx` build shows none of: `.git`, `.env`, `certs/`,
+      `meta/`, `.claude/`, `CLAUDE.md`, assignment PDF or `.txt`.
 
 ## Open Questions
 

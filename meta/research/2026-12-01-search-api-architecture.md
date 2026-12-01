@@ -1261,7 +1261,7 @@ its TLS private keys ship publicly in the image.
    container and loaded on first start:
    - `config.yml`: basic-auth backend (built-in users)
    - `roles.yml`, `roles_mapping.yml`: committed
-   - `internal_users.yml`: **generated** by `make env` from a template, with
+   - `internal_users.yml`: **generated** by `make deploy-env` from a template, with
      bcrypt password hashes (git-ignored)
 3. **Users:**
 

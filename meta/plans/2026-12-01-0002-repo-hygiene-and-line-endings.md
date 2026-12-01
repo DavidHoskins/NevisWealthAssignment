@@ -105,9 +105,9 @@ sha256sum "Nevis - Backend Home Assignment.pdf"
 
 #### Automated Verification (results recorded):
 
-- [ ] The first command lists the 11 `w/crlf` files.
-- [ ] `git check-ignore` prints nothing and exits 1.
-- [ ] The PDF hash matches the baseline above.
+- [x] The first command lists the 11 `w/crlf` files.
+- [x] `git check-ignore` prints nothing and exits 1.
+- [x] The PDF hash matches the baseline above.
 
 ---
 
@@ -138,14 +138,14 @@ git add --renormalize .
 
 #### Automated Verification:
 
-- [ ] `git ls-files --eol | grep -v 'w/lf\|w/none\|w/-text'` prints nothing.
-- [ ] `git ls-files --eol | grep -c 'attr/text=auto eol=lf'` equals the
+- [x] `git ls-files --eol | grep -v 'w/lf\|w/none\|w/-text'` prints nothing.
+- [x] `git ls-files --eol | grep -c 'attr/text=auto eol=lf'` equals the
       number of non-PDF files.
-- [ ] `git check-attr binary -- "Nevis - Backend Home Assignment.pdf"` shows
+- [x] `git check-attr binary -- "Nevis - Backend Home Assignment.pdf"` shows
       `binary: set`.
-- [ ] `git status --short` shows only `?? .gitattributes` (renormalize
+- [x] `git status --short` shows only `?? .gitattributes` (renormalize
       changed nothing).
-- [ ] `sha256sum` of the PDF matches the baseline; `git diff -- '*.pdf'` is
+- [x] `sha256sum` of the PDF matches the baseline; `git diff -- '*.pdf'` is
       empty.
 
 #### Automated Verification (agent runs after the user commits):
@@ -201,10 +201,10 @@ inside `app/` is never ignored by accident.
 
 #### Automated Verification:
 
-- [ ] The Phase 1 `git check-ignore -v …` command lists all 24 paths.
-- [ ] `git check-ignore .env.example` exits 1 (the template stays tracked).
-- [ ] `git check-ignore app/build/x` exits 1 (anchoring works).
-- [ ] `git status --short --ignored` lists no tracked file as ignored.
+- [x] The Phase 1 `git check-ignore -v …` command lists all 24 paths.
+- [x] `git check-ignore .env.example` exits 1 (the template stays tracked).
+- [x] `git check-ignore app/build/x` exits 1 (anchoring works).
+- [x] `git status --short --ignored` lists no tracked file as ignored.
 
 ---
 
@@ -259,8 +259,8 @@ depth.
 **Changes**: add to Acceptance Criteria:
 
 ```markdown
-- [ ] The build context excludes everything in `.dockerignore` (0002):
-      a throwaway `COPY . /ctx` build shows no `.git`, `.env`, `certs/`,
+- [ ] The build context honours `.dockerignore` (0002):
+      a throwaway `COPY . /ctx` build shows none of: `.git`, `.env`, `certs/`,
       `meta/`, `.claude/`, `CLAUDE.md`, assignment PDF or `.txt`.
 ```
 
@@ -270,7 +270,7 @@ depth.
 
 - [ ] User reviews `.dockerignore` against the ticket list and the agreed
       extras.
-- [ ] Ticket 0004 has the new criterion.
+- [x] Ticket 0004 has the new criterion.
 
 ---
 
@@ -284,9 +284,9 @@ depth.
 
 #### Automated Verification:
 
-- [ ] `grep -n "internal_users.yml" meta/research/2026-12-01-search-api-architecture.md`
+- [x] `grep -n "internal_users.yml" meta/research/2026-12-01-search-api-architecture.md`
       shows no line naming `make env` as its generator.
-- [ ] The file is still `w/lf` (`git ls-files --eol` on it).
+- [x] The file is still `w/lf` (`git ls-files --eol` on it).
 
 ---
 
