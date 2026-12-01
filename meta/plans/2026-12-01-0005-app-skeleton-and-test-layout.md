@@ -262,11 +262,43 @@ Notes:
 
 #### Automated Verification (the user runs these):
 
+- [x] `pytest` fails with exit code 2: two collection errors, both on the
+      missing module (`tests/component`: `No module named 'app.main'`;
+      `tests/unit/test_main.py`: `cannot import name 'main' from 'app'`).
+- [x] `ruff check` fails only with `I001` on `tests/component/conftest.py`.
+- [x] `ruff format --check` passes.
+- [x] `mypy` fails only on the missing `app.main` module.
+
+#### Amended after the first red run
+
+The criteria above replace the original ones, which the first red run
+didn't match. The test files are unchanged. The run is in
+`meta/validations/2026-12-01-0005-app-skeleton-and-test-layout.md`.
+
+Original:
+
+```
 - [ ] `pytest` fails: `ImportError while loading conftest
       '/app/tests/component/conftest.py'` (`No module named 'app.main'`),
       exit code 4.
 - [ ] `ruff check` and `ruff format --check` pass on the tests.
 - [ ] `mypy` fails only on the missing `app.main` module.
+```
+
+Why:
+
+- **pytest exit code 2, not 4.** pytest exits with 4 only when a conftest
+  it loads at startup (the root or `tests/` one) fails. `tests/component/conftest.py`
+  is loaded during collection, so its import error is a collection error
+  (exit 2). The unit test file's import fails the same way, so both suites
+  show their own error.
+- **`ruff check` fails with `I001`.** Ruff marks an import as first-party
+  only when it finds the module under its `src` roots. With no
+  `app/main.py`, `app.main` is taken as third-party and ruff wants it
+  grouped with `httpx` and `pytest`. In a temporary copy with an empty
+  `app/main.py`, ruff marks it first-party and passes, so the current
+  order is the right one for Phase 2 and the tests aren't changed.
+- **`mypy` and `ruff format --check`** matched the original criteria.
 
 #### Manual Verification:
 
