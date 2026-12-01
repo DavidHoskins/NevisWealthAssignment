@@ -79,10 +79,11 @@ Images are tagged `nevis-search-api:dev` and `nevis-search-api:runtime`.
 
 | Stage | From | Holds |
 |---|---|---|
-| `base` | `python:3.12-slim@sha256:…` | uv binary, uv settings, `pyproject.toml`, `uv.lock` |
-| `dev` | `base` | `uv sync --frozen` (runtime + dev group) |
-| `build` | `base` | `uv sync --frozen --no-dev` |
-| `runtime` | `python:3.12-slim@sha256:…` | `/opt/venv` from `build`, `app/`, user `app` |
+| `python` | `python:3.12-slim@sha256:…` | nothing: the pinned image, named once |
+| `base` | `python` | uv binary, uv settings, `pyproject.toml`, `uv.lock` |
+| `dev` | `base` | `uv sync --locked` (runtime + dev group) |
+| `build` | `base` | `uv sync --locked --no-dev` |
+| `runtime` | `python` | `/opt/venv` from `build`, `app/`, user `app` |
 
 `runtime` starts again from the plain base image, so uv and the lock files
 never reach it. The virtualenv's interpreter links to
@@ -115,8 +116,8 @@ rm -rf .env certs
 
 #### Automated Verification (results recorded):
 
-- [ ] Both builds fail: no `Dockerfile`.
-- [ ] The context listing shows none of `.git`, `.env`, `certs`, `meta`,
+- [x] Both builds fail: no `Dockerfile`.
+- [x] The context listing shows none of `.git`, `.env`, `certs`, `meta`,
       `.claude`, `CLAUDE.md`, `Nevis - Backend Home Assignment.pdf`,
       `Nevis - Assignment.txt`.
 
@@ -131,7 +132,9 @@ rm -rf .env certs
 **File**: `Dockerfile` (new)
 
 ```dockerfile
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS base
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS python
+
+FROM python AS base
 COPY --from=ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f /uv /usr/local/bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_PYTHON_DOWNLOADS=never \
@@ -142,15 +145,15 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 
 FROM base AS dev
-RUN uv sync --frozen
+RUN uv sync --locked
 
 FROM base AS build
-RUN uv sync --frozen --no-dev
+RUN uv sync --locked --no-dev
 
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
+FROM python AS runtime
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1
-RUN useradd --system --uid 10001 --no-create-home app
+RUN useradd --system --uid 10001 app
 WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
 COPY app ./app
@@ -167,7 +170,9 @@ Notes (for the user; the file itself has no comments, rule 1):
   runtime user can't write to `/opt/venv`, so otherwise every start would
   compile in memory.
 - `UV_NO_CACHE=1`: no uv download cache left in the image layers.
-- `--frozen`: install exactly what `uv.lock` says; never re-resolve.
+- `--locked`: install exactly what `uv.lock` says, and fail the build if the
+  lock no longer matches `pyproject.toml` (a stale lock never reaches an
+  image).
 - Layer order: the lock files and `uv sync` come before `COPY app`, so a code
   change reuses the dependency layer.
 - `PYTHONUNBUFFERED=1`: JSON log lines (6.5) reach `docker logs` at once.
@@ -184,7 +189,7 @@ Notes (for the user; the file itself has no comments, rule 1):
 
 #### Manual Verification:
 
-- [ ] User reviews the `Dockerfile` before the first build.
+- [x] User reviews the `Dockerfile` before the first build.
 
 ---
 
@@ -243,7 +248,20 @@ docker build --progress=plain --target runtime -t nevis-search-api:runtime . 2>&
 rm app/cache_probe.py
 ```
 
-The `uv sync --frozen --no-dev` step is `CACHED`; `COPY app ./app` runs again.
+The `uv sync --locked --no-dev` step is `CACHED`; `COPY app ./app` runs again.
+
+```bash
+stale=$(mktemp -d)
+cp -r Dockerfile pyproject.toml uv.lock app "$stale"
+sed -i 's/^requires-python = .*/requires-python = ">=3.12,<3.14"/' "$stale/pyproject.toml"
+docker build --target dev "$stale"
+docker build --target runtime "$stale"
+rm -rf "$stale"
+```
+
+A copy of the context whose `pyproject.toml` no longer matches `uv.lock`
+(`requires-python` is recorded in the lock). Both builds fail at `uv sync`
+with uv's "lockfile needs to be updated" error.
 
 ```bash
 docker image ls nevis-search-api
@@ -266,17 +284,18 @@ endings (`i/none w/none`), with `attr/text=auto eol=lf`.
 
 #### Automated Verification (results recorded):
 
-- [ ] Both targets build.
-- [ ] `runtime` runs as UID 10001.
-- [ ] `runtime` has no `uv`, `pytest`, `ruff` or `mypy`; runtime
+- [x] Both targets build.
+- [x] `runtime` runs as UID 10001.
+- [x] `runtime` has no `uv`, `pytest`, `ruff` or `mypy`; runtime
       dependencies import.
-- [ ] `runtime` can't write to `/app`; its command, user and port are as
+- [x] `runtime` can't write to `/app`; its command, user and port are as
       specified; starting it fails only on the missing `app.main`.
-- [ ] `dev` has the dev tools at the locked versions and no code.
-- [ ] A change under `app/` reuses the cached `uv sync` layer.
-- [ ] The build context excludes every ignored path; no secrets in the image
+- [x] `dev` has the dev tools at the locked versions and no code.
+- [x] A change under `app/` reuses the cached `uv sync` layer.
+- [x] A lock that doesn't match `pyproject.toml` fails both builds.
+- [x] The build context excludes every ignored path; no secrets in the image
       history.
-- [ ] `Dockerfile` and `app/__init__.py` are LF.
+- [x] `Dockerfile` and `app/__init__.py` are LF.
 
 ---
 
@@ -297,9 +316,10 @@ the green run. Each command and its output goes in the validation file.
 ## Migration Notes
 
 - Reverting: delete `Dockerfile` and `app/__init__.py`.
-- Upgrading Python or uv: change the tag and digest in the `FROM` / `COPY
-  --from` lines (look up with `docker buildx imagetools inspect`), together
-  with `requires-python` for Python.
+- Upgrading Python or uv: change the tag and digest in the first `FROM` line
+  (the `python` stage) or the `COPY --from` line (look up with
+  `docker buildx imagetools inspect`), together with `requires-python` for
+  Python.
 
 ## References
 

@@ -32,7 +32,7 @@ image; the `api` service uses `runtime` (6.1).
 
 - Base image `python:3.12-slim`, pinned by digest.
 - uv installed from a pinned image or version; dependencies installed from
-  `uv.lock` with `--frozen`.
+  `uv.lock` with `--locked`, so a stale lock fails the build.
 - Layer order: dependencies first, then app code, so code changes don't
   reinstall dependencies.
 - The virtualenv is outside the working directory (`/opt/venv`), so the
@@ -54,6 +54,7 @@ image; the `api` service uses `runtime` (6.1).
       `mypy` are not importable or on `PATH`).
 - [ ] Changing a file under `app/` and rebuilding reuses the cached dependency
       layer.
+- [ ] A `uv.lock` that doesn't match `pyproject.toml` fails the build.
 - [ ] The build context honours `.dockerignore` (0002):
       a throwaway `COPY . /ctx` build shows none of: `.git`, `.env`, `certs/`,
       `meta/`, `.claude/`, `CLAUDE.md`, assignment PDF or `.txt`.
