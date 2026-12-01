@@ -36,7 +36,7 @@ lint, type check, unit and component tests, with a 90% coverage minimum (7).
 - `Makefile` targets:
   - `build`: build the `dev` and `runtime` images
   - `shell`: a shell in the `tools` container
-  - `lint`: `ruff check`
+  - `lint`: `ruff check` and `ruff format --check`
   - `format`: `ruff format`
   - `typecheck`: `mypy` (`strict = true` is set in `pyproject.toml` by 0003)
   - `test-unit`, `test-component`
@@ -54,6 +54,7 @@ lint, type check, unit and component tests, with a 90% coverage minimum (7).
 
 - [ ] `make build` and `make check` succeed on a clean clone in WSL Ubuntu.
 - [ ] Given a deliberate lint error, `make lint` and `make check` fail.
+- [ ] Given badly formatted Python, `make lint` and `make check` fail.
 - [ ] Given a deliberate type error, `make typecheck` and `make check` fail.
 - [ ] Given coverage below 90%, `make check` fails.
 - [ ] `make test-unit` and `make test-component` run only their own suite.
@@ -104,8 +105,10 @@ lint, type check, unit and component tests, with a 90% coverage minimum (7).
 
 ## Drafting Notes
 
-- `lock` and `help` aren't in the design's target table; they're added here
-  as small conveniences. Drop them if unwanted.
+- `lock` and `help` weren't in the design's target table; they were added to
+  it (6.6) when this ticket was planned.
+- `lint` also runs `ruff format --check`, so `make check` catches unformatted
+  code; agreed when this ticket was planned.
 
 ## References
 

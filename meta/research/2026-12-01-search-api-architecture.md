@@ -947,12 +947,16 @@ which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
 | `make test-eval` | Relevance evaluation set (section 7.4) |
 | `make seed` | Load the synthetic dataset into the dev stack through the API; `SEED_DIR=` for custom data (7.4) |
 | `make test` | All test suites |
-| `make lint`, `make format`, `make typecheck` | `ruff check`, `ruff format`, `mypy --strict` |
+| `make lint`, `make format`, `make typecheck` | `ruff check` + `ruff format --check`, `ruff format`, `mypy --strict` |
 | `make check` | lint + typecheck + unit + component, with the 90% coverage minimum (fast feedback before committing) |
 | `make shell` | Shell in the `tools` container |
+| `make lock` | Regenerate `uv.lock` in the `tools` container |
+| `make help` | List the targets (the default target) |
 
 - **`tools` service:** the `dev` image target, with the repo bind-mounted,
-  used by every non-runtime target (`docker compose run --rm tools …`).
+  used by every non-runtime target (`docker compose run --rm tools …`). It
+  runs as the host user (`--user` from the `Makefile`), so files it writes
+  into the repo aren't owned by root on Linux.
 - **Line endings:** a `.gitattributes` with `* text=auto eol=lf` is added
   before any code. Git on Windows otherwise converts files to CRLF on
   checkout, which breaks the Makefile, shell scripts and `.env` inside the
