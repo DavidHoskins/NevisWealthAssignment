@@ -87,7 +87,7 @@ lint, type check, unit and component tests, with a 90% coverage minimum (7).
   `UV_PROJECT_ENVIRONMENT` outside the repo. Keep both settings.
 - The `dev` image (0004) sets both, with the virtualenv in `/opt/venv`,
   owned by root and on `PATH`. Run the tools directly (`pytest`, `ruff`,
-  `mypy`); `uv run` would try to sync `/opt/venv` as the WSL user and fail.
+  `mypy`), not through `uv run`, which would sync `/opt/venv` first.
 - ruff 0.17 formats ` ```python ` blocks inside `.md` files by default
   (found in 0005: `ruff format --check` covered 39 files, 11 `.py` and 28
   `.md`, while `ruff check` covered only the `.py` files). Without the
