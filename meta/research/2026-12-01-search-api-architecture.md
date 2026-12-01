@@ -1,0 +1,1388 @@
+---
+date: "2026-12-01T12:18:10+00:00"
+researcher: DavidHoskins
+git_commit: 05cf3741416492585c4bc2fb8a67c5e05c9e9ea3
+branch: master
+repository: Nevis - Backend Home Assignment
+topic: "Architecture design for the client and document Search API"
+tags: [research, architecture, opensearch, fastapi, search, ollama]
+status: complete
+last_updated: "2026-12-01"
+last_updated_by: DavidHoskins
+---
+
+# Research: Architecture Design for the Client and Document Search API
+
+**Date**: 2026-12-01T12:18:10+00:00
+**Researcher**: DavidHoskins
+**Git Commit**: 05cf3741416492585c4bc2fb8a67c5e05c9e9ea3
+**Branch**: master
+**Repository**: Nevis - Backend Home Assignment
+
+## Research Question
+
+Design the full architecture for the Nevis home assignment: a REST API for
+creating clients and documents and searching across them. The design covers:
+
+- matching part of a word in client fields
+- semantic document search
+- document summaries
+
+It must be fully agreed before implementation starts.
+
+## Summary
+
+A FastAPI service (Python 3.12) with **OpenSearch 3.10.1 as its only data
+store and search engine**, and **Ollama (`qwen2.5:1.5b`) for document
+summaries**. Everything runs through docker-compose and a Makefile, on Linux.
+
+- **Search is the core, and the engine does the work.**
+  - **Clients** are found with keyword search over custom analyzers: email
+    split into words, word beginnings, 3-character fragments for matching
+    inside words, typo tolerance, and English stemming for descriptions.
+    "NevisWealth" matches `john.doe@neviswealth.com`.
+  - **Documents** use OpenSearch's `hybrid` query: BM25 keyword search plus a
+    `neural` query on MiniLM embeddings. The embedding model is hosted in
+    ML Commons; an ingest pipeline splits documents into 150-word chunks and
+    embeds them; a search pipeline normalises and combines the scores.
+    "address proof" finds a utility bill.
+  - **Radial search** (a cosine-similarity threshold) keeps irrelevant
+    documents out.
+  - Client and document results are merged with **reciprocal rank fusion**.
+- **The API follows the brief's spec**, with one extension: `summary` on
+  Document. Search returns a ranked list of items with a `type` field,
+  documents without `content`.
+  - Standard REST status codes (`400`/`415`/`422`, `401`, `404`, `409`,
+    `502`/`503`/`504`) and RFC 9457 problem+json errors.
+  - API-key authentication everywhere.
+- **Principles:**
+  - use the engine for its intended purpose
+  - stick to the brief's API
+  - fail fast and loudly (no fallbacks)
+  - check, then initialise (nothing republished)
+  - strict validation at the edge
+  - don't leak information (default to `404`; personal data redacted from
+    responses and logs)
+- **Writes:** client email uniqueness through a reservation index
+  (`op_type=create`, compensating delete). Documents are summarised during
+  the upload request, before saving, with an explicit `num_ctx` and content
+  cap so nothing is silently cut off. `refresh=wait_for` makes new records
+  searchable as soon as the `201` is returned.
+- **Operations:**
+  - The API's startup check creates only missing resources (versioned
+    mappings and pipelines behind aliases) and fails on mismatches.
+  - JSON logs with central, configurable redaction.
+  - Bridge networks isolate OpenSearch from Ollama; debug ports are bound to
+    localhost.
+  - OpenSearch security is off locally and on for deployment, checked by a
+    deployment smoke test.
+- **Quality:** unit, component (in-process app with fakes) and integration
+  (real stack, configured like production) suites, plus a synthetic labelled
+  dataset for evaluation and `make seed`. `mypy --strict`, ruff, and a 90%
+  coverage minimum.
+- **Versions:** the highest that every dependency supports, checked in Docker
+  on 2026-12-01. Python is held at 3.12 by opensearch-py's tested range.
+
+## Decisions This Builds On
+
+| ADR | Decision | Status |
+|---|---|---|
+| ADR-0001 | Python + FastAPI | Accepted |
+| ADR-0002 | Postgres + pgvector | Superseded by ADR-0007 |
+| ADR-0003 | Lexical search for clients, hybrid (BM25 + neural) for documents, RRF merge | Accepted |
+| ADR-0004 | Embedding model hosted in OpenSearch ML Commons | Accepted |
+| ADR-0005 | One ranked list with a `type` field; summary instead of content | Accepted |
+| ADR-0006 | LLM summaries (Ollama) generated during the upload request; no fallback | Accepted |
+| ADR-0007 | OpenSearch as the only store and search engine | Accepted |
+| ADR-0008 | Fail fast and loudly; no silent fallbacks | Accepted |
+| ADR-0009 | API keys everywhere; OpenSearch security plugin for deployment | Accepted |
+
+## Design Principles
+
+1. **Use the search engine for its intended purpose.** Relevance, embedding,
+   chunking and hybrid ranking live in OpenSearch, not in API code (ADR-0007).
+2. **Stick to the API structure in the brief.** Endpoints, fields and models
+   follow the supplied OpenAPI spec. Anything extra must be absolutely
+   required, and is called out where it's added. Internals such as model IDs
+   never appear in the API.
+3. **Fail fast and loudly.** Missing or misconfigured dependencies stop
+   startup; dependency failures during a request return explicit errors; no
+   silent fallbacks (ADR-0008).
+4. **Check, then initialise.** On startup the service checks the state it
+   needs and creates only what's missing. What already exists is used
+   as-is, never republished, so environments set up in advance (production)
+   just work.
+5. **Strict validation at the edge.** Pydantic models validate every request
+   and response; unknown fields are rejected.
+6. **Don't leak information.** If the API can't or shouldn't confirm whether
+   something exists, the default answer is `404 Not Found`. Error bodies
+   never echo personal data or internal details (stack traces, IDs of other
+   records).
+
+## 1. System Overview
+
+### 1.1 Services
+
+Each service runs in its own container image; docker-compose runs them
+together. No host changes are expected. If one turns out to be needed (for
+example `vm.max_map_count` for OpenSearch on WSL2), it's raised with the
+user before going ahead.
+
+```
+                ┌──────────────────────────┐
+ HTTP :8000 ──▶ │ api (FastAPI)            │──── summarise ────▶ ┌────────────────┐
+                │ - validation, REST       │   (required; no     │ ollama :11434  │
+                │ - integrity rules        │    fallback)        │ qwen2.5:1.5b   │
+                │ - startup state check    │                     └────────────────┘
+                │ - search orchestration   │
+                └───────────┬──────────────┘
+                            │ index / _msearch (plain text, no vectors)
+                            ▼
+                ┌──────────────────────────────────────────────┐
+                │ opensearch :9200 (single node, 3.x)          │
+                │ - indices: clients, documents, client-emails │
+                │ - ML Commons: MiniLM embedding model         │
+                │ - ingest pipeline: chunk → embed             │
+                │ - search pipeline: query embed + hybrid norm │
+                └──────────────────────────────────────────────┘
+```
+
+| Service | Image | Role |
+|---|---|---|
+| `opensearch` | `opensearchproject/opensearch:3.10.1` | Data store, search engine and embedding model. Single node, security plugin **off locally, on for deployment** (8.5), 2 GB heap, data kept in a named volume, health check on `_cluster/health` |
+| `ollama` | `ollama/ollama` (stock image) | Local LLM for summaries (`qwen2.5:1.5b`, configurable). Model files kept in a named volume, so the startup download happens once |
+| `api` | Built from this repo (`Dockerfile`) | FastAPI on `:8000`. Starts after `opensearch` reports healthy |
+
+### 1.2 Startup: check, then initialise
+
+The API's lifespan hook runs a startup check before the service accepts
+traffic. Each step **reads the current state first**. Missing resources are
+created; existing ones are checked and left untouched. Anything in an
+unexpected state stops startup with a clear error (exit non-zero).
+
+| # | Resource | Missing → | Exists → | Unexpected state → fail |
+|---|---|---|---|---|
+| 1 | OpenSearch reachable (in deployment: over TLS verified against our CA, with the app user), cluster `yellow`+ | bounded retry with backoff, then fail | continue | never becomes healthy; TLS or authentication failure (fails immediately, no retry) |
+| 2 | ML Commons cluster settings (`only_run_on_ml_node=false`, native memory threshold) | set them | leave as-is | — |
+| 3 | Embedding model (looked up by name) | register, deploy, poll the tasks | if `DEPLOYED`, use it; if registered but not deployed, deploy | deploy/register task `FAILED`, or timeout |
+| 4 | Ingest pipeline `documents-ingest` | create | check the version tag | version mismatch |
+| 5 | Search pipeline `documents-hybrid` | create | check the version tag | version mismatch |
+| 6 | Indices `*-v1` and their aliases `clients`, `documents`, `client-emails` | create the index from its versioned mapping, then the alias | check that the alias points at the expected version and `_meta.schema_version` matches | version mismatch (needs a migration/reindex) |
+| 7 | Ollama reachable, summary model present | download it with `POST /api/pull`, with a bounded timeout and logged progress | continue | unreachable, or the download fails or times out |
+
+- **Versioning:** each pipeline and index carries a schema version: index
+  mappings in `_meta.schema_version`, pipelines in a version tag in their
+  `description` or `version` field. A mismatch means the code and the
+  cluster disagree, so startup fails instead of overwriting.
+  - **During development** everything stays at **version 1**. When a
+    mapping or pipeline changes, the local cluster is wiped
+    (`docker compose down -v`) and recreated, with no migrations.
+  - **Future work:** versioned migration scripts (for example
+    `migrations/0002_<change>.py`, each recording *why* the change was made
+    and how data is reindexed). A version mismatch would then point to a
+    traceable migration history, not just an error.
+- **The model is pulled at startup (decision 1.A, option b).** The startup
+  check downloads the Ollama model if it's missing. The first startup waits
+  for the roughly 1 GB download; later starts reuse the named volume. If the
+  download fails, startup fails.
+- **Concurrent starts:** creates are written so that "already exists"
+  responses are fine. An index-create race is resolved by re-reading and
+  checking the version. Registering the model twice in a race is possible
+  with several replicas. The assignment runs one replica; for production,
+  the model and pipelines would be provisioned before deploying, and the
+  check would simply pass.
+- **The model ID stays internal.** The ingest pipeline refers to the model,
+  and the search pipeline's `neural_query_enricher` sets the default model
+  for `neural` queries. The API only sends plain text and never handles
+  model IDs.
+
+### 1.3 Failure handling during requests (ADR-0008)
+
+- If OpenSearch or Ollama is unreachable, times out or errors during a
+  request → `503 Service Unavailable` with a problem-style error body; the
+  error is logged with context; nothing is half saved.
+- Readiness and health checks report the status of each dependency (exact
+  shape in section 5, within the "brief's structure only" principle).
+
+### 1.4 Technology
+
+- **Python 3.12** (see 6.3), **FastAPI**, **Pydantic v2** (request/response validation),
+  **pydantic-settings** (validated config; invalid config stops startup)
+- **opensearch-py** (async client), **httpx** (Ollama)
+- **uv** (dependencies and lockfile), **pytest**
+- Details in section 6.
+
+### 1.5 Resource footprint
+
+- About 3 GB for OpenSearch plus 1.5–2 GB for Ollama with `qwen2.5:1.5b`,
+  so **about 6 GB of Docker memory**. The user has accepted this; any
+  resource problems get flagged rather than worked around.
+- The first run downloads the embedding model (about 90 MB) and the Ollama
+  model (about 1 GB).
+
+### 1.6 Resolved questions
+
+- **1.A — How does the Ollama model get there?** Resolved: **(b)** the API's
+  startup check pulls the model if it's missing. Also considered: a custom
+  image with the model baked in, and a manual `ollama pull` step.
+
+## 2. Index Design
+
+### 2.0 Common settings
+
+- `number_of_shards: 1`, `number_of_replicas: 0`, so a single node reports
+  green
+- Mappings `dynamic: strict`, so a field that isn't in the mapping is
+  rejected instead of being added automatically; `_meta.schema_version: 1`
+  (see 1.2 for versioning)
+- **The API reads and writes through aliases.** Physical indices are
+  versioned (`clients-v1`, `documents-v1`, `client-emails-v1`); the API only
+  uses the aliases `clients`, `documents`, `client-emails`. The startup check
+  creates the index *and* its alias, and checks that each alias points at
+  the index version the code expects. Reindex migrations (engine change,
+  new fields) then only swap an alias.
+- IDs are UUID strings created by the API and used as the record `_id`
+- Mappings and pipeline definitions are versioned JSON files in the repo
+  (section 6), applied by the startup check
+
+### 2.1 `clients`
+
+**Analyzers:**
+
+| Analyzer | Steps | Example: `john.doe@neviswealth.com` |
+|---|---|---|
+| `email_parts` | `pattern` tokenizer splitting on `[^\p{L}\p{N}]+` → `lowercase` → `asciifolding` | `john`, `doe`, `neviswealth`, `com` |
+| `email_prefix` (index only) | `email_parts` + `edge_ngram` (2–20) | `jo`…`john`, `ne`…`neviswealth` |
+| `url_parts` | same as `email_parts` (splits on non-alphanumerics) | `linkedin.com/in/johndoe` → `linkedin`, `com`, `in`, `johndoe` |
+| `name_text` | `standard` → `lowercase` → `asciifolding` | `José` → `jose` |
+| `name_prefix` (index only) | `name_text` + `edge_ngram` (2–20) | `jo`, `jos`, `jose` |
+| `trigram` | `ngram` tokenizer (min 3, max 3) → `lowercase` → `asciifolding`; used for indexing *and* searching | `neviswealth` → `nev`, `evi`, …, `lth` |
+
+Prefix analyzers create n-grams only when a record is indexed; searches use
+the plain analyzer, so "nevis" matches the stored n-gram `nevis` directly.
+Diacritics are folded at both stages.
+
+**Mapping:**
+
+| Field | Type / analysis | Searched |
+|---|---|---|
+| `id` | `keyword` | — |
+| `first_name`, `last_name` | `text` (`name_text`) + `.prefix` (`name_prefix`); both `copy_to: full_name` | ✅ |
+| `full_name` | `text` (`name_text`) + `.prefix` + `.trigram`; lets "John Doe" match across both name fields | ✅ |
+| `email` | `keyword` with a lowercase normaliser (exact match) + `.parts` (`email_parts`) + `.prefix` (`email_prefix`) + `.trigram` (`trigram`, for matching in the middle of words) | ✅ |
+| `description` | `text` (`english`: stemming, stopwords) | ✅ |
+| `social_links` | `text` (`url_parts`) | ❌ **Indexed, but not searched**: the brief only names email, name and description. Turning it on later is a query-only change, with no migration |
+
+No `created_at` on clients: the spec's Client model doesn't have one
+(principle 2). Tied scores are ordered by `id`.
+
+### 2.2 `documents`
+
+**Settings:**
+
+- `index.knn: true`
+- `index.default_pipeline: documents-ingest`: the API saves a plain
+  document, and OpenSearch adds chunks and embeddings
+- `index.search.default_pipeline: documents-hybrid`: the API never names a
+  pipeline
+
+**Mapping:**
+
+| Field | Type | Notes |
+|---|---|---|
+| `id`, `client_id` | `keyword` | `client_id` supports filtering by client |
+| `title` | `text` (`english`) | BM25, boosted ×2 at search time |
+| `content` | `text` (`english`) | BM25 |
+| `summary` | `text`, `index: false` | Shown in results, not searched |
+| `created_at` | `date` | Set by the API (UTC) |
+| `embedding_chunks` | `text`, `index: false` | Chunk text produced by the pipeline; kept so a match can be traced |
+| `embedding_chunks_vector` | `nested` → `knn: knn_vector` (dim 384, HNSW, `lucene` engine, `cosinesimil`) | Produced by the pipeline |
+
+**Vector engine: `lucene`, not the default `faiss`.** At this scale (tens to
+thousands of chunks), faiss's strengths go unused: IVF, quantization, on-disk
+mode and native-memory control. Lucene needs no native-memory tuning inside
+the 6 GB budget, and it handles filtered k-NN well, for example "search
+within one client's documents".
+
+**Migration path to `faiss` (future work, when scale needs it).** Triggers:
+- millions of chunk vectors
+- memory pressure on vectors
+- a need for compression (quantization or on-disk mode)
+
+Steps:
+
+1. Add `documents` mapping **v2** with `embedding_chunks_vector.knn` using
+   `engine: faiss` (HNSW, or IVF + quantization at large scale; IVF needs a
+   training step) and the same dimension and space type.
+2. Create the new index (for example `documents-v2`) with the same ingest and
+   search pipelines.
+3. `_reindex` from `documents` to `documents-v2`. Records keep their original
+   `_source`, and because `embedding_chunks_vector` is in it, vectors are
+   copied without re-embedding (or the ingest pipeline is re-run if the
+   model changes too).
+4. Point an alias (`documents` → `documents-v2`) at the new index, so the API
+   doesn't change. **Prerequisite: the API should read and write through an
+   alias from v1**, so this switch needs no code change.
+5. Tune faiss native memory limits and the k-NN circuit breaker for the new
+   size.
+6. Record the change as a migration script (see the future work under
+   versioning in 1.2).
+
+### 2.3 `client-emails`
+
+- `_id` = the lowercased email; the only field is `client_id` (`keyword`)
+- Saved with `op_type=create`, so a duplicate email fails in the database
+  and becomes a `409` (section 3)
+
+### 2.4 Ingest pipeline `documents-ingest` (v1)
+
+1. **`script`**: `embedding_source = title + "\n\n" + content`, so the title
+   contributes to similarity matching
+2. **`text_chunking`**: `fixed_token_length`, `token_limit: 150`,
+   `overlap_rate: 0.2` → `embedding_chunks`
+3. **`text_embedding`**: `embedding_chunks` → `embedding_chunks_vector`,
+   with the model ID filled in at startup
+4. **`remove`**: `embedding_source`
+
+**Why 150 words:**
+
+- The chunker counts words, but MiniLM's limit is 256 *subword* tokens,
+  including 2 marker tokens.
+- English averages about 1.3 subwords per word, and number-heavy financial
+  text (IBANs, amounts, surnames) splits further.
+- Anything over the limit is cut off silently, which would hide the end of
+  every chunk from similarity search (against ADR-0008).
+- MiniLM also works best on short passages (about 128 subwords, what it was
+  mostly trained on).
+- 150 words leaves room for about 1.7 subwords per word; the 20% overlap
+  keeps context across chunk edges.
+
+**Chunking alternatives considered:**
+
+| Option | Verdict |
+|---|---|
+| Paragraph split (`delimiter` on `\n\n`) | Uneven sizes; long paragraphs exceed the model's limit and are silently cut off |
+| **Paragraph split, then fixed** (two `text_chunking` steps) | **Upgrade path** if long, structured documents turn up: natural boundaries plus a guaranteed size. A pipeline change plus a reindex, with no API change |
+| No chunking | Everything after the first ~256 subwords is invisible to similarity search |
+| A model with a 512-subword limit | Slower, 768-dim vectors, and large chunks blur several topics together |
+| Sentence or meaning-based splitting | Not built into OpenSearch; it would need API code (against principle 1) |
+
+### 2.5 Search pipeline `documents-hybrid` (v1)
+
+- `neural_query_enricher`: sets the default model ID for `neural` queries
+- `normalization-processor`: `min_max` normalisation, then `arithmetic_mean`
+  with weights **[0.3 lexical, 0.7 semantic]** (the order matches the
+  sub-queries of the `hybrid` query). How the API uses these scores is in
+  section 4.
+
+**Startup check:** both pipelines contain the model ID. If it doesn't match
+the deployed model, startup fails (section 1.2).
+
+## 3. Write Flows (Clients, Documents, Summaries)
+
+### 3.1 `POST /clients`
+
+1. **Validate** (Pydantic) → `422`:
+   - `first_name` and `last_name`: required, trimmed, can't be blank,
+     maximum length
+   - `email`: required, `EmailStr`
+   - `description`: optional, maximum length
+   - `social_links`: optional list of http(s) URLs, maximum number of items
+2. Generate `id` (a random UUID).
+3. **Reserve the email:** `client-emails/_create/{lowercased email}` with
+   `{client_id}` → if it already exists, **`409 Conflict`**. Atomic, with no
+   check-then-write race.
+4. **Save the client:** `clients/_create/{id}` with `refresh=wait_for`, so
+   it's searchable as soon as the `201` is returned.
+5. **If step 4 fails:** delete the reservation (the compensating step) with
+   a bounded retry and backoff, then return `503`. If the delete still fails,
+   log at **ERROR** with the email and client ID: the email stays blocked
+   (later attempts get `409`) until someone removes the stray reservation
+   with one `DELETE`. This needs two OpenSearch faults back to back; see 3.4.
+6. `201` + Client.
+
+**Email case:** the email is stored exactly as entered; only the uniqueness
+key is lowercased. Search ignores case on every email subfield (the
+`keyword` field has a lowercase normaliser; `.parts` and `.prefix` analyzers
+lowercase), so `NevisWealth`, `neviswealth` and `NEVISWEALTH` all match.
+
+### 3.2 `POST /clients/{id}/documents`
+
+1. **Validate** → `422`: `title` and `content` required, trimmed, can't be
+   blank. `content` is capped at `DOCUMENT_CONTENT_MAX_CHARS` (default
+   20,000), and longer content is rejected with a clear message rather than
+   silently cut off (see 3.3).
+2. **Check the client exists:** `GET clients/_doc/{id}` (sees new writes
+   immediately) → `404` if missing.
+3. **Summarise** with Ollama (3.3), **during the request, before saving**.
+   Any failure ends the request; nothing is saved.
+4. **Save:** `documents/_create/{id}` with `refresh=wait_for`. The ingest
+   pipeline chunks and embeds the content. If the pipeline fails (model not
+   deployed, embedding error), OpenSearch rejects the write → `503`, and
+   nothing is stored.
+5. `201` + Document, **including `summary`**.
+
+**The Document model gets one addition: `summary`** (principle 2, "only if
+absolutely required"). Search results need a summary in place of the full
+content (ADR-0005). There's one Document schema: the `201` returns it in
+full, and search results return it without `content`.
+
+### 3.3 Summaries (Ollama)
+
+- **When:** during the request, before saving (ADR-0006). Every searchable
+  document has a real summary. Uploads are slower, about 3–15 s on CPU for
+  a page of text.
+- **Call:** `POST /api/generate` with:
+  - `model = SUMMARY_MODEL` (`qwen2.5:1.5b`)
+  - `temperature = SUMMARY_TEMPERATURE` (0.2)
+  - `num_predict = SUMMARY_MAX_TOKENS` (150)
+  - **`num_ctx = SUMMARY_NUM_CTX` (8192), set explicitly**
+  - a system prompt: *"Summarise the document in 2–3 sentences. Use only
+    facts stated in the text. No preamble."*
+- **Why `num_ctx` is set explicitly:** Ollama's default context window is
+  small (2–4k tokens), and longer input is **cut off silently**, so the
+  summary would describe only the start of the document (against ADR-0008).
+  The 20k-character content cap (about 5k tokens) plus the prompt fits
+  within 8192.
+- **Checking the output:** an empty or whitespace-only reply counts as a
+  failure.
+- **Failures:**
+  - unreachable → `503`
+  - timeout (`SUMMARY_TIMEOUT_SECONDS`, 60) → `504`
+  - Ollama error → `502`
+
+  The error body format is in section 5.
+- **Throughput:** Ollama handles requests one at a time by default
+  (`OLLAMA_NUM_PARALLEL`), so concurrent uploads wait in a queue.
+  Acceptable at this scale.
+
+### 3.4 Resolved: what if the compensating delete fails?
+
+**Decision: (a) bounded retry, then an ERROR log and a manual fix.** It's
+visible and logged with everything needed to fix it (ADR-0008).
+
+Options considered:
+
+| Option | Verdict |
+|---|---|
+| **(a) Retry the delete, then log at ERROR** | **Chosen.** Simple; a stray reservation needs one manual `DELETE` |
+| (b) Clean up automatically on the next attempt: on a `409`, if the reservation's client doesn't exist and the reservation is older than N seconds, take it over with an optimistic-concurrency write (`if_seq_no`/`if_primary_term`) | **Future work.** Recovers by itself. The age check is essential: without it, a request could take over a reservation whose client is still being saved, creating duplicates. Needs careful testing of those timing edge cases |
+| (c) Save the client first, then reserve the email | Rejected: if the compensating delete fails, a duplicate client is *visible in search* |
+| (d) Store a pending/confirmed status in the reservation | Rejected: same failure modes as (b), plus an extra write on every create |
+
+## 4. Search Flow and Ranking
+
+### 4.1 Request handling and injection protection
+
+- `GET /search?q=` → `q` is required. Pydantic trims it, normalises Unicode
+  (NFKC), **rejects control characters**, can't be blank, and caps it at
+  `SEARCH_QUERY_MAX_CHARS` (256) and `SEARCH_QUERY_MAX_TERMS` (10) → `422`.
+- The client and document searches run **in parallel** (`asyncio.gather`),
+  so latency is the slower of the two. `_msearch` isn't used because how
+  `hybrid` queries and an index's default search pipeline behave inside it
+  is unverified.
+
+**Injection protection, in layers:**
+
+| Where | Risk | Protection |
+|---|---|---|
+| Building the query | Input breaking out of the query structure | Queries are Python dicts serialised by the client library, never built by joining strings. `q` is only ever a JSON string *value*, never a key, field name, index name or script. Only `match`/`multi_match`/`term`/`neural` queries; never `query_string`, `wildcard`, `regexp` or scripts |
+| `q` validation | Control characters, odd Unicode, oversized input | NFKC normalisation, control characters rejected, maximum length and word count |
+| Query cost (denial of service) | Long queries multiplied by typo matching and word fragments | Maximum word count; `max_expansions` on typo clauses; fragment clauses only on short fields |
+| Path parameters | Path tricks such as `../_cluster/...` in `clients/_doc/{id}` | `id` validated as a UUID before any OpenSearch call (otherwise `404`); the client library URL-encodes path parts |
+| Email as a record ID | The same, through `client-emails/_create/{email}` | `EmailStr` validation plus URL encoding |
+| Expensive query types | A future change accidentally running wildcard/regexp/script queries on user input | Cluster setting `search.allow_expensive_queries: false`, applied by the startup check. ⚠️ Check that nested and neural queries still work with it on |
+| LLM prompt injection | Document content saying "ignore your instructions…" | Content sits between clear markers; the system prompt says to treat it as data only; output length capped; output stored as plain text and never executed. The remaining risk is a misleading summary (a known limitation, section 8) |
+
+### 4.2 Client query
+
+A `bool.should` with `minimum_should_match: 1`: a client is returned if any
+clause matches, and its score is the sum of the clauses that match. Each
+clause is **named** (`_name`); `matched_queries` is logged at DEBUG to show
+*why* a client was returned.
+
+| Clause (`_name`) | Query | Example | Boost (initial) |
+|---|---|---|---|
+| `exact_email` | `term` on `email` (lowercase normaliser) | `john.doe@neviswealth.com` → that client | highest (10) |
+| `token` | `multi_match` on `email.parts`, `full_name`, `first_name`, `last_name`; `operator: and` | `NevisWealth` → `john.doe@neviswealth.com`; `John Doe` → first "john" + last "doe" | 5 |
+| `prefix` | `multi_match` on `email.prefix`, `full_name.prefix`; `operator: and`; no fuzziness | `nevisw` → `neviswealth` | 3 |
+| `fuzzy` | `multi_match` on `email.parts`, `full_name`; `operator: and`, `fuzziness: AUTO`, `prefix_length: 1`, `max_expansions` capped | `neviswelth` → `neviswealth`; `Jhon` → `John` | 2 |
+| `infix` | `match` on `email.trigram`, `full_name.trigram`; `operator: and` | `wealth` → `neviswealth` | lowest (1) |
+| `description` | `match` on `description` (`english`), `minimum_should_match: "2<75%"` | "retirement planning" → "…planning for retirement…" | 1 |
+
+- **`operator: and`:** every word in the query must appear in one field, so
+  "John Doe" doesn't return every John.
+- **`fuzziness: AUTO`:** 0 edits for words of 1–2 characters, 1 edit for 3–5,
+  2 edits for 6 or more. `prefix_length: 1` requires the first letter to be
+  right, which cuts noise and cost.
+- **Matching in the middle of words:** new `trigram` subfields on `email` and
+  `full_name` (section 2.1). The analyzer splits text into 3-character
+  fragments (the `ngram` tokenizer, min and max 3, then lowercase and
+  asciifolding) at both indexing and search time. With `operator: and`,
+  every fragment of the query must be present: "wealth" → `wea`, `eal`,
+  `alt`, `lth`, all fragments of `neviswealth`.
+  - Queries under 3 characters produce no fragments; the prefix clause
+    covers them.
+  - Short queries can be noisy ("ail" matches `gmail` and `daily`), so this
+    clause is ranked lowest and results are capped.
+  - Rejected alternative: the `wildcard` field type with `*q*` queries. It
+    feeds user input into wildcard syntax, needs escaping, and is an
+    expensive query type.
+- **Known gap:** words spread across *different* fields ("John neviswealth")
+  don't match, because of `and` per field. A `cross_fields` query would fix
+  this; noted as future work.
+
+### 4.3 Document query (engine hybrid)
+
+```jsonc
+hybrid.queries:
+  [0] multi_match q → [title^2, content], minimum_should_match: "2<75%"   // lexical
+  [1] nested(path: embedding_chunks_vector, score_mode: max)
+        neural { embedding_chunks_vector.knn: { query_text: q, <relevance check, 4.4> } }
+```
+
+The `documents-hybrid` search pipeline adds the model ID, normalises both
+sub-scores with min-max, and combines them with weights 0.3 / 0.7.
+
+### 4.4 Absolute relevance check
+
+**The problem:** a vector search always returns its nearest neighbours, and
+min-max normalisation (`(score − min) / (max − min)` within the result set)
+always gives the best result 1.0. Without an *absolute* check, a search for
+"NevisWealth" would return unrelated documents with top scores.
+
+**Decision: A, radial search in the engine, with B as the fallback.**
+
+- **A (design):** `min_score` on the `neural` query returns every chunk with
+  similarity ≥ the threshold, instead of the top k. Irrelevant documents
+  never reach normalisation; the engine does it in one request.
+  ⚠️ **Early test:** confirm radial search works on a **nested** `lucene`
+  `knn_vector` inside a `hybrid` query in OpenSearch 3.x.
+- **B (fallback, only if the test fails):** a second, neural-only query
+  (top k=50) returns raw similarities; the API drops documents whose best
+  chunk is below the threshold from the hybrid results. Certain to work, at
+  the cost of one extra request per search and the filtering logic sitting
+  in the API.
+- **Threshold:** `SEARCH_DOCUMENT_MIN_SIMILARITY`, expressed as **cosine
+  similarity** (default **0.35**). The API converts it to a Lucene score,
+  `(1 + cos) / 2` (0.35 → 0.675). A and B use the same variable. MiniLM
+  typically gives about 0.5–0.8 for paraphrases, 0.3–0.5 for related topics
+  and below about 0.2 for unrelated text. The value is **calibrated** with the
+  test set (section 7) by placing it in the gap between known relevant and
+  known irrelevant pairs.
+- **Lexical side:** `minimum_should_match: "2<75%"` stops a document that
+  shares only one word (e.g. "proof") from coming back.
+
+**Possible solution if A and B show relevance problems (not planned work):**
+**D, re-rank with a cross-encoder.** A `rerank` step in the search pipeline
+uses a cross-encoder model (e.g. `ms-marco-MiniLM-L-6-v2` from OpenSearch's
+pretrained list). It reads the query and the text *together* and gives an
+absolute relevance score; documents below a threshold are dropped. It's the
+best relevance quality, but means a second model, more CPU and memory in the
+6 GB budget, more delay per search, and the threshold filter probably still
+in the API. Only worth doing if testing shows A/B aren't good enough.
+
+**Rejected:**
+
+| Option | Why |
+|---|---|
+| C — engine min-max with fixed lower bounds | Only fixes the bottom of the scale; the top result is still 1.0, so on its own it doesn't keep irrelevant documents out |
+| E — no check, always return the top k | Visibly wrong results (e.g. "NevisWealth" returning bills) |
+| F — threshold relative to the best result | Fails exactly when nothing is relevant |
+
+### 4.5 Merging: reciprocal rank fusion (RRF)
+
+The two lists' scores are on unrelated scales: client BM25 has no upper
+bound, while document hybrid scores are min-max normalised to 0–1. They're
+merged with **RRF**, which ignores scores and uses positions:
+
+- each item gets `1 / (60 + rank)` within its own list (60 is the standard
+  constant from the original RRF paper; it stops the top position from
+  dominating)
+- the lists merge by that value; **ties go to the client**
+- the result: each list's best results come first, alternating between the
+  two types. This is fair *because* weak matches are kept out of both lists
+  (4.2 `and` rules, 4.4 relevance check)
+
+Rejected: clients first (a perfect document match would sit below a client
+that only matched on a typo); one 0–1 scale for everything (looks
+comparable, isn't).
+
+**Result counts (environment variables):** up to `SEARCH_MAX_CLIENTS` (10)
+clients and `SEARCH_MAX_DOCUMENTS` (10) documents, then up to
+`SEARCH_MAX_RESULTS` (20) after merging. No `limit` query parameter
+(principle 2; see section 5).
+
+### 4.6 Response items
+
+No `score` field: it isn't in the brief's example, the list order is the
+ranking, and it's easy to add later. Scores and matched clauses are logged at
+DEBUG for tuning.
+
+```json
+{"type": "client",   "client":   { "...Client" }}
+{"type": "document", "document": { "id", "client_id", "title", "summary", "created_at" }}
+```
+
+Full schema in section 5.
+
+## 5. API Contract
+
+### 5.1 Endpoints
+
+Exactly the brief's three business endpoints, plus one operational endpoint.
+
+| Method | Path | Success | Errors |
+|---|---|---|---|
+| `POST` | `/clients` | `201` Client | `400`, `401`, `415`, `422`, `409` (see 5.6), `503` |
+| `POST` | `/clients/{id}/documents` | `201` Document | `400`, `401`, `415`, `422`, `404` unknown client, `502`/`503`/`504` |
+| `GET` | `/search?q=` | `200` array of `SearchResult` (`[]` when nothing matches) | `401`, `422`, `503` |
+| `GET` | `/health` (no API key) | `200`, up/down per dependency | `503`, up/down per dependency |
+
+All business endpoints require `X-API-Key` (section 8.4).
+
+- **API documentation:** Swagger UI at `/docs` and the spec at
+  `/openapi.json`, generated by FastAPI from the Pydantic models. The README
+  adds example requests and responses. `/health` is tagged `operations` in
+  Swagger, separate from the business endpoints.
+- **Field names:** snake_case, as in the brief's spec.
+- **`/health`:** checks that OpenSearch is reachable (cluster health and the
+  embedding model `DEPLOYED`) and that Ollama is reachable with the summary
+  model present. Used as the docker-compose health check.
+- **Not added (principle 2):** `GET /clients/{id}` and `GET /documents/{id}`
+  (future work). The result: a document's full `content` is only returned in
+  its `201` response. No `limit` query parameter (result counts are
+  environment variables, section 4.5).
+
+### 5.2 Models
+
+| Model | Fields | Notes |
+|---|---|---|
+| `ClientCreate` (request) | `first_name` (1–100), `last_name` (1–100), `email` (`EmailStr`, ≤254), `description` (≤2,000, optional), `social_links` (≤10 http(s) URLs, optional) | Trimmed; blank → `422`; unknown fields → `422` |
+| `Client` | `id`, `first_name`, `last_name`, `email`, `description`, `social_links` | As in the spec |
+| `DocumentCreate` (request) | `title` (1–200), `content` (1–`DOCUMENT_CONTENT_MAX_CHARS`) | Trimmed; blank → `422`; unknown fields → `422` |
+| `Document` | `id`, `client_id`, `title`, `content`, `created_at`, **`summary`** | `summary` is the one extension (section 3.2) |
+| `DocumentSummary` | `Document` without `content` | Only in search results |
+| `SearchResult` | a union selected by `type`: `{type: "client", client: Client}` or `{type: "document", document: DocumentSummary}` | Swagger shows `oneOf` with a `discriminator` |
+
+- **Unknown fields are rejected** (`extra="forbid"`): a typo like `"emial"`
+  gives `422` rather than being silently ignored (ADR-0008).
+- **Consistent response shape:** every key is always present. An unset
+  `description` is `null`; unset `social_links` is `[]`.
+
+### 5.3 Status codes: following standard REST, not FastAPI's defaults
+
+FastAPI returns `422` for every request-body problem. We override this to
+follow standard HTTP meaning, and **the README documents it**:
+
+| Situation | FastAPI default | **This API** |
+|---|---|---|
+| Body isn't valid JSON | `422` | **`400 Bad Request`** |
+| `Content-Type` isn't `application/json` | `422` | **`415 Unsupported Media Type`** |
+| Valid JSON that fails validation | `422` | `422 Unprocessable Content` |
+| Missing or invalid `X-API-Key` | — | `401 Unauthorized` + `WWW-Authenticate: ApiKey` (8.4) |
+| Unknown or non-UUID resource ID | — | `404 Not Found` (5.5) |
+| Wrong HTTP method | `405` | `405` (problem details body) |
+| A dependency can't be reached / returns an error / times out | — | `503` / `502` / `504` |
+| Unexpected error | `500` | `500`; no internal details in the body, full details in the logs |
+
+### 5.4 Error format: RFC 9457 problem details
+
+Every error, including FastAPI's own `404`/`405`/`500`, is returned as
+`application/problem+json`:
+
+```json
+{"type": "about:blank", "title": "Not Found", "status": 404,
+ "detail": "Client not found"}
+```
+
+Validation errors add an `errors` array (`[{"loc": [...], "msg": "..."}]`).
+Error bodies never include stack traces, personal data or the IDs of other
+records (principle 6).
+
+### 5.5 IDs and not-found handling
+
+- The spec types `id` as any string, so a non-UUID `id` is **`404`**, not
+  `422`. It's still checked as a UUID before any OpenSearch call
+  (injection protection, 4.1).
+- **Default to `404`** whenever the API can't or shouldn't confirm that a
+  resource exists (principle 6).
+
+### 5.6 Duplicate email on `POST /clients`
+
+**Decision: `409 Conflict` with a generic message.**
+
+```json
+{"type": "about:blank", "title": "Conflict", "status": 409,
+ "detail": "A client with this email already exists"}
+```
+
+No email is echoed and no existing client ID is returned (principle 6).
+Logs record a **masked** email (e.g. `j***@neviswealth.com`), never the full
+address.
+
+**Why `409` doesn't leak anything meaningful here:**
+
+- **Standard practice depends on who's calling.** OWASP guidance against
+  revealing that an account exists applies to *public, unauthenticated*
+  flows (sign-up, login, password reset). For *authenticated, internal*
+  tools, `409` for a uniqueness clash is normal; the caller needs to know,
+  or they'll create duplicates or think their write worked.
+- **This is an advisor tool, and the API has no authentication** (section
+  8). `/search` already returns full client records to anyone, so a `409`
+  reveals strictly less than `GET /search?q=<email>`. Hiding it would add
+  complexity and protect nothing; the real protection is authentication and
+  authorisation.
+
+**Options considered:**
+
+| Option | Verdict |
+|---|---|
+| **(a) `409`, generic message** | **Chosen** |
+| (b) `409` echoing the email or existing client ID | Rejected: personal data in responses and logs; gives away another record's ID |
+| (c) Pretend it worked (`201`/`202` either way) | Rejected: lies to the caller; breaks fail-loudly |
+| (d) Drop email uniqueness | Rejected: not required by the brief, but leads to duplicate clients |
+
+**When authentication exists (future work):** uniqueness becomes **scoped
+per tenant** (e.g. per advisory firm). With global uniqueness, a `409` would
+tell one firm that another firm has this client: a real leak across firms,
+and exactly where principle 6 applies. Within a tenant, `409` stays correct.
+Rate limiting on creates would slow down anyone probing emails.
+
+### 5.7 Deliberate departures from REST convention
+
+- **No `Location` header on `201`.** By convention it points at the created
+  resource, but this API has no `GET` endpoints, so it would point at a URL
+  returning `404`. **If `GET /clients/{id}` or `GET /documents/{id}` is
+  added, `Location` becomes required** and should be added with them.
+- **No `GET` for single resources** (5.1, principle 2).
+
+## 6. Application Structure
+
+### 6.1 Layout
+
+```
+.
+├── Makefile                    # the only entry point for developer tasks (6.6)
+├── docker-compose.yml          # opensearch, ollama, api (+ tools for dev tasks)
+├── Dockerfile                  # targets: dev (with dev dependencies) / runtime (slim, non-root)
+├── pyproject.toml, uv.lock
+├── .env.example                # every environment variable with its default (6.7)
+├── README.md
+├── app/
+│   ├── main.py                 # create_app(); lifespan hook → bootstrap
+│   ├── config.py               # Settings (pydantic-settings)
+│   ├── logging/                # JSON logging, request IDs, redaction (6.5)
+│   ├── api/
+│   │   ├── routes/             # clients.py, documents.py, search.py, health.py
+│   │   ├── errors.py           # problem+json handlers; 400/415 overrides
+│   │   ├── middleware.py       # X-Request-ID
+│   │   └── dependencies.py     # FastAPI Depends → services
+│   ├── schemas/                # Pydantic request/response models (5.2)
+│   ├── services/
+│   │   ├── clients.py          # reserve email → save → compensate (3.1)
+│   │   ├── documents.py        # client exists → summarise → save (3.2)
+│   │   └── search.py           # parallel queries → RRF merge (4)
+│   ├── search/
+│   │   ├── queries.py          # pure functions that build the query dicts
+│   │   └── rrf.py              # pure merge function
+│   ├── repositories/           # all OpenSearch access: clients, documents, emails
+│   ├── summarizer/             # Summarizer protocol + OllamaSummarizer
+│   └── bootstrap/
+│       ├── checks.py           # check-then-initialise steps (1.2)
+│       └── resources/          # versioned JSON: mappings/*.v1.json, pipelines/*.v1.json
+├── docker-compose.deploy.yml   # deployment override: OpenSearch security on (8.5)
+├── opensearch/security/        # security plugin config for deployment; internal_users.yml generated, git-ignored
+├── certs/                      # deployment certificates from `make certs`; git-ignored
+├── data/                       # synthetic dataset: clients, documents, labelled queries (7.4)
+├── scripts/seed.py             # loads a dataset through the public API
+└── tests/
+    ├── unit/  component/  integration/  evaluation/      # section 7
+```
+
+### 6.2 Layers
+
+```
+routes  →  services  →  repositories (OpenSearch)
+   ↑            └─────→  summarizer   (Ollama)
+schemas
+```
+
+- **Routes** are thin: validate (schemas), call a service, map the result to
+  HTTP. No OpenSearch or Ollama code.
+- **Services** hold the business rules: the email reservation and its
+  compensating step, the client-exists check, summarise-then-save, and the
+  parallel search and merge.
+- **Repositories and the summariser** sit behind `typing.Protocol`
+  interfaces. Tests use in-memory fakes, and this is the boundary the future
+  Postgres-as-system-of-record split plugs into (ADR-0007).
+- **Query builders and RRF are pure functions** (no I/O), where most of the
+  search logic lives, so they're thoroughly unit-testable.
+- **Mappings and pipelines are JSON files** in `bootstrap/resources/`,
+  readable by reviewers; the model ID is filled into the pipeline files at
+  bootstrap.
+- **Everything is async:** `AsyncOpenSearch` and `httpx.AsyncClient`,
+  created once in the lifespan hook and closed on shutdown.
+
+### 6.3 Python version: 3.12
+
+**Rule:** use the newest Python version that **every** dependency declares
+and tests. In production, running a key dependency on a Python version it
+doesn't test could hold back upgrades of that dependency, or hit untested
+behaviour.
+
+**Research (2026-12-01):** latest version of each package, and the highest
+Python version it declares (PyPI `requires_python` and the "Programming
+Language :: Python :: 3.x" labels, fetched in a container):
+
+| Package | Latest | Highest declared |
+|---|---|---|
+| fastapi, uvicorn, pydantic, pydantic-settings, email-validator, pytest, pytest-asyncio, ruff, mypy | 0.165.0, 0.55.0, 2.14.4, 2.16.3, 2.4.0, 9.2.0, 1.5.0, 0.17.6, 2.4.1 | 3.15 |
+| pydantic-core, aiohttp, httpx, python-json-logger, respx | 2.50.5, 3.14.5, 0.29.0, 4.2.0, 0.23.1 | 3.14 |
+| uvloop | 0.23.0 | 3.13 |
+| httptools | 0.9.0 | none declared (`>=3.9`) |
+| **opensearch-py** | **3.2.0** | **3.12**. Its CI (`.github/workflows/test.yml`) also only tests 3.10–3.12, so this is the real limit, not stale metadata |
+
+**The limit is opensearch-py, at 3.12.**
+
+**Checked in Docker:**
+
+- On `python:3.12-slim` (3.12.16), all the latest versions above install
+  from wheels (`--only-binary=:all:`), and an import test passes with
+  `DeprecationWarning` as an error. Covered: FastAPI, Pydantic + `EmailStr`,
+  `AsyncOpenSearch`, uvloop.
+- 3.15 also worked in the same tests, but was rejected under the rule.
+
+**Options considered:**
+
+| Version | Verdict |
+|---|---|
+| **3.12** | **Chosen.** Declared and tested by every dependency. Security fixes only (no bugfix releases since April 2025; end of life October 2028) |
+| 3.14 | Declared by almost everything and mature, but opensearch-py is untested on it |
+| 3.15 | Newest and works, but about 7 weeks old; 7 packages haven't declared it |
+| 3.14 with plain `httpx` instead of opensearch-py | Removes the limit, but drops the official client (retries, connection handling, helpers) |
+
+**Revisit when** opensearch-py's CI adds newer Python versions. A version bump
+is then a one-line change (`python:3.x-slim`, `requires-python`), checked by
+the full test suite.
+
+Pinned as `requires-python = ">=3.12,<3.13"`, the `python:3.12-slim` base
+image, ruff `target-version = "py312"` and mypy `python_version = "3.12"`.
+
+### 6.4 Dependencies and code quality
+
+| Runtime | Dev |
+|---|---|
+| `fastapi`, `uvicorn[standard]` | `pytest`, `pytest-asyncio` |
+| `pydantic` v2, `pydantic-settings`, `email-validator` | `respx` (mocks httpx calls to Ollama) |
+| `opensearch-py[async]` | `ruff` (lint + format) |
+| `httpx`, `python-json-logger` | `mypy` (**`--strict`**) |
+| | `pytest-cov` (90% minimum, section 7) |
+
+`testcontainers` was dropped: tests run inside containers, and their
+dependencies come from docker-compose (section 7), so no Docker-in-Docker is
+needed.
+
+### 6.5 Logging and redaction
+
+**Structured JSON lines to stdout** (standard `logging` with
+`python-json-logger`). Each line has `timestamp`, `level`, `logger`,
+`event`, `request_id`, plus context fields. Context goes in **structured
+fields, never mixed into message strings**, so redaction can work by key.
+
+**Redaction: one central system, applied to every log record**, following the
+OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
+
+- **One `RedactionFilter`** attached to the root handler, so it covers our
+  loggers *and* third-party ones (uvicorn, opensearch-py, httpx). No call
+  site has to remember to redact.
+- **Redaction by key:** a configurable set of sensitive field names
+  (`LOG_REDACT_FIELDS`; default: `email`, `first_name`, `last_name`,
+  `description`, `social_links`, `title`, `content`, `summary`, `q`). The
+  filter walks nested dicts and lists in the record's context. Each key maps
+  to a strategy:
+  - `mask` for emails: `j***@neviswealth.com` (domain kept for debugging)
+  - `redact` for everything else: `"[REDACTED]"`
+  - `hash` (optional): HMAC-SHA256 with a secret (`LOG_REDACT_HMAC_KEY`). The
+    same value always gives the same token, so log lines can be linked
+    without exposing the value
+- **Redaction by pattern (safety net):** regexes for emails (and optionally
+  IBAN- and phone-like strings) are applied to the message text and to
+  exception messages, catching personal data that ends up in free text
+  despite the rules above.
+- **Third-party loggers that log request bodies are capped at WARNING**
+  (`opensearchpy.trace`, `httpx`/`httpcore` at DEBUG). opensearch-py's trace
+  logger writes whole request bodies, including documents.
+- **Search queries (`q`)** can contain names and emails, so they're redacted
+  by default. For relevance tuning in development, `LOG_REDACT_FIELDS` can
+  drop `q`. It's a deliberate, visible configuration choice, never the
+  default.
+- **Request ID:** the `X-Request-ID` header is accepted (validated: a UUID or
+  a short token) or generated, returned on every response, and attached to
+  every log line in the request via `contextvars`.
+- **Tests** check redaction end to end: log a record containing personal
+  data and assert that none of it reaches the output.
+
+### 6.6 Developer workflow: Makefile, everything in Docker, on Linux
+
+**Nothing runs directly on the host except `make` and `docker`.** Every
+task (app, tests, lint, type check, formatting) runs in containers. The
+`Makefile` targets **Linux**: on this machine, the **WSL2 Ubuntu** distro,
+which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
+
+| Target | What it does |
+|---|---|
+| `make build` | Build images (`dev` and `runtime` targets) |
+| `make env` | Create `.env` from `.env.example` with a random development API key (won't overwrite an existing `.env`) |
+| `make certs` | **Deployment:** create the CA plus node and admin TLS certificates in `certs/`, with openssl in a container (won't overwrite) |
+| `make deploy-env` | **Deployment:** generate OpenSearch passwords and `internal_users.yml` with bcrypt hashes (won't overwrite) |
+| `make test-deploy-smoke` | Bring up the deployment configuration (security on) locally and run the security checks (8.5) |
+| `make up` / `make down` | Start / stop the stack (opensearch, ollama, api) |
+| `make clean` | `docker compose down -v`: **wipes all data and models** (the development reset, section 1.2) |
+| `make logs`, `make ps` | Follow logs; show service status |
+| `make test-unit` | Unit tests (`tools` container, no services needed) |
+| `make test-component` | Component tests (`tools` container, no services needed) |
+| `make test-integration` | Integration tests against a **separate** compose project (`-p nevis-test`), so dev data isn't touched; torn down afterwards |
+| `make test-eval` | Relevance evaluation set (section 7.4) |
+| `make seed` | Load the synthetic dataset into the dev stack through the API; `SEED_DIR=` for custom data (7.4) |
+| `make test` | All test suites |
+| `make lint`, `make format`, `make typecheck` | `ruff check`, `ruff format`, `mypy --strict` |
+| `make check` | lint + typecheck + unit + component, with the 90% coverage minimum (fast feedback before committing) |
+| `make shell` | Shell in the `tools` container |
+
+- **`tools` service:** the `dev` image target, with the repo bind-mounted,
+  used by every non-runtime target (`docker compose run --rm tools …`).
+- **Performance note:** the repo is on `F:` (`/mnt/f/...` in WSL), and
+  bind mounts across the Windows/Linux boundary are slower. Acceptable
+  here; cloning into the WSL filesystem (`~/...`) is the faster option if
+  it becomes a problem.
+
+### 6.7 Configuration (environment variables)
+
+All runtime settings are environment variables, loaded and validated by
+`pydantic-settings`. Invalid or missing required values stop startup
+(ADR-0008). Defaults are set in `docker-compose.yml` / `.env.example`.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `OPENSEARCH_URL` | `http://opensearch:9200` | Cluster endpoint. `https://` in deployment (8.5) |
+| `OPENSEARCH_USERNAME` | _(unset locally)_ | App user (`nevis_app`) in deployment |
+| `OPENSEARCH_PASSWORD` | _(unset locally)_ | App user password in deployment |
+| `OPENSEARCH_CA_CERT` | _(unset locally)_ | CA for verifying OpenSearch's certificate in deployment |
+
+**Validation:** if `OPENSEARCH_URL` is `https://`, then username, password and
+CA certificate are **required** and certificate verification is always on;
+startup fails otherwise (ADR-0008). There's no "skip verify" option.
+| `OPENSEARCH_STARTUP_TIMEOUT_SECONDS` | `120` | Longest wait for cluster health at startup |
+| `EMBEDDING_MODEL_NAME` | `huggingface/sentence-transformers/all-MiniLM-L6-v2` | Pretrained model registered in ML Commons |
+| `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` | `300` | Longest wait for model register/deploy tasks |
+| `OLLAMA_URL` | `http://ollama:11434` | Ollama endpoint |
+| `SUMMARY_MODEL` | `qwen2.5:1.5b` | Ollama model for summaries |
+| `SUMMARY_MODEL_PULL_TIMEOUT_SECONDS` | `900` | Longest wait for the model download at startup |
+| `SUMMARY_NUM_CTX` | `8192` | Ollama context window, set explicitly |
+| `SUMMARY_MAX_TOKENS` | `150` | Maximum summary length (`num_predict`) |
+| `SUMMARY_TEMPERATURE` | `0.2` | Sampling temperature |
+| `SUMMARY_TIMEOUT_SECONDS` | `60` | Timeout per summary request |
+| `DOCUMENT_CONTENT_MAX_CHARS` | `20000` | Maximum `content` length (must fit `SUMMARY_NUM_CTX`) |
+| `SEARCH_QUERY_MAX_CHARS` | `256` | Maximum `q` length |
+| `SEARCH_QUERY_MAX_TERMS` | `10` | Maximum words in `q` (limits query cost) |
+| `SEARCH_MAX_CLIENTS` | `10` | Client results before merging |
+| `SEARCH_MAX_DOCUMENTS` | `10` | Document results before merging |
+| `SEARCH_MAX_RESULTS` | `20` | Results after RRF merge |
+| `SEARCH_RRF_K` | `60` | RRF rank constant |
+| `SEARCH_DOCUMENT_MIN_SIMILARITY` | `0.35` | Absolute relevance threshold for documents, as cosine similarity (converted to a Lucene score internally); calibrated in section 7 |
+| `LOG_LEVEL` | `INFO` | Logging level (`DEBUG` logs scores and matched clauses) |
+| `LOG_REDACT_FIELDS` | `email:mask,first_name,last_name,description,social_links,title,content,summary,q` | Sensitive log fields and their strategy (`mask`/`redact`/`hash`; default `redact`) |
+| `LOG_REDACT_HMAC_KEY` | _(unset)_ | Secret for the `hash` strategy; startup fails if `hash` is used without it |
+| `API_KEYS` | _(required)_ | Comma-separated API keys; startup fails if empty. `make env` writes a random development key into `.env` (8.4) |
+
+**Not environment variables, on purpose:** chunk size and overlap, hybrid
+weights, analyzers, and vector settings live in the **versioned**
+pipeline and mapping files. They're part of the index schema. Changing them
+needs a new schema version (and usually a reindex). If they came from the
+environment, a changed value would leave the code and the cluster
+disagreeing: either republishing silently (against principle 4) or failing
+at every startup.
+
+## 7. Testing Strategy
+
+Four suites, all run in containers through `make` (section 6.6):
+
+| Suite | Scope | Dependencies | Speed |
+|---|---|---|---|
+| **Unit** (`make test-unit`) | Single functions or classes, no I/O | None; services use in-memory fakes | Seconds |
+| **Component** (`make test-component`) | The **whole FastAPI app in-process**, called over HTTP through `httpx.ASGITransport`: real routing, middleware, validation and error handlers | Fake repositories and summariser injected with `dependency_overrides`; failures injected on purpose | Seconds |
+| **Integration** (`make test-integration`) | The real stack: OpenSearch with its model and pipelines, plus Ollama | Separate compose project `-p nevis-test`, created and then torn down; **the same configuration as production**, including `qwen2.5:1.5b` | Minutes |
+| **Evaluation** (`make test-eval`) | Search *quality* on a labelled dataset | The real stack | Minutes |
+
+**Coverage:** `pytest-cov` across unit + component, with a **90% minimum**
+(`--cov-fail-under=90`); `make check` fails below it.
+
+### 7.1 Unit tests (core logic)
+
+- **Query builders:** the clause set and `_name`s; `operator: and`; fuzziness
+  only on the right clauses; `q` only ever as a string value; the radial
+  threshold converted from cosine to a Lucene score.
+- **RRF:** ordering; ties go to the client; empty lists; one list empty;
+  result caps.
+- **Schemas (edge cases):**
+  - blank or whitespace-only values; trimming; NFKC normalisation; control
+    characters
+  - maximum lengths, and exactly at the limit
+  - invalid emails, non-http(s) URLs, too many `social_links`
+  - unknown fields (`extra="forbid"`); `q` too long or with too many words
+- **Services, with fakes:**
+  - a duplicate email → conflict
+  - the client save fails → the reservation is deleted, then the error is
+    raised
+  - the delete also fails → an ERROR log with a masked email
+  - an unknown client → not found
+  - a summary failure → nothing saved
+- **Redaction:** by key (`mask`/`redact`/`hash`), nested structures, the regex
+  safety net, exception messages, third-party loggers.
+- **Config:** invalid or missing values fail; `hash` without
+  `LOG_REDACT_HMAC_KEY` fails.
+- **Summariser** (Ollama mocked with `respx`): request shape (explicit
+  `num_ctx`, `temperature`, `num_predict`), content wrapped between markers,
+  empty output → failure, mapping of timeout, unreachable and error
+  responses.
+- **Bootstrap logic** against a fake cluster state: missing → create; exists →
+  untouched (**no republish**); version mismatch or model `FAILED` → fail.
+
+### 7.2 Component tests (HTTP contract)
+
+- Every status code in 5.3, with an `application/problem+json` body:
+  - `400` for malformed JSON, `415` for a non-JSON `Content-Type`
+  - `422` with the `errors` array
+  - `404` for a non-UUID or unknown client ID
+  - `409` with a generic message (no email, no ID)
+  - `502`/`503`/`504` from fakes that raise
+  - `405`, and a `500` with no internal details
+- **API keys:** missing, wrong, or empty key → `401` with `WWW-Authenticate`;
+  any configured key works (rotation); `/docs`, `/openapi.json` and
+  `/health` work without a key; the key never appears in logs.
+- **No personal data in any error body.**
+- Response shapes: every key present; `null`/`[]` for unset fields; `summary`
+  in the Document; search items without `content`; the `type` field selects
+  the item shape.
+- `X-Request-ID` is passed through (validated) or generated, and appears in
+  the log lines.
+- The generated OpenAPI schema: the three business endpoints plus `/health`
+  (tagged `operations`); the `SearchResult` `oneOf` + discriminator; the
+  overridden status codes documented.
+
+### 7.3 Integration tests (real stack)
+
+- **First test, the early check from 4.4:** radial `min_score` on a nested
+  lucene `knn_vector` inside `hybrid`. If it fails, switch to fallback B
+  before building further.
+- **Bootstrap:**
+  - an empty cluster → everything created, with aliases pointing at `*-v1`
+  - a **second start creates and republishes nothing** (resource versions
+    and sequence numbers unchanged)
+  - a version mismatch → startup fails
+- **Analyzers** via `_analyze`: token output of `email_parts`,
+  `email_prefix`, `url_parts` and `trigram`.
+- **End to end:**
+  - "NevisWealth" → the client (the brief's example); "wealth" (middle of a
+    word); "nevisw" (prefix); "neviswelth" (typo); "John Doe" (both names);
+    the exact email
+  - "address proof" → a utility-bill document (the brief's example)
+  - an unrelated query → no documents (the relevance check works)
+  - a new record is searchable immediately after `201`
+  - search ignores case on email
+- **Concurrency:** 10 parallel `POST /clients` with the same email →
+  exactly one `201`, nine `409`s, one stored client.
+- **Failure:** an app instance pointed at an unreachable Ollama →
+  `POST /clients/{id}/documents` returns `503`, and **nothing is stored**.
+- **OpenSearch security** is off in this suite; its checks run in
+  `make test-deploy-smoke` against the deployment configuration (8.5).
+
+### 7.4 Synthetic dataset: seed data and evaluation set
+
+**One synthetic dataset** (no real personal data) is used for demo seeding
+and for evaluating search quality. It's stored as plain JSON in `data/`:
+
+| File | Contents |
+|---|---|
+| `data/clients.json` | About 10 clients, each with a local `key` (e.g. `"john-doe"`) |
+| `data/documents.json` | About 25 documents, each referring to its client by `client_key`: utility bills, passports, bank statements, tax returns, proof-of-address letters, investment policy statements, risk questionnaires and so on |
+| `data/queries.json` | About 20 labelled queries: `{q, must_include: [keys], must_exclude: [keys]}` |
+
+**`make seed`:**
+
+- Loads the dataset into the running dev stack **through the public API**
+  (`POST /clients`, then `POST /clients/{id}/documents`). It runs the real
+  flow, including validation, summaries and the ingest pipeline. Takes a few
+  minutes because of the summaries.
+- **Fails loudly** if the stack already holds the data (a `409` on a seed
+  client), with a message suggesting `make clean`.
+- **Extending it:** reviewers add entries to the JSON files, or point at their
+  own directory: `make seed SEED_DIR=path/to/my-data` (same file format). The
+  README documents the format with an example entry.
+
+**`make test-eval`:**
+
+- Seeds the dataset into the test stack, then runs `queries.json`.
+- **Checks:** the brief's two examples must pass; recall@5 above a set
+  minimum; negative queries (e.g. "NevisWealth" against documents) return
+  **no documents**.
+- **Threshold calibration report:** prints the cosine similarities of
+  relevant vs irrelevant query–document pairs, so
+  `SEARCH_DOCUMENT_MIN_SIMILARITY` is set in the gap with evidence. A summary
+  of the report goes in the README.
+- Reviewers can add their own labelled queries to `queries.json`.
+
+## 8. Operations, Deployment and Limitations
+
+### 8.1 Versions: the highest supported, always
+
+The same rule as for Python (6.3): **use the highest version that is
+supported by everything it has to work with.** Images are pinned to exact
+tags (and by digest in `docker-compose.yml`), and Python dependencies are
+locked in `uv.lock`, so builds are reproducible. Upgrades are deliberate
+changes, checked by the test suites.
+
+| Component | Pinned | Latest stable (checked 2026-12-01) | Compatibility |
+|---|---|---|---|
+| OpenSearch | `opensearchproject/opensearch:3.10.1` | 3.10.1 (2026-11-24) | opensearch-py compatibility table: client **3.x ↔ OpenSearch 1.0.0–3.x** ✅ |
+| Ollama | `ollama/ollama:0.40.19` | 0.40.19 (2026-11-26) | Plain HTTP API; no client library to match |
+| Python | `python:3.12-slim` | — | Limited by opensearch-py (6.3) |
+| opensearch-py | 3.2.0 | 3.2.0 (2026-04-27) | — |
+
+All tags were checked in the registry (`docker manifest inspect`). Also to
+check at build time: MiniLM is in OpenSearch 3.10's pretrained model list,
+and `qwen2.5:1.5b` is in the Ollama library.
+
+### 8.2 Networks and ports
+
+**User-defined bridge networks**, so each service can only reach what it
+needs:
+
+| Network | Members | Purpose |
+|---|---|---|
+| `search` | `api`, `opensearch` | API ↔ OpenSearch |
+| `llm` | `api`, `ollama` | API ↔ Ollama |
+
+- OpenSearch and Ollama **can't reach each other**; only the API is on both
+  networks.
+- The networks aren't `internal: true`: OpenSearch downloads the pretrained
+  embedding model, and Ollama downloads its model, so both need outbound
+  internet access.
+
+**Ports, all bound to `127.0.0.1` only** (not reachable from other machines):
+
+| Port | Service | Why |
+|---|---|---|
+| `8000` | api | The API |
+| `9200` | opensearch | Debugging (curl, `_analyze`, `_cat`) |
+| `11434` | ollama | Debugging |
+
+The debugging ports are expected to be removed for a real deployment; the
+network layout makes that a two-line change.
+
+### 8.3 Health and observability
+
+- **Compose health checks:**
+  - `opensearch`: `_cluster/health` (in deployment: over HTTPS with credentials and our CA)
+  - `ollama`: `ollama list` (the image may not include curl)
+  - `api`: `GET /health`, using a tiny Python check (the slim image has no
+    curl)
+- **Logs:** JSON lines to stdout with request IDs and redaction (6.5);
+  `make logs`.
+- **Metrics** (Prometheus `/metrics`): future work. It would be another
+  endpoint beyond the brief.
+
+### 8.4 Authentication: API keys
+
+The brief's bonus ("deploy … and provide us credentials") requires
+credentials, so the API is protected with API keys **in every environment**,
+locally too. That keeps local runs close to production (the same principle as
+7.3).
+
+- **Header:** `X-API-Key: <key>`. Swagger shows it as an `apiKey` security
+  scheme, so the **Authorize** button works in `/docs`.
+- **Keys:** `API_KEYS`, a comma-separated list, so keys can be rotated with an
+  overlap. **Startup fails if it's empty** (ADR-0008). `.env.example` has a
+  placeholder; `make env` writes a random development key into `.env`.
+- **Checking:** constant-time comparison (`hmac.compare_digest`) against
+  every configured key. Keys are never logged; the header is on the
+  redaction list.
+- **Responses:** a missing or invalid key → **`401 Unauthorized`** with
+  `WWW-Authenticate: ApiKey` and a problem+json body. The endpoints are
+  public in the docs anyway, so `401` reveals nothing (principle 6).
+- **Which routes need a key:** all three business endpoints. **Open:**
+  `/docs` and `/openapi.json` (reviewers need them), and `/health` (used by
+  the compose health check). `/health` returns only up/down per dependency:
+  no versions, hosts or errors.
+- **Future work:** per-key identity mapped to a tenant (5.6), rate limiting,
+  and moving to OAuth2/OIDC for real users.
+
+### 8.5 OpenSearch security plugin: off locally, on for deployment
+
+**Decision: the security plugin is disabled for local development and
+tests, and enabled (with our own TLS certificates) for deployment.** Chosen
+to speed up development: local runs, tests and curl debugging need no
+certificates or credentials.
+
+- **Local / test:** `DISABLE_SECURITY_PLUGIN=true`,
+  `DISABLE_INSTALL_DEMO_CONFIG=true`; plain HTTP, no users. The risk is
+  contained because 9200 is bound to `127.0.0.1` and OpenSearch sits on its
+  own bridge network (8.2). The README states clearly that this
+  configuration is **for local use only**.
+- **Deployment:** a compose override (`docker-compose.deploy.yml`, used by
+  `make deploy-up`) enables the plugin with the setup below. **Never the
+  demo configuration.**
+- **Known trade-off:** two configurations can drift apart, and a missing
+  permission in the `nevis_app` role would only show up in deployment.
+  **Mitigation:** `make test-deploy-smoke` brings up the deployment
+  configuration locally and runs the security checks below before any
+  deployment. Enabling security in every environment is future work.
+
+**What the plugin provides:** TLS (HTTP and between nodes), authentication
+(built-in users here), role-based authorisation (cluster- and index-level
+permissions), document/field-level security, and audit logging.
+
+**Why it's needed:** with it disabled, anyone reaching port 9200 has full
+admin rights over client personal data. The API key (8.4) protects the API,
+not the database behind it. The image's demo configuration isn't an option:
+its TLS private keys ship publicly in the image.
+
+**Deployment setup:**
+
+1. **Certificates:** `make certs` creates a CA plus node and admin
+   certificates with openssl **in a container**, written to `certs/`
+   (git-ignored; never committed). It won't overwrite existing certificates.
+2. **Security configuration** in `opensearch/security/`, mounted into the
+   container and loaded on first start:
+   - `config.yml`: basic-auth backend (built-in users)
+   - `roles.yml`, `roles_mapping.yml`: committed
+   - `internal_users.yml`: **generated** by `make env` from a template, with
+     bcrypt password hashes (git-ignored)
+3. **Users:**
+
+   | User | Role | Used by |
+   |---|---|---|
+   | `admin` | full admin (admin certificate + password) | People only: debugging and operations. **Never the app** |
+   | `nevis_app` | `nevis_app` (least privilege, below) | The API |
+
+4. **The `nevis_app` role (least privilege):**
+   - **Index permissions:** only on `clients*`, `documents*`,
+     `client-emails*`: read, write, create index, manage aliases, view
+     mappings and settings
+   - **Cluster permissions:** only what the startup check needs: cluster
+     health, reading and updating the specific ML Commons settings,
+     registering, deploying and reading ML models and tasks, getting and
+     putting ingest and search pipelines
+   - **Nothing else:** no access to other indices, the security index or
+     snapshot APIs, and no deleting indices
+   - **In production** (resources set up in advance), the role can drop the
+     create/register/put permissions, keeping only read and write. The
+     check-then-initialise step then finds everything in place, and the
+     narrower role *enforces* that production setup is done separately
+     (ties in with principle 4)
+5. **App connection:** HTTPS with basic auth (`OPENSEARCH_USERNAME`,
+   `OPENSEARCH_PASSWORD`), verifying the server against our CA
+   (`OPENSEARCH_CA_CERT`). Certificate verification is **always on**; there's
+   no "skip verify" option (ADR-0008).
+6. **Health checks and debugging** use credentials:
+   `curl --cacert certs/ca.pem -u admin:… https://127.0.0.1:9200/...`. The
+   README documents a ready-made command.
+7. **ML Commons with security:** model access control stays at the default;
+   `nevis_app` holds the ML permissions it needs. Check during the early
+   integration tests.
+
+**Deployment smoke test (`make test-deploy-smoke`):**
+
+- The app user **can** do everything the API and startup check need.
+- The app user **can't** read the security index, delete indices, or read
+  an index outside its patterns (permission errors expected).
+- A connection without the CA, or with a wrong password, fails at startup
+  (fail-loudly).
+
+**Options considered:**
+
+| Option | Verdict |
+|---|---|
+| On everywhere, with our own certificates | Closest to production, but slows development (certificates and credentials for every local call). **Future work** |
+| **Off locally, on for deployment** | **Chosen** for development speed; drift risk mitigated by the deployment smoke test |
+| Off everywhere | Rejected: not acceptable for client personal data in a deployment |
+
+### 8.6 Deployment (bonus): undecided
+
+**Status: undecided.** AWS with Terraform is the likely direction. Whatever
+the target, the setup is **infrastructure as code (Terraform)**, run in a
+container (`hashicorp/terraform`) through `make`, in line with 6.6.
+
+**Options on AWS:**
+
+| Option | Shape | Pros | Cons |
+|---|---|---|---|
+| **A. One EC2 instance running the compose stack** (leading candidate) | Terraform: VPC + subnet, security group (443 only), EC2 (about 8 GB, e.g. `t3.large`/`m7i.large`) with an encrypted EBS volume and Elastic IP, user-data that installs Docker and runs `docker compose -f docker-compose.yml -f docker-compose.deploy.yml up`, Caddy for public TLS | Reuses the exact stack and deployment override; cheapest; quickest; one machine to debug | No high availability; scaling means a bigger instance |
+| B. ECS, each image as its own service ("each image separately") | Terraform: ECS cluster, task definitions for api/opensearch/ollama, service discovery, load balancer, ECR repositories | Each service deploys and scales independently; closer to a platform setup | **OpenSearch fits badly:** it needs persistent fast block storage (EFS is a poor fit for Lucene) and host settings such as `vm.max_map_count`, which Fargate doesn't allow, so ECS **on EC2** would be needed anyway. Ollama needs memory and a model cache volume. Much more Terraform for the same single-node result |
+| C. Managed AWS services | Amazon OpenSearch Service + ECS/Fargate for the API; Bedrock (or SageMaker) for embeddings and summaries | Managed high availability, backups and patching; the production-grade shape | **Changes the design:** as far as I know, the managed service doesn't support hosting models in the cluster (ADR-0004); models are reached through ML connectors (SageMaker/Bedrock) instead. Data goes to AWS model services; highest cost. To verify before choosing |
+
+**Current view:**
+
+- For the bonus, **A**: it reuses everything built and tested locally, and
+  Terraform still describes the whole environment.
+- **B** adds complexity without benefit while OpenSearch is a single node.
+- **C** is where a real production deployment would head (together with the
+  Postgres split in ADR-0007). It's future work, and would need ADR-0004 to
+  be revisited.
+
+**For every option:** API-key auth (8.4), OpenSearch security on (8.5),
+debugging ports 9200/11434 removed, secrets from SSM Parameter Store or
+Secrets Manager (not baked into images or user-data), and `make
+test-deploy-smoke` passing before deployment.
+
+### 8.7 Known limitations (for the README)
+
+- Email uniqueness is global, not per tenant (5.6).
+- Single node: no high availability; no backups or snapshots.
+- No update or delete endpoints; no pagination; no `GET` for single
+  records.
+- Slow uploads (summaries during the request); `content` capped at 20k
+  characters.
+- **English only:** the `english` analyzer and MiniLM are English models.
+  Names and documents in other languages match less well. A multilingual
+  embedding model and language-aware analysis are future work.
+- RRF interleaves clients and documents by position, not by absolute
+  strength.
+- Prompt injection in document content could produce a misleading summary
+  (4.1).
+- A stray email reservation needs a manual fix (3.4).
+- Python 3.12, held back by opensearch-py (6.3).
+
+## Future Work
+
+| Item | Why it's deferred / when to do it | Section |
+|---|---|---|
+| Versioned migration scripts | Version mismatches should point to a traceable history; during development everything stays at v1 and is wiped | 1.2 |
+| Asynchronous summaries | Faster uploads; needs a summary state field and re-queuing after restarts | 3.3 |
+| Summarise long documents in sections, then combine | Lift the 20k-character content cap | 3.3 |
+| Paragraph-then-fixed chunking | If long, structured documents turn up | 2.4 |
+| `lucene` → `faiss` vector engine | At millions of vectors or under memory pressure; uses the alias swap | 2.2 |
+| Search `social_links` | Already indexed; a query-only change | 2.1 |
+| Automatic cleanup of stray email reservations (option b) | Recover from failed compensating deletes without manual work | 3.4 |
+| `cross_fields` client matching | Queries whose words span several fields ("John neviswealth") | 4.2 |
+| `GET /clients/{id}`, `GET /documents/{id}` (+ `Location` headers on `201`) | Read full records, including document `content`, after creation | 5.1, 5.7 |
+| Email uniqueness scoped per tenant (+ rate limiting on creates) | Once authentication and tenants exist, a global `409` would reveal clients across firms | 5.6 |
+| Move to a newer Python | When opensearch-py's CI tests newer versions | 6.3 |
+| Multilingual search (embedding model and analyzers) | Names and documents in other languages | 8.7 |
+| OpenSearch security on in every environment | Removes drift between local and deployment configurations; deferred for development speed | 8.5 |
+| Deployment (bonus): Terraform on AWS; option A (one EC2 instance with compose) is the leading candidate | Undecided | 8.6 |
+| Managed AWS setup (OpenSearch Service, Bedrock/SageMaker connectors, ECS) | Production-grade; requires revisiting ADR-0004 | 8.6 |
+| Prometheus metrics, rate limiting, OAuth2/OIDC, per-key tenant identity | Production operations and multi-tenancy | 8.3, 8.4 |
+| Postgres as system of record, OpenSearch as search index | When relational needs grow (deletes, ownership, scoping, audit) | ADR-0007 |
+
+## Open Questions
+
+| # | Question | Resolve by |
+|---|---|---|
+| 1 | Does radial `min_score` work on a nested lucene `knn_vector` inside a `hybrid` query in 3.10? If not, switch to fallback B (4.4) | The first integration test, early in the build |
+| 2 | Is MiniLM good enough for the brief's "address proof" → "utility bill" example, and what's the right `SEARCH_DOCUMENT_MIN_SIMILARITY`? | The evaluation set and calibration report (7.4) |
+| 3 | Does `search.allow_expensive_queries: false` affect nested or neural queries? | Integration tests (4.1) |
+| 4 | Are MiniLM (in OpenSearch 3.10's pretrained list) and `qwen2.5:1.5b` (in the Ollama library) available under those names? | First `make up` (8.1) |
+| 5 | Deployment: whether, and which option (A is leading) | User decision (8.6) |
+| 6 | Does Windows/WSL2 need `vm.max_map_count=262144` for OpenSearch? **A host change: raise with the user before applying** | First `make up` (1.1) |
