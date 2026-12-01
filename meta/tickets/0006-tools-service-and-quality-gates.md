@@ -1,0 +1,88 @@
+---
+ticket_id: 0006
+title: "Tools Service and Quality-Gate Make Targets"
+date: "2026-12-01T17:19:41+00:00"
+author: DavidHoskins
+type: task
+status: draft
+priority: high
+parent: "0001"
+tags: [scaffolding, docker, makefile, testing]
+---
+
+# 0006: Tools Service and Quality-Gate Make Targets
+
+**Type**: Task
+**Status**: Draft
+**Priority**: High
+**Author**: DavidHoskins
+
+## Summary
+
+Add the `tools` compose service and the `Makefile` targets for building,
+linting, formatting, type checking and running the unit and component tests,
+so every developer task runs in a container through `make`.
+
+## Context
+
+The `Makefile` is the only entry point for developer tasks, and it targets
+Linux (WSL Ubuntu) (6.6). `make check` is the fast gate before committing:
+lint, type check, unit and component tests, with a 90% coverage minimum (7).
+
+## Requirements
+
+- `docker-compose.yml` with a `tools` service: the `dev` image target, the
+  repo bind-mounted, run with `docker compose run --rm tools …`.
+- `Makefile` targets:
+  - `build`: build the `dev` and `runtime` images
+  - `shell`: a shell in the `tools` container
+  - `lint`: `ruff check`
+  - `format`: `ruff format`
+  - `typecheck`: `mypy --strict`
+  - `test-unit`, `test-component`
+  - `check`: lint + typecheck + unit + component with `--cov-fail-under=90`
+  - `lock`: regenerate `uv.lock` in the container
+  - `help` (default): lists the targets
+- Every target fails with a non-zero exit code when its check fails.
+- The README gets a "Developer workflow" section listing these targets.
+
+## Acceptance Criteria
+
+- [ ] `make build` and `make check` succeed on a clean clone in WSL Ubuntu.
+- [ ] Given a deliberate lint error, `make lint` and `make check` fail.
+- [ ] Given a deliberate type error, `make typecheck` and `make check` fail.
+- [ ] Given coverage below 90%, `make check` fails.
+- [ ] `make test-unit` and `make test-component` run only their own suite.
+- [ ] Files written by the container (caches, formatted code, `uv.lock`) are
+      owned by the WSL user, not root.
+
+## Open Questions
+
+- None.
+
+## Dependencies
+
+- Blocked by: 0005
+- Blocks: 0007
+
+## Assumptions
+
+- `make` is invoked from WSL Ubuntu
+  (`wsl -d Ubuntu -- make …` from Windows).
+
+## Technical Notes
+
+- The file-ownership criterion is usually met by running the `tools` service
+  with the host UID/GID passed in from the `Makefile`.
+- Performance on `/mnt/f` bind mounts is slower; accepted in the design
+  (6.6).
+
+## Drafting Notes
+
+- `lock` and `help` aren't in the design's target table; they're added here
+  as small conveniences. Drop them if unwanted.
+
+## References
+
+- Research: `meta/research/2026-12-01-search-api-architecture.md` (6.6, 7)
+- Parent: 0001
