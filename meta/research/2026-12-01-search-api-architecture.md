@@ -952,6 +952,10 @@ which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
 
 - **`tools` service:** the `dev` image target, with the repo bind-mounted,
   used by every non-runtime target (`docker compose run --rm tools …`).
+- **Line endings:** a `.gitattributes` with `* text=auto eol=lf` is added
+  before any code. Git on Windows otherwise converts files to CRLF on
+  checkout, which breaks the Makefile, shell scripts and `.env` inside the
+  Linux containers.
 - **Performance note:** the repo is on `F:` (`/mnt/f/...` in WSL), and
   bind mounts across the Windows/Linux boundary are slower. Acceptable
   here; cloning into the WSL filesystem (`~/...`) is the faster option if
@@ -1308,11 +1312,12 @@ its TLS private keys ship publicly in the image.
 | **Off locally, on for deployment** | **Chosen** for development speed; drift risk mitigated by the deployment smoke test |
 | Off everywhere | Rejected: not acceptable for client personal data in a deployment |
 
-### 8.6 Deployment (bonus): undecided
+### 8.6 Deployment (bonus): possible future option
 
-**Status: undecided.** AWS with Terraform is the likely direction. Whatever
-the target, the setup is **infrastructure as code (Terraform)**, run in a
-container (`hashicorp/terraform`) through `make`, in line with 6.6.
+**Status: not planned; a possible future option to revisit.** If it's taken
+up, the setup is **infrastructure as code (Terraform)**, run in a container
+(`hashicorp/terraform`) through `make`, in line with 6.6. The options below
+are the starting point.
 
 **Options on AWS:**
 
@@ -1371,12 +1376,16 @@ test-deploy-smoke` passing before deployment.
 | Move to a newer Python | When opensearch-py's CI tests newer versions | 6.3 |
 | Multilingual search (embedding model and analyzers) | Names and documents in other languages | 8.7 |
 | OpenSearch security on in every environment | Removes drift between local and deployment configurations; deferred for development speed | 8.5 |
-| Deployment (bonus): Terraform on AWS; option A (one EC2 instance with compose) is the leading candidate | Undecided | 8.6 |
+| Deployment (bonus): Terraform; option A (one EC2 instance with compose) as the starting point | A possible future option to revisit | 8.6 |
 | Managed AWS setup (OpenSearch Service, Bedrock/SageMaker connectors, ECS) | Production-grade; requires revisiting ADR-0004 | 8.6 |
 | Prometheus metrics, rate limiting, OAuth2/OIDC, per-key tenant identity | Production operations and multi-tenancy | 8.3, 8.4 |
 | Postgres as system of record, OpenSearch as search index | When relational needs grow (deletes, ownership, scoping, audit) | ADR-0007 |
 
 ## Open Questions
+
+**Build order:** questions 1–4 test the OpenSearch features the design
+relies on. They're answered early in the build, before any feature code
+depends on them; if one fails, its recorded fallback is applied first.
 
 | # | Question | Resolve by |
 |---|---|---|
@@ -1384,5 +1393,5 @@ test-deploy-smoke` passing before deployment.
 | 2 | Is MiniLM good enough for the brief's "address proof" → "utility bill" example, and what's the right `SEARCH_DOCUMENT_MIN_SIMILARITY`? | The evaluation set and calibration report (7.4) |
 | 3 | Does `search.allow_expensive_queries: false` affect nested or neural queries? | Integration tests (4.1) |
 | 4 | Are MiniLM (in OpenSearch 3.10's pretrained list) and `qwen2.5:1.5b` (in the Ollama library) available under those names? | First `make up` (8.1) |
-| 5 | Deployment: whether, and which option (A is leading) | User decision (8.6) |
+| 5 | Deployment: a possible future option to revisit | User decision (8.6) |
 | 6 | Does Windows/WSL2 need `vm.max_map_count=262144` for OpenSearch? **A host change: raise with the user before applying** | First `make up` (1.1) |
