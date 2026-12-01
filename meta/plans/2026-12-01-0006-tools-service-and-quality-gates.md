@@ -170,14 +170,14 @@ set; no target passes paths, so that isn't needed.
 
 #### Automated Verification (agent runs, results recorded):
 
-- [ ] Before: `ruff format --check` exits 1 with `Would reformat:
-      meta/_ruff_probe.md` and counts 40 files; `ruff format` rewrites the
+- [x] Before: `ruff format --check` exits 1 (`1 file would be
+      reformatted, 40 files already formatted`); `ruff format` rewrites the
       block to `x = {"a": 1}`.
-- [ ] After: `ruff format --check` passes with `11 files already
+- [x] After: `ruff format --check` passes with `11 files already
       formatted`; `ruff format` reports `11 files left unchanged` and the
       probe's block is unchanged.
-- [ ] `ruff check` passes before and after (it never read `.md`).
-- [ ] The probe file is deleted; `git status` shows only `pyproject.toml`.
+- [x] `ruff check` passes before and after (it never read `.md`).
+- [x] The probe file is deleted; `git status` shows only `pyproject.toml`.
 
 #### Manual Verification:
 
