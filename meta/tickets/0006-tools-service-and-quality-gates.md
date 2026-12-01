@@ -38,9 +38,11 @@ lint, type check, unit and component tests, with a 90% coverage minimum (7).
   - `shell`: a shell in the `tools` container
   - `lint`: `ruff check`
   - `format`: `ruff format`
-  - `typecheck`: `mypy --strict`
+  - `typecheck`: `mypy` (`strict = true` is set in `pyproject.toml` by 0003)
   - `test-unit`, `test-component`
-  - `check`: lint + typecheck + unit + component with `--cov-fail-under=90`
+  - `check`: lint + typecheck + unit + component with `--cov`; the 90%
+    minimum is `fail_under` in `pyproject.toml` (0003), not a command-line
+    flag
   - `lock`: regenerate `uv.lock` in the container
   - `help` (default): lists the targets
 - Every target fails with a non-zero exit code when its check fails.
@@ -76,6 +78,9 @@ lint, type check, unit and component tests, with a 90% coverage minimum (7).
   with the host UID/GID passed in from the `Makefile`.
 - Performance on `/mnt/f` bind mounts is slower; accepted in the design
   (6.6).
+- `lock` replaces 0003's one-off `docker run`, which runs as the WSL user
+  with `UV_PYTHON_DOWNLOADS=never` (so uv uses the image's 3.12) and
+  `UV_PROJECT_ENVIRONMENT` outside the repo. Keep both settings.
 
 ## Drafting Notes
 
