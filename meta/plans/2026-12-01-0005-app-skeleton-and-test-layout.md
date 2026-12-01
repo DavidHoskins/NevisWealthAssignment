@@ -338,13 +338,13 @@ Notes:
 
 #### Automated Verification:
 
-- [ ] `pytest`: 5 passed, no warnings (`filterwarnings = error`).
-- [ ] `pytest -m unit`: 2 passed, 3 deselected.
-- [ ] `pytest -m component`: 3 passed, 2 deselected.
-- [ ] `pytest -m "integration or evaluation"`: 5 deselected, no tests run
+- [x] `pytest`: 5 passed, no warnings (`filterwarnings = error`).
+- [x] `pytest -m unit`: 2 passed, 3 deselected.
+- [x] `pytest -m component`: 3 passed, 2 deselected.
+- [x] `pytest -m "integration or evaluation"`: 5 deselected, no tests run
       (exit code 5).
-- [ ] `ruff check`, `ruff format --check` and `mypy` pass.
-- [ ] `git ls-files --eol app/main.py tests` shows LF (`i/lf`) for every
+- [x] `ruff check`, `ruff format --check` and `mypy` pass.
+- [x] `git ls-files --eol app/main.py tests` shows LF (`i/lf`) for every
       non-empty file.
 
 #### Manual Verification:

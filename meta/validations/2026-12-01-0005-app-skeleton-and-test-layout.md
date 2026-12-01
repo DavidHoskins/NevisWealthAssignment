@@ -180,3 +180,71 @@ $ rm -rf "$copy"
 
 So the current import order is correct once `app/main.py` exists, and the
 test file is left as written. Phase 2 confirms `ruff check` passes.
+
+## Tests: green (Phase 2, after `app/main.py`)
+
+Same `docker run` prefix as the red run. The pytest header lines are cut.
+
+```
+$ pytest
+collected 5 items
+
+tests/component/test_app.py ...                                          [ 60%]
+tests/unit/test_main.py ..                                               [100%]
+
+============================== 5 passed in 1.37s ===============================
+(exit 0)
+
+$ pytest -m unit
+collected 5 items / 3 deselected / 2 selected
+
+tests/unit/test_main.py ..                                               [100%]
+
+======================= 2 passed, 3 deselected in 1.02s ========================
+(exit 0)
+
+$ pytest -m component
+collected 5 items / 2 deselected / 3 selected
+
+tests/component/test_app.py ...                                          [100%]
+
+======================= 3 passed, 2 deselected in 0.92s ========================
+(exit 0)
+
+$ pytest -m "integration or evaluation"
+collected 5 items / 5 deselected / 0 selected
+
+============================ 5 deselected in 0.86s =============================
+(exit 5)
+
+$ ruff check
+All checks passed!
+(exit 0)
+
+$ ruff format --check
+39 files already formatted
+(exit 0)
+
+$ mypy
+Success: no issues found in 11 source files
+(exit 0)
+
+$ git add app/main.py
+$ git ls-files --eol app/main.py tests
+i/lf    w/lf    attr/text=auto eol=lf 	app/main.py
+i/none  w/none  attr/text=auto eol=lf 	tests/__init__.py
+i/none  w/none  attr/text=auto eol=lf 	tests/component/__init__.py
+i/lf    w/lf    attr/text=auto eol=lf 	tests/component/conftest.py
+i/lf    w/lf    attr/text=auto eol=lf 	tests/component/test_app.py
+i/lf    w/lf    attr/text=auto eol=lf 	tests/conftest.py
+i/none  w/none  attr/text=auto eol=lf 	tests/evaluation/__init__.py
+i/none  w/none  attr/text=auto eol=lf 	tests/integration/__init__.py
+i/none  w/none  attr/text=auto eol=lf 	tests/unit/__init__.py
+i/lf    w/lf    attr/text=auto eol=lf 	tests/unit/test_main.py
+$ git reset -q app/main.py
+```
+
+Every Phase 2 criterion passes with no warnings. Each marker selects exactly
+its own folder. `ruff check` now passes with the test files unchanged,
+confirming deviation 2: `app.main` is first-party once it exists. Every
+non-empty file is LF; the `__init__.py` files are empty (`i/none`).
