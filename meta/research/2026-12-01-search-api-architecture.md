@@ -954,9 +954,7 @@ which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
 | `make help` | List the targets (the default target) |
 
 - **`tools` service:** the `dev` image target, with the repo bind-mounted,
-  used by every non-runtime target (`docker compose run --rm tools …`). It
-  runs as the host user (`--user` from the `Makefile`), so files it writes
-  into the repo aren't owned by root on Linux.
+  used by every non-runtime target (`docker compose run --rm tools …`).
 - **Line endings:** a `.gitattributes` with `* text=auto eol=lf` is added
   before any code. Git on Windows otherwise converts files to CRLF on
   checkout, which breaks the Makefile, shell scripts and `.env` inside the

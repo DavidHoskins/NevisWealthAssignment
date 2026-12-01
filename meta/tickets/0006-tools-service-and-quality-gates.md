@@ -60,8 +60,6 @@ lint, type check, unit and component tests, with a 90% coverage minimum (7).
 - [ ] `make test-unit` and `make test-component` run only their own suite.
 - [ ] Given a badly formatted ` ```python ` block in a Markdown file, `make
       format` leaves it unchanged, and ruff checks only `.py` files.
-- [ ] Files written by the container (caches, formatted code, `uv.lock`) are
-      owned by the WSL user, not root.
 
 ## Open Questions
 
@@ -79,8 +77,9 @@ lint, type check, unit and component tests, with a 90% coverage minimum (7).
 
 ## Technical Notes
 
-- The file-ownership criterion is usually met by running the `tools` service
-  with the host UID/GID passed in from the `Makefile`.
+- The `tools` container runs as root; on `/mnt/f` and Docker Desktop file
+  ownership is mapped to the host user. Dropped `--user` as not a big issue
+  (decided during implementation).
 - Performance on `/mnt/f` bind mounts is slower; accepted in the design
   (6.6).
 - `lock` replaces 0003's one-off `docker run`, which runs as the WSL user
@@ -109,6 +108,9 @@ lint, type check, unit and component tests, with a 90% coverage minimum (7).
   it (6.6) when this ticket was planned.
 - `lint` also runs `ruff format --check`, so `make check` catches unformatted
   code; agreed when this ticket was planned.
+- The file-ownership criterion (container files owned by the WSL user, not
+  root) was dropped during implementation, with `--user`. On a native Linux
+  filesystem the container leaves root-owned caches; judged not a big issue.
 
 ## References
 

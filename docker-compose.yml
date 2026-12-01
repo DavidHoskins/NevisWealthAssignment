@@ -1,0 +1,10 @@
+name: nevis
+
+services:
+  tools:
+    build:
+      context: .
+      target: dev
+    image: nevis-search-api:dev
+    volumes:
+      - .:/app

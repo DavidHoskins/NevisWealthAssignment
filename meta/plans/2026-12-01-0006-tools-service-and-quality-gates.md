@@ -48,15 +48,14 @@ before and after it (CLAUDE.md rule 3), recorded in
 - **File ownership can't be seen on `/mnt/f`.** It's a `drvfs` mount
   (`uid=1000;gid=1000`, no `metadata`), so every file shows as `david:david`,
   even one a root container wrote. On the WSL ext4 filesystem the same write
-  shows `root:root`. The ownership criterion is therefore checked on a clone
-  in `~/`, which is also the clean-clone criterion (Phase 4).
-- **Why `--user` is needed.** The container runs as root and the repo is
-  bind-mounted, so on native Linux every file it writes (caches,
-  `.coverage`, files rewritten by `make format`, `uv.lock`) is owned by root,
-  and the developer needs `sudo` to change or delete them. Running the
-  container as the host UID/GID makes those files the developer's. Docker
-  Desktop and `drvfs` map ownership themselves, which is why the problem
-  isn't seen there; the flag changes nothing in those setups.
+  shows `root:root`.
+- **No `--user` (decided during implementation).** The container runs as
+  root, so on a native Linux filesystem the files it writes into the repo
+  (caches, `.coverage`, `uv.lock`) are owned by root and need `sudo` to
+  delete. `drvfs` and Docker Desktop map ownership, so it isn't seen there.
+  The plan first passed the host UID/GID with `--user`; the user judged the
+  problem not a big issue and dropped it, with the ownership criterion. The
+  runs with and without `--user` are in the validation file.
 - **Compose project name.** Without `name:`, Compose derives it from the
   folder `Nevis - Backend Home Assignment`. `name: nevis` makes it stable;
   0008 uses `-p nevis-test` for its own project.
@@ -82,7 +81,6 @@ pyproject.toml       [tool.ruff] extend-exclude = ["*.md"]
   each make `make check` exit non-zero, and the matching target fails too.
 - `make test-unit` and `make test-component` each run only their own suite.
 - `make format` and ruff leave Markdown alone.
-- No file the containers write is owned by root.
 
 ## What We're NOT Doing
 
@@ -93,9 +91,8 @@ pyproject.toml       [tool.ruff] extend-exclude = ["*.md"]
 - No `test-integration`, `test-eval`, `test`, `seed` (0008 and later).
 - No automatic rebuild before each target (decided: the README says to run
   `make build` after changing dependencies).
-- No cache relocation out of the repo (discussed: the caches are git-ignored,
-  and `format` and `lock` must write to the repo anyway, so `--user` is still
-  needed).
+- No `--user` and no cache relocation out of the repo (decided: root-owned
+  files on a native Linux filesystem are not a big issue).
 - No macOS support work (decided: ignored for now; Apple ships GNU Make 3.81
   and Docker Desktop maps file ownership).
 - No CI.
@@ -118,7 +115,8 @@ agreed with the user:
 - Design 6.6 (`meta/research/2026-12-01-search-api-architecture.md`):
   - target table: `make lint` also runs `ruff format --check`; new rows for
     `make lock` and `make help`
-  - `tools` bullet: runs as the host user
+  - `tools` bullet: runs as the host user (removed again during
+    implementation, with `--user`)
 - Ticket 0006: the `lint` requirement includes `ruff format --check`, an
   acceptance criterion for a formatting error, and the drafting note updated.
 
@@ -181,8 +179,8 @@ set; no target passes paths, so that isn't needed.
 
 #### Manual Verification:
 
-- [ ] The user reviews the change and the recorded output.
-- [ ] The agent commits after the user's OK.
+- [x] The user reviews the change and the recorded output.
+- [x] The agent commits after the user's OK.
 
 ---
 
@@ -208,8 +206,6 @@ services:
       context: .
       target: dev
     image: nevis-search-api:dev
-    environment:
-      HOME: /tmp
     volumes:
       - .:/app
 ```
@@ -220,17 +216,14 @@ Notes (for the user; the file has no comments, rule 1):
   image; `docker compose run` builds it if missing, never pulls it.
 - `.:/app` mounts the repo over the image's `/app`, so the tools see the
   current code without a rebuild.
-- `HOME: /tmp`: the container runs as a UID with no home folder; this gives
-  `make shell` a writable `HOME`.
-- No `user:` here. The UID/GID is passed by the Makefile, so the compose
-  file needs no variables that `make up` (0007) would also have to supply.
+- No `user:`: the container runs as root (see Key Discoveries).
 
 #### 2. Makefile
 
 **File**: `Makefile` (new; recipe lines start with a tab)
 
 ```make
-TOOLS := docker compose run --rm --user "$(shell id -u):$(shell id -g)" tools
+TOOLS := docker compose run --rm tools
 
 .DEFAULT_GOAL := help
 .PHONY: help build shell lint format typecheck test-unit test-component check lock
@@ -279,9 +272,7 @@ lock:
 
 Notes:
 
-- `TOOLS` is the one place the container is started, so every target runs
-  as the host user and none can forget it. `:=` runs `id` once, when make
-  reads the file.
+- `TOOLS` is the one place the container is started.
 - `check` runs `lint` and `typecheck` first, then one pytest run over both
   suites, so coverage is combined without `--cov-append`. `--cov` with no
   argument uses `[tool.coverage.run]`, and `fail_under = 90` fails the run.
@@ -290,8 +281,8 @@ Notes:
   exit code is non-zero either way.
 - `lock` is plain `uv lock`. The image sets `UV_PYTHON_DOWNLOADS=never` and
   `UV_PROJECT_ENVIRONMENT=/opt/venv`, and `uv lock` doesn't touch the
-  environment, so it works as the host user. The tools run directly, never
-  through `uv run`, which would try to sync root-owned `/opt/venv`.
+  environment. The tools run directly, never through `uv run`, which would
+  sync `/opt/venv` first.
 - `help` is a fixed list rather than parsing `##` comments (rule 1).
 - `docker compose run` creates the `nevis_default` network on first use. It
   stays until `docker compose down` (0007 adds `make down`).
@@ -329,34 +320,34 @@ git status --porcelain
 
 #### Automated Verification (agent runs, results recorded):
 
-- [ ] Before: `make` and `make check` exit 2 with `No targets specified and
+- [x] Before: `make` and `make check` exit 2 with `No targets specified and
       no makefile found` / `No rule to make target`; `docker compose config`
       fails with no configuration file.
-- [ ] `docker compose config` validates and shows `name: nevis` and the
+- [x] `docker compose config` validates and shows `name: nevis` and the
       `tools` service.
-- [ ] `make` (no target) prints the target list and exits 0.
-- [ ] `make build` exits 0 and both `nevis-search-api:dev` and
+- [x] `make` (no target) prints the target list and exits 0.
+- [x] `make build` exits 0 and both `nevis-search-api:dev` and
       `nevis-search-api:runtime` exist.
-- [ ] `make lint`, `make typecheck` and `make check` exit 0; `make check`
+- [x] `make lint`, `make typecheck` and `make check` exit 0; `make check`
       reports `Total coverage: 100.00%`.
-- [ ] `make test-unit`: 2 passed, 3 deselected. `make test-component`: 3
+- [x] `make test-unit`: 2 passed, 3 deselected. `make test-component`: 3
       passed, 2 deselected.
-- [ ] Lint probe: `make lint` and `make check` exit 2 (`F401`).
-- [ ] Format probe: `make lint` and `make check` exit 2 (`Would reformat`).
-- [ ] Type probe: `make typecheck` and `make check` exit 2; `make lint`
+- [x] Lint probe: `make lint` and `make check` exit 2 (`F401`).
+- [x] Format probe: `make lint` and `make check` exit 2 (`Would reformat`).
+- [x] Type probe: `make typecheck` and `make check` exit 2; `make lint`
       passes.
-- [ ] Coverage probe: `make lint` and `make typecheck` pass; `make check`
+- [x] Coverage probe: `make lint` and `make typecheck` pass; `make check`
       exits 2 with `FAIL Required test coverage of 90% not reached`.
-- [ ] `make format` leaves `meta/_ruff_probe.md` unchanged and rewrites
+- [x] `make format` leaves `meta/_ruff_probe.md` unchanged and rewrites
       `app/_format_fix_probe.py` to `x = 1`.
-- [ ] `make lock` exits 0 and `uv.lock` is unchanged.
-- [ ] `make shell` with piped commands prints `1000`, `/tmp` and `/app`.
-- [ ] Afterwards `git status --porcelain` shows only the new `Makefile` and
+- [x] `make lock` exits 0 and `uv.lock` is unchanged.
+- [x] `make shell` with piped commands prints `0`, `/root` and `/app`.
+- [x] Afterwards `git status --porcelain` shows only the new `Makefile` and
       `docker-compose.yml`; every probe is gone.
 
 #### Manual Verification:
 
-- [ ] The user runs `make`, `make check` and `make shell` (interactively)
+- [x] The user runs `make`, `make check` and `make shell` (interactively)
       and confirms they behave as described.
 
 ---
@@ -397,23 +388,20 @@ Ubuntu). The host needs only Docker with Compose v2 and GNU make.
 
 Run `make build` after changing dependencies: the other targets use the
 existing `dev` image.
-
-The containers run as your user, so files they write into the repo (caches,
-formatted code, `uv.lock`) belong to you, not root.
 ```
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] `make lint` still passes (ruff ignores `README.md`).
-- [ ] Every target in the README table exists in `make help`, and the
+- [x] `make lint` still passes (ruff ignores `README.md`).
+- [x] Every target in the README table exists in `make help`, and the
       reverse.
 
 #### Manual Verification:
 
-- [ ] The user reviews the README.
-- [ ] The agent commits Phases 2 and 3 together after the user's OK.
+- [x] The user reviews the README.
+- [x] The agent commits Phases 2 and 3 together after the user's OK.
 
 ---
 
@@ -421,8 +409,7 @@ formatted code, `uv.lock`) belong to you, not root.
 
 ### Overview
 
-Prove the clean-clone and file-ownership criteria where ownership is
-visible, and show what goes wrong without `--user`.
+Prove the clean-clone criterion on a clone in WSL's own filesystem.
 
 ### Commands
 
@@ -436,20 +423,13 @@ make check
 make format
 make lock
 git status --porcelain
-find . -path ./.git -prune -o ! -user "$(id -u)" -print
-
-docker compose run --rm tools pytest -m unit
-find . -path ./.git -prune -o ! -user "$(id -u)" -print | head
-rm -rf .pytest_cache; echo "exit $?"
-docker compose run --rm tools rm -rf .pytest_cache tests/__pycache__ tests/unit/__pycache__ app/__pycache__
-
+docker compose run --rm tools sh -c   'rm -rf .pytest_cache .mypy_cache .ruff_cache .coverage; find . -name __pycache__ -prune -exec rm -rf {} +'
 cd ~ && rm -rf "$clone"
 ```
 
-The second part is the demonstration without `--user`: the same container
-run as root, the root-owned files it leaves, and `rm` failing on them. The
-root-owned files are then removed from inside a container (as root), so the
-clone can be deleted without `sudo`.
+The container writes root-owned caches into the clone, so they are removed
+from inside a container (as root) before the clone is deleted without
+`sudo`.
 
 ### Success Criteria:
 
@@ -457,16 +437,13 @@ clone can be deleted without `sudo`.
 
 - [ ] In the clone, `make build` and `make check` exit 0.
 - [ ] After `make check`, `make format` and `make lock`, `git status
-      --porcelain` is empty and `find … ! -user` prints nothing.
-- [ ] Without `--user`, `find` lists root-owned paths (for example
-      `./.pytest_cache`) and `rm -rf .pytest_cache` fails with `Permission
-      denied`.
+      --porcelain` is empty.
 - [ ] The clone is deleted; no stopped `tools` containers are left
       (`docker ps -a --filter label=com.docker.compose.project=nevis`).
 
 #### Manual Verification:
 
-- [ ] The user reads the recorded demonstration in the validation file.
+- [ ] The user reads the recorded output in the validation file.
 
 ---
 
@@ -489,7 +466,7 @@ tests run through the new targets.
 
 1. `make` lists the targets.
 2. `make check` passes.
-3. `make shell` opens a shell as your user in `/app`.
+3. `make shell` opens a shell in `/app`.
 
 ## Performance Considerations
 
@@ -512,7 +489,8 @@ on its own.
 - Ticket: `meta/tickets/0006-tools-service-and-quality-gates.md`
 - Design: `meta/research/2026-12-01-search-api-architecture.md` (6.6, 7).
   6.6 updated in this plan's commit: `make lint` includes
-  `ruff format --check`, rows for `make lock` and `make help`, and the
-  `tools` service runs as the host user.
+  `ruff format --check`, and rows for `make lock` and `make help` (the
+  `tools` bullet's host-user line was added then and removed during
+  implementation).
 - Previous: `meta/plans/2026-12-01-0005-app-skeleton-and-test-layout.md`
 - Next: `meta/tickets/0007-full-stack-in-docker-compose.md`

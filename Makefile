@@ -1,0 +1,45 @@
+TOOLS := docker compose run --rm tools
+
+.DEFAULT_GOAL := help
+.PHONY: help build shell lint format typecheck test-unit test-component check lock
+
+help:
+	@printf '%s\n' \
+		'make build           Build the dev and runtime images' \
+		'make shell           Shell in the tools container' \
+		'make lint            ruff check and ruff format --check' \
+		'make format          ruff format' \
+		'make typecheck       mypy (strict)' \
+		'make test-unit       Unit tests' \
+		'make test-component  Component tests' \
+		'make check           lint, typecheck, unit and component tests with coverage' \
+		'make lock            Regenerate uv.lock'
+
+build:
+	docker compose build
+	docker build --target runtime -t nevis-search-api:runtime .
+
+shell:
+	$(TOOLS) bash
+
+lint:
+	$(TOOLS) ruff check
+	$(TOOLS) ruff format --check
+
+format:
+	$(TOOLS) ruff format
+
+typecheck:
+	$(TOOLS) mypy
+
+test-unit:
+	$(TOOLS) pytest -m unit
+
+test-component:
+	$(TOOLS) pytest -m component
+
+check: lint typecheck
+	$(TOOLS) pytest -m "unit or component" --cov
+
+lock:
+	$(TOOLS) uv lock
