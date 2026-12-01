@@ -4,7 +4,7 @@ title: "Tools Service and Quality-Gate Make Targets"
 date: "2026-12-01T17:19:41+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0001"
 tags: [scaffolding, docker, makefile, testing]
@@ -13,7 +13,7 @@ tags: [scaffolding, docker, makefile, testing]
 # 0006: Tools Service and Quality-Gate Make Targets
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -52,13 +52,13 @@ lint, type check, unit and component tests, with a 90% coverage minimum (7).
 
 ## Acceptance Criteria
 
-- [ ] `make build` and `make check` succeed on a clean clone in WSL Ubuntu.
-- [ ] Given a deliberate lint error, `make lint` and `make check` fail.
-- [ ] Given badly formatted Python, `make lint` and `make check` fail.
-- [ ] Given a deliberate type error, `make typecheck` and `make check` fail.
-- [ ] Given coverage below 90%, `make check` fails.
-- [ ] `make test-unit` and `make test-component` run only their own suite.
-- [ ] Given a badly formatted ` ```python ` block in a Markdown file, `make
+- [x] `make build` and `make check` succeed on a clean clone in WSL Ubuntu.
+- [x] Given a deliberate lint error, `make lint` and `make check` fail.
+- [x] Given badly formatted Python, `make lint` and `make check` fail.
+- [x] Given a deliberate type error, `make typecheck` and `make check` fail.
+- [x] Given coverage below 90%, `make check` fails.
+- [x] `make test-unit` and `make test-component` run only their own suite.
+- [x] Given a badly formatted ` ```python ` block in a Markdown file, `make
       format` leaves it unchanged, and ruff checks only `.py` files.
 
 ## Open Questions

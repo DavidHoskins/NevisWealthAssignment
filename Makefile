@@ -5,15 +5,16 @@ TOOLS := docker compose run --rm tools
 
 help:
 	@printf '%s\n' \
+		'make help            List the targets' \
 		'make build           Build the dev and runtime images' \
 		'make shell           Shell in the tools container' \
 		'make lint            ruff check and ruff format --check' \
 		'make format          ruff format' \
-		'make typecheck       mypy (strict)' \
+		'make typecheck       mypy in strict mode' \
 		'make test-unit       Unit tests' \
 		'make test-component  Component tests' \
-		'make check           lint, typecheck, unit and component tests with coverage' \
-		'make lock            Regenerate uv.lock'
+		'make check           lint, typecheck, unit and component tests, 90% coverage minimum' \
+		'make lock            Regenerate uv.lock after changing pyproject.toml'
 
 build:
 	docker compose build

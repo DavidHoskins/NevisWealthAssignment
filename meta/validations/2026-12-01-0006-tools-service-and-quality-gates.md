@@ -664,3 +664,115 @@ $ diff <(readme targets) <(make help targets + make help)
 
 ruff still reads only the 11 `.py` files, and the README table and
 `make help` list the same targets.
+
+## Phase 4: clean clone in the Linux filesystem
+
+Run from `~` in WSL Ubuntu, on a fresh clone of the branch in ext4. Both
+images are removed first, so `make build` creates them again. The `make
+build` and `make check` output is filtered to the commands and results.
+
+```
+$ git clone --branch ticket/0006-tools-service-and-quality-gates "/mnt/f/Nevis - Backend Home Assignment" /home/david/nevis-0006-check
+Cloning into '/home/david/nevis-0006-check'...
+done.
+(exit 0)
+
+$ git log --oneline -1
+e01eda7 Add tools service, make targets and README (ticket 0006)
+(exit 0)
+
+$ docker image rm nevis-search-api:dev nevis-search-api:runtime
+Untagged: nevis-search-api:dev
+Deleted: sha256:f4486563071bf6a9316b6eaa70bdad109f2e4cc5538d16331fc3e9f1af51804e
+Untagged: nevis-search-api:runtime
+Deleted: sha256:2c37e4274ad43abbf1a2f986da6643654cefe2290a9caf59cb5ccce99b6a16a4
+(exit 0)
+
+$ make build
+docker compose build
+#13 naming to docker.io/library/nevis-search-api:dev 0.0s done
+docker build --target runtime -t nevis-search-api:runtime .
+#16 naming to docker.io/library/nevis-search-api:runtime 0.0s done
+(exit 0)
+
+$ make check
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+11 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 11 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+============================== 5 passed in 0.76s ===============================
+(exit 0)
+
+$ make format
+docker compose run --rm tools ruff format
+11 files left unchanged
+(exit 0)
+
+$ make lock
+docker compose run --rm tools uv lock
+Resolved 62 packages in 3ms
+(exit 0)
+
+$ git status --porcelain
+(exit 0)
+
+$ docker compose run --rm tools sh -c 'rm -rf .pytest_cache .mypy_cache .ruff_cache .coverage; find . -name __pycache__ -prune -exec rm -rf {} +'
+(exit 0)
+
+$ rm -rf /home/david/nevis-0006-check
+(exit 0)
+
+$ test -e /home/david/nevis-0006-check
+(exit 1)
+
+$ docker ps -a --filter label=com.docker.compose.project=nevis --format {{.Names}}
+(exit 0)
+```
+
+On a clone with no images, `make build` builds both, and `make check`
+passes. `make format` and `make lock` change nothing tracked. The root-owned
+caches are removed from inside a container, the clone is deleted without
+`sudo`, and no containers are left.
+
+## Phase 5: simplify
+
+A fresh agent ran the `simplify` skill on the change. Agreed with the user:
+`make help` lists itself, and the `typecheck`, `check` and `lock`
+descriptions in `make help` and the README use the same wording. The
+README-to-`make help` comparison now needs no `make help` added by hand.
+
+```
+$ make
+make help            List the targets
+make build           Build the dev and runtime images
+make shell           Shell in the tools container
+make lint            ruff check and ruff format --check
+make format          ruff format
+make typecheck       mypy in strict mode
+make test-unit       Unit tests
+make test-component  Component tests
+make check           lint, typecheck, unit and component tests, 90% coverage minimum
+make lock            Regenerate uv.lock after changing pyproject.toml
+(exit 0)
+
+$ make lint
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+11 files already formatted
+(exit 0)
+
+$ diff <(readme targets) <(make help targets)
+(exit 0)
+
+$ git status --porcelain
+ M Makefile
+ M README.md
+ M meta/plans/2026-12-01-0006-tools-service-and-quality-gates.md
+ M meta/validations/2026-12-01-0006-tools-service-and-quality-gates.md
+(exit 0)
+```

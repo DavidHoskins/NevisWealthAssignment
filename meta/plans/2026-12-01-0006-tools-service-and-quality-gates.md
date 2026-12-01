@@ -3,7 +3,7 @@ date: "2026-12-01T22:00:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0006"
-status: draft
+status: complete
 ---
 
 # 0006: Tools Service and Quality-Gate Make Targets Implementation Plan
@@ -230,15 +230,16 @@ TOOLS := docker compose run --rm tools
 
 help:
 	@printf '%s\n' \
+		'make help            List the targets' \
 		'make build           Build the dev and runtime images' \
 		'make shell           Shell in the tools container' \
 		'make lint            ruff check and ruff format --check' \
 		'make format          ruff format' \
-		'make typecheck       mypy (strict)' \
+		'make typecheck       mypy in strict mode' \
 		'make test-unit       Unit tests' \
 		'make test-component  Component tests' \
-		'make check           lint, typecheck, unit and component tests with coverage' \
-		'make lock            Regenerate uv.lock'
+		'make check           lint, typecheck, unit and component tests, 90% coverage minimum' \
+		'make lock            Regenerate uv.lock after changing pyproject.toml'
 
 build:
 	docker compose build
@@ -383,7 +384,7 @@ Ubuntu). The host needs only Docker with Compose v2 and GNU make.
 | `make typecheck` | `mypy` in strict mode |
 | `make test-unit` | Unit tests |
 | `make test-component` | Component tests |
-| `make check` | Lint, type check, unit and component tests, with a 90% coverage minimum. Run before committing |
+| `make check` | Lint, type check, unit and component tests, 90% coverage minimum |
 | `make lock` | Regenerate `uv.lock` after changing `pyproject.toml` |
 
 Run `make build` after changing dependencies: the other targets use the
@@ -435,15 +436,15 @@ from inside a container (as root) before the clone is deleted without
 
 #### Automated Verification (agent runs, results recorded):
 
-- [ ] In the clone, `make build` and `make check` exit 0.
-- [ ] After `make check`, `make format` and `make lock`, `git status
+- [x] In the clone, `make build` and `make check` exit 0.
+- [x] After `make check`, `make format` and `make lock`, `git status
       --porcelain` is empty.
-- [ ] The clone is deleted; no stopped `tools` containers are left
+- [x] The clone is deleted; no stopped `tools` containers are left
       (`docker ps -a --filter label=com.docker.compose.project=nevis`).
 
 #### Manual Verification:
 
-- [ ] The user reads the recorded output in the validation file.
+- [x] The user reads the recorded output in the validation file.
 
 ---
 

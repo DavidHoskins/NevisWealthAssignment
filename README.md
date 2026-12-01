@@ -18,7 +18,7 @@ Ubuntu). The host needs only Docker with Compose v2 and GNU make.
 | `make typecheck` | `mypy` in strict mode |
 | `make test-unit` | Unit tests |
 | `make test-component` | Component tests |
-| `make check` | Lint, type check, unit and component tests, with a 90% coverage minimum. Run before committing |
+| `make check` | Lint, type check, unit and component tests, 90% coverage minimum |
 | `make lock` | Regenerate `uv.lock` after changing `pyproject.toml` |
 
 Run `make build` after changing dependencies: the other targets use the
