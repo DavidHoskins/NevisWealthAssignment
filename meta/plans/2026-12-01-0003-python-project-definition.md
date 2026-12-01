@@ -3,7 +3,7 @@ date: "2026-12-01T19:00:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0003"
-status: draft
+status: complete
 ---
 
 # 0003: Python Project Definition Implementation Plan
@@ -274,7 +274,7 @@ it with `--frozen`.
   change minimal.
 - If `pyproject.toml` changes, regenerate the lock and re-run every Phase 3
   check.
-- The user commits when ready.
+- The agent commits after the user's OK.
 
 ## Testing Strategy
 

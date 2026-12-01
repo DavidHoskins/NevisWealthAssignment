@@ -4,7 +4,7 @@ title: "Python Project Definition"
 date: "2026-12-01T17:19:41+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0001"
 tags: [scaffolding, python, tooling]
@@ -13,7 +13,7 @@ tags: [scaffolding, python, tooling]
 # 0003: Python Project Definition
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -50,10 +50,10 @@ Python is held at 3.12 because opensearch-py only declares and tests up to
 
 ## Acceptance Criteria
 
-- [ ] `uv lock --check` passes in a container.
-- [ ] `uv sync` in `python:3.12-slim` installs every dependency from wheels.
-- [ ] The resolved Python version is 3.12.x.
-- [ ] ruff and mypy both read their settings from `pyproject.toml`.
+- [x] `uv lock --check` passes in a container.
+- [x] `uv sync` in `python:3.12-slim` installs every dependency from wheels.
+- [x] The resolved Python version is 3.12.x.
+- [x] ruff and mypy both read their settings from `pyproject.toml`.
 
 ## Open Questions
 
