@@ -150,7 +150,7 @@ git add --renormalize .
 
 #### Automated Verification (agent runs after the user commits):
 
-- [ ] Fresh clone on Windows:
+- [x] Fresh clone on Windows:
       `git -c core.autocrlf=true clone . "$SCRATCH/clone" && git -C "$SCRATCH/clone" ls-files --eol | grep -v 'w/lf\|w/none\|w/-text'`
       prints nothing.
 

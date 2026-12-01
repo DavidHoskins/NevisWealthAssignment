@@ -159,3 +159,22 @@ $ grep -n "internal_users.yml" meta/research/2026-12-01-search-api-architecture.
 $ git ls-files --eol meta/research/2026-12-01-search-api-architecture.md
 i/lf    w/lf    attr/text=auto eol=lf 	meta/research/2026-12-01-search-api-architecture.md
 ```
+
+## After commit: fresh clone on Windows
+
+Run against commit `806f6df`.
+
+```
+$ git -c core.autocrlf=true clone . "$SCRATCH/clone"
+$ git -C "$SCRATCH/clone" ls-files --eol | grep -v 'w/lf\|w/none\|w/-text'
+(exit 1)
+
+$ git -C "$SCRATCH/clone" ls-files --eol | grep -c 'w/lf'
+27
+
+$ sha256sum "$SCRATCH/clone/Nevis - Backend Home Assignment.pdf"
+d5ea9322b2ee23f04c447c3ae9430c7ec83685068be1e2f95649e6a17a58a94d
+```
+
+A fresh clone with `core.autocrlf=true` checks out every text file as LF, and
+the PDF is byte-identical.
