@@ -4,7 +4,7 @@ title: "Dockerfile with Dev and Runtime Targets"
 date: "2026-12-01T17:19:41+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0001"
 tags: [scaffolding, docker]
@@ -13,7 +13,7 @@ tags: [scaffolding, docker]
 # 0004: Dockerfile with Dev and Runtime Targets
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -47,15 +47,15 @@ image; the `api` service uses `runtime` (6.1).
 
 ## Acceptance Criteria
 
-- [ ] `docker build --target dev .` and `docker build --target runtime .`
+- [x] `docker build --target dev .` and `docker build --target runtime .`
       both succeed.
-- [ ] `docker run --rm <runtime> id -u` prints a non-zero UID.
-- [ ] The `runtime` image contains no dev dependencies (`pytest`, `ruff` and
+- [x] `docker run --rm <runtime> id -u` prints a non-zero UID.
+- [x] The `runtime` image contains no dev dependencies (`pytest`, `ruff` and
       `mypy` are not importable or on `PATH`).
-- [ ] Changing a file under `app/` and rebuilding reuses the cached dependency
+- [x] Changing a file under `app/` and rebuilding reuses the cached dependency
       layer.
-- [ ] A `uv.lock` that doesn't match `pyproject.toml` fails the build.
-- [ ] The build context honours `.dockerignore` (0002):
+- [x] A `uv.lock` that doesn't match `pyproject.toml` fails the build.
+- [x] The build context honours `.dockerignore` (0002):
       a throwaway `COPY . /ctx` build shows none of: `.git`, `.env`, `certs/`,
       `meta/`, `.claude/`, `CLAUDE.md`, assignment PDF or `.txt`.
 
