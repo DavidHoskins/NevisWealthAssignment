@@ -4,7 +4,7 @@ title: "Repo Hygiene and Line Endings"
 date: "2026-12-01T17:19:41+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0001"
 tags: [scaffolding, git]
@@ -13,7 +13,7 @@ tags: [scaffolding, git]
 # 0002: Repo Hygiene and Line Endings
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -44,11 +44,11 @@ in place before any code is added (6.6).
 
 ## Acceptance Criteria
 
-- [ ] `git ls-files --eol` shows `i/lf` for every text file.
-- [ ] A fresh checkout on Windows gives `w/lf` for text files.
-- [ ] `git check-ignore .env certs/x opensearch/security/internal_users.yml`
+- [x] `git ls-files --eol` shows `i/lf` for every text file.
+- [x] A fresh checkout on Windows gives `w/lf` for text files.
+- [x] `git check-ignore .env certs/x opensearch/security/internal_users.yml`
       lists all three paths.
-- [ ] The assignment PDF is unchanged (`git diff` is empty for it).
+- [x] The assignment PDF is unchanged (`git diff` is empty for it).
 
 ## Open Questions
 

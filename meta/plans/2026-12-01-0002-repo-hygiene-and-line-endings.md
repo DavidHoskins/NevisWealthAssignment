@@ -3,7 +3,7 @@ date: "2026-12-01T18:00:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0002"
-status: draft
+status: complete
 ---
 
 # 0002: Repo Hygiene and Line Endings Implementation Plan
@@ -268,7 +268,7 @@ depth.
 
 #### Manual Verification:
 
-- [ ] User reviews `.dockerignore` against the ticket list and the agreed
+- [x] User reviews `.dockerignore` against the ticket list and the agreed
       extras.
 - [x] Ticket 0004 has the new criterion.
 
