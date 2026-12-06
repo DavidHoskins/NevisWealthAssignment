@@ -451,22 +451,22 @@ make clean; docker volume ls --filter label=com.docker.compose.project=nevis
 
 #### Automated Verification (agent runs, results recorded):
 
-- [ ] Before: `make up` exits 2 with `No rule to make target 'up'`.
-- [ ] `make up` exits 0. `make ps` shows `opensearch` and `ollama` as
+- [x] Before: `make up` exits 2 with `No rule to make target 'up'`.
+- [x] `make up` exits 0. `make ps` shows `opensearch` and `ollama` as
       `healthy` and `api` as `Up`; `tools` isn't listed.
-- [ ] Cluster health is `green` or `yellow`; Ollama reports `0.40.19`;
+- [x] Cluster health is `green` or `yellow`; Ollama reports `0.40.19`;
       `/openapi.json` returns `200`.
-- [ ] From `opensearch`, `ollama` doesn't resolve, and its IP can't be
+- [x] From `opensearch`, `ollama` doesn't resolve, and its IP can't be
       reached. From `ollama`, `opensearch` doesn't resolve, and its IP can't
       be reached.
-- [ ] From `api`, both answer `200`.
-- [ ] Both `opensearch` and `ollama` reach the internet.
-- [ ] `ss -ltn` shows the three ports on `127.0.0.1` only.
-- [ ] `make logs` streams lines from the services.
-- [ ] `make check` passes while the stack runs.
-- [ ] `make down` removes the containers and keeps both volumes; a second
+- [x] From `api`, both answer `200`.
+- [x] Both `opensearch` and `ollama` reach the internet.
+- [x] `ss -ltn` shows the three ports on `127.0.0.1` only.
+- [x] `make logs` streams lines from the services.
+- [x] `make check` passes while the stack runs.
+- [x] `make down` removes the containers and keeps both volumes; a second
       `make up` comes back healthy.
-- [ ] `make clean` removes `nevis_opensearch-data` and
+- [x] `make clean` removes `nevis_opensearch-data` and
       `nevis_ollama-models`.
 
 #### Manual Verification:

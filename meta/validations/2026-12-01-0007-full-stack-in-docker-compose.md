@@ -183,3 +183,186 @@ different key. `.env` is ignored by git, and Compose still validates with
 it present. The clock-skew warning comes from the repo being on `/mnt/f`:
 the Windows file system's timestamps run a few milliseconds ahead of the
 WSL clock. It doesn't change the result.
+
+## Phase 3: Stack Targets and the Acceptance Checks
+
+`docker compose exec` runs with `-T`, since the script has no terminal.
+`OS` and `OL` are the `opensearch` and `ollama` container IPs, read with
+`docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'`.
+The `make up` output is filtered to the container status lines.
+
+### Before (no `up` target)
+
+```
+$ make up
+make: *** No rule to make target 'up'.  Stop.
+(exit 2)
+```
+
+### After
+
+```
+$ make up 2>&1 | grep -vE '^ *#|^\s*$' | tail -12
+ Container nevis-opensearch-1  Waiting
+ Container nevis-ollama-1  Waiting
+ Container nevis-ollama-1  Healthy
+ Container nevis-opensearch-1  Healthy
+ Container nevis-api-1  Starting
+ Container nevis-api-1  Started
+ Container nevis-api-1  Waiting
+ Container nevis-opensearch-1  Waiting
+ Container nevis-ollama-1  Waiting
+ Container nevis-ollama-1  Healthy
+ Container nevis-api-1  Healthy
+ Container nevis-opensearch-1  Healthy
+(exit 0)
+
+$ make ps
+docker compose ps
+NAME                 IMAGE                                                                                                         COMMAND                  SERVICE      CREATED          STATUS                    PORTS
+nevis-api-1          nevis-search-api:runtime                                                                                      "uvicorn app.main:ap…"   api          27 seconds ago   Up 1 second               127.0.0.1:8000->8000/tcp
+nevis-ollama-1       ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4                 "/bin/ollama serve"      ollama       27 seconds ago   Up 27 seconds (healthy)   127.0.0.1:11434->11434/tcp
+nevis-opensearch-1   opensearchproject/opensearch:3.10.1@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464   "./opensearch-docker…"   opensearch   27 seconds ago   Up 27 seconds (healthy)   9300/tcp, 9600/tcp, 127.0.0.1:9200->9200/tcp, 9650/tcp
+(exit 0)
+
+$ docker compose ps -a --format '{{.Service}}'
+api
+ollama
+opensearch
+(exit 0)
+
+OS=172.20.0.2 OL=172.21.0.2
+
+$ curl -s http://127.0.0.1:9200/_cluster/health; echo
+{"cluster_name":"docker-cluster","status":"green","timed_out":false,"number_of_nodes":1,"number_of_data_nodes":1,"discovered_master":true,"discovered_cluster_manager":true,"active_primary_shards":1,"active_shards":1,"relocating_shards":0,"initializing_shards":0,"unassigned_shards":0,"delayed_unassigned_shards":0,"number_of_pending_tasks":0,"number_of_in_flight_fetch":0,"task_max_waiting_in_queue_millis":0,"active_shards_percent_as_number":100.0}
+(exit 0)
+
+$ curl -s http://127.0.0.1:11434/api/version; echo
+{"version":"0.40.19"}
+(exit 0)
+
+$ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/openapi.json
+200
+(exit 0)
+
+$ docker compose exec -T opensearch curl -sS -m 5 http://ollama:11434
+curl: (6) Could not resolve host: ollama
+(exit 6)
+
+$ docker compose exec -T opensearch curl -sS -m 5 http://172.21.0.2:11434
+curl: (28) Connection timed out after 5003 milliseconds
+(exit 28)
+
+$ docker compose exec -T ollama getent hosts opensearch
+(exit 2)
+
+$ docker compose exec -T ollama timeout 5 bash -c '</dev/tcp/172.20.0.2/9200'
+(exit 124)
+
+$ docker compose exec -T api python -c "import urllib.request as u; print(u.urlopen('http://opensearch:9200').status, u.urlopen('http://ollama:11434').status)"
+200 200
+(exit 0)
+
+$ docker compose exec -T opensearch curl -sSI -m 10 https://huggingface.co -o /dev/null -w '%{http_code}\n'
+200
+(exit 0)
+
+$ docker compose exec -T ollama timeout 10 bash -c '</dev/tcp/registry.ollama.ai/443'
+(exit 0)
+
+$ ss -ltn | grep -E ':(8000|9200|11434)\b'
+LISTEN 0      4096        127.0.0.1:9200       0.0.0.0:*          
+LISTEN 0      4096        127.0.0.1:11434      0.0.0.0:*          
+LISTEN 0      4096        127.0.0.1:8000       0.0.0.0:*          
+(exit 0)
+
+$ timeout 5 make logs | head -5
+docker compose logs -f
+ollama-1      | Couldn't find '/root/.ollama/id_ed25519'. Generating new private key.
+ollama-1      | Your new public key is: 
+ollama-1      | 
+ollama-1      | ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKcx4WnaOjZcK859MFqNpDnTano7cNSm2OupTmdLsalP
+make: *** [Makefile:38: logs] Error 255
+(exit 2)
+
+$ make check 2>&1 | tail -2
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+============================== 5 passed in 1.58s ===============================
+(exit 0)
+
+$ make down 2>&1 | tail -8
+ Container nevis-ollama-1  Removed
+ Container nevis-opensearch-1  Stopped
+ Container nevis-opensearch-1  Removing
+ Container nevis-opensearch-1  Removed
+ Network nevis_search  Removing
+ Network nevis_llm  Removing
+ Network nevis_search  Removed
+ Network nevis_llm  Removed
+(exit 0)
+
+$ docker compose ps -a
+NAME      IMAGE     COMMAND   SERVICE   CREATED   STATUS    PORTS
+(exit 0)
+
+$ docker volume ls --filter label=com.docker.compose.project=nevis
+DRIVER    VOLUME NAME
+local     nevis_ollama-models
+local     nevis_opensearch-data
+(exit 0)
+
+$ make up 2>&1 | grep -vE '^ *#|^\s*$' | tail -5
+ Container nevis-ollama-1  Waiting
+ Container nevis-api-1  Waiting
+ Container nevis-ollama-1  Healthy
+ Container nevis-opensearch-1  Healthy
+ Container nevis-api-1  Healthy
+(exit 0)
+
+$ make ps
+docker compose ps
+NAME                 IMAGE                                                                                                         COMMAND                  SERVICE      CREATED          STATUS                    PORTS
+nevis-api-1          nevis-search-api:runtime                                                                                      "uvicorn app.main:ap…"   api          23 seconds ago   Up 1 second               127.0.0.1:8000->8000/tcp
+nevis-ollama-1       ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4                 "/bin/ollama serve"      ollama       23 seconds ago   Up 22 seconds (healthy)   127.0.0.1:11434->11434/tcp
+nevis-opensearch-1   opensearchproject/opensearch:3.10.1@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464   "./opensearch-docker…"   opensearch   23 seconds ago   Up 22 seconds (healthy)   9300/tcp, 9600/tcp, 127.0.0.1:9200->9200/tcp, 9650/tcp
+(exit 0)
+
+$ make clean 2>&1 | tail -10
+ Container nevis-opensearch-1  Removing
+ Container nevis-opensearch-1  Removed
+ Volume nevis_opensearch-data  Removing
+ Network nevis_llm  Removing
+ Volume nevis_ollama-models  Removing
+ Network nevis_search  Removing
+ Volume nevis_opensearch-data  Removed
+ Volume nevis_ollama-models  Removed
+ Network nevis_llm  Removed
+ Network nevis_search  Removed
+(exit 0)
+
+$ docker volume ls --filter label=com.docker.compose.project=nevis
+DRIVER    VOLUME NAME
+(exit 0)
+
+$ git status --porcelain
+ M Makefile
+(exit 0)
+```
+
+- `make up` starts `api` only after `opensearch` and `ollama` are healthy.
+  `api` has no health check, so `--wait` reports it `Healthy` as soon as
+  it runs. `tools` isn't started.
+- The cluster is `green` (its only index has no replicas). Ollama is
+  `0.40.19`, and the API serves `/openapi.json`.
+- Isolation: from `opensearch`, `ollama` doesn't resolve (curl 6) and its
+  IP times out (curl 28). From `ollama`, `opensearch` doesn't resolve
+  (`getent` exit 2) and its IP times out (`timeout` exit 124). The control:
+  `api` gets `200` from both.
+- Both services reach the internet, for model downloads.
+- The three ports listen on `127.0.0.1` only.
+- `make logs` streams the logs. The exit code is `timeout` stopping it
+  after 5 s.
+- `make check` passes with the stack up.
+- `make down` removes the containers and networks and keeps both volumes,
+  and a second `make up` comes back healthy. `make clean` removes the
+  volumes.
