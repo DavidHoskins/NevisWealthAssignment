@@ -63,3 +63,13 @@ Ubuntu (including WSL Ubuntu) sets 1048576; check it with
 > disabled: no TLS and no users, so anything that can reach port 9200 has
 > full admin access. All ports are bound to `127.0.0.1`, so they can't be
 > reached from other machines. Don't expose this setup.
+
+## Agent workflow
+
+Tickets are built with Claude Code. In a Claude Code session, `/orchestrate`
+runs the next ticket end to end through agents: ticket drafting, plan,
+test-first implementation, simplify, review, a PR walkthrough and merge,
+stopping for approval at each plan, commit, review round and merge. Its
+outputs go to `meta/tickets`, `meta/plans`, `meta/validations`,
+`meta/reviews/prs` and `meta/prs`. The skill is in
+`.claude/skills/orchestrate/SKILL.md`; the project rules are in `CLAUDE.md`.
