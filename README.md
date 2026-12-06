@@ -64,6 +64,14 @@ Ubuntu (including WSL Ubuntu) sets 1048576; check it with
 > full admin access. All ports are bound to `127.0.0.1`, so they can't be
 > reached from other machines. Don't expose this setup.
 
+## Configuration
+
+The api is configured with environment variables, validated at startup
+(`app/config.py`). `.env.example` lists each one with its default. To change
+one, set it in `.env` and run `make up`. An invalid value stops the api;
+`make logs` shows which variable is wrong, named in lower case (e.g.
+`opensearch_startup_timeout_seconds`).
+
 ## Agent workflow
 
 Tickets are built with Claude Code. In a Claude Code session, `/orchestrate`

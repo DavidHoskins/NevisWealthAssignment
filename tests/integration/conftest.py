@@ -1,13 +1,13 @@
-import os
-
 import pytest
+
+from app.config import Settings
 
 
 @pytest.fixture
 def opensearch_url() -> str:
-    return os.environ["OPENSEARCH_URL"]
+    return Settings().opensearch_url
 
 
 @pytest.fixture
 def ollama_url() -> str:
-    return os.environ["OLLAMA_URL"]
+    return Settings().ollama_url

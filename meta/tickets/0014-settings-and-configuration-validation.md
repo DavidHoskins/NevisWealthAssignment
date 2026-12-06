@@ -4,7 +4,7 @@ title: "Settings and Configuration Validation"
 date: "2026-12-06T17:07:55+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0011"
 tags: [config, fastapi]
@@ -13,7 +13,7 @@ tags: [config, fastapi]
 # 0014: Settings and Configuration Validation
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -42,13 +42,13 @@ pydantic-settings, and invalid values stop startup (6.7, ADR-0008).
 
 ## Acceptance Criteria
 
-- [ ] Given no environment, `Settings` has the 6.7 defaults.
-- [ ] Given a non-http(s) URL, a zero or negative timeout, or a blank model
+- [x] Given no environment, `Settings` has the 6.7 defaults.
+- [x] Given a non-http(s) URL, a zero or negative timeout, or a blank model
       name, loading fails with an error naming the variable.
-- [ ] Given an invalid value in the `api` container's environment, the api
+- [x] Given an invalid value in the `api` container's environment, the api
       exits non-zero and the error is in `make logs`.
-- [ ] `.env.example` lists each variable; `make env` still works.
-- [ ] `make check` passes.
+- [x] `.env.example` lists each variable; `make env` still works.
+- [x] `make check` passes.
 
 ## Open Questions
 

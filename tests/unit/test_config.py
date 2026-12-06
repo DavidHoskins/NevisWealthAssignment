@@ -1,0 +1,99 @@
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from app.config import Settings
+
+ENV_EXAMPLE = Path(__file__).parents[2] / ".env.example"
+
+DEFAULTS = {
+    "opensearch_url": "http://opensearch:9200",
+    "opensearch_startup_timeout_seconds": 120,
+    "embedding_model_name": "huggingface/sentence-transformers/all-MiniLM-L6-v2",
+    "embedding_model_version": "1.0.2",
+    "embedding_model_deploy_timeout_seconds": 300,
+    "ollama_url": "http://ollama:11434",
+    "summary_model": "qwen2.5:1.5b",
+    "summary_model_pull_timeout_seconds": 900,
+}
+
+pytestmark = pytest.mark.usefixtures("empty_environment")
+
+
+def assert_rejected(variable: str) -> None:
+    with pytest.raises(ValidationError) as caught:
+        Settings()
+    assert [error["loc"] for error in caught.value.errors()] == [(variable.lower(),)]
+
+
+def test_defaults_follow_the_design() -> None:
+    assert Settings().model_dump() == DEFAULTS
+
+
+def test_values_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENSEARCH_URL", "https://search.example:9200")
+    monkeypatch.setenv("OPENSEARCH_STARTUP_TIMEOUT_SECONDS", "2.5")
+    monkeypatch.setenv("SUMMARY_MODEL", "llama3.2:1b")
+
+    settings = Settings()
+
+    assert settings.opensearch_url == "https://search.example:9200"
+    assert settings.opensearch_startup_timeout_seconds == 2.5
+    assert settings.summary_model == "llama3.2:1b"
+
+
+def test_whitespace_around_a_name_is_removed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SUMMARY_MODEL", " qwen2.5:1.5b ")
+
+    assert Settings().summary_model == "qwen2.5:1.5b"
+
+
+@pytest.mark.parametrize("variable", ["OPENSEARCH_URL", "OLLAMA_URL"])
+@pytest.mark.parametrize("value", ["ftp://opensearch:9200", "opensearch:9200", "http://", ""])
+def test_rejects_a_url_that_is_not_http_or_https(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    monkeypatch.setenv(variable, value)
+
+    assert_rejected(variable)
+
+
+@pytest.mark.parametrize(
+    "variable",
+    [
+        "OPENSEARCH_STARTUP_TIMEOUT_SECONDS",
+        "EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS",
+        "SUMMARY_MODEL_PULL_TIMEOUT_SECONDS",
+    ],
+)
+@pytest.mark.parametrize("value", ["0", "-1", "inf", "nan"])
+def test_rejects_a_timeout_that_is_not_positive_and_finite(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    monkeypatch.setenv(variable, value)
+
+    assert_rejected(variable)
+
+
+@pytest.mark.parametrize(
+    "variable", ["EMBEDDING_MODEL_NAME", "EMBEDDING_MODEL_VERSION", "SUMMARY_MODEL"]
+)
+@pytest.mark.parametrize("value", ["", "   "])
+def test_rejects_a_blank_name(monkeypatch: pytest.MonkeyPatch, variable: str, value: str) -> None:
+    monkeypatch.setenv(variable, value)
+
+    assert_rejected(variable)
+
+
+def test_env_example_lists_every_setting_with_its_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lines = ENV_EXAMPLE.read_text().splitlines()
+    variables = {name: value for name, _, value in (line.partition("=") for line in lines)}
+    del variables["API_KEYS"]
+
+    assert {name.lower() for name in variables} == set(Settings.model_fields)
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+    assert Settings().model_dump() == DEFAULTS

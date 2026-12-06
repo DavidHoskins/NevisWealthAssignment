@@ -1,8 +1,9 @@
 from fastapi import FastAPI
 
-
-def create_app() -> FastAPI:
-    return FastAPI()
+from app.config import Settings
 
 
-app = create_app()
+def create_app(settings: Settings) -> FastAPI:
+    app = FastAPI()
+    app.state.settings = settings
+    return app

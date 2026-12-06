@@ -790,6 +790,7 @@ Rate limiting on creates would slow down anyone probing emails.
 ├── README.md
 ├── app/
 │   ├── main.py                 # create_app(); lifespan hook → bootstrap
+│   ├── asgi.py                 # app = create_app(Settings()), run by uvicorn
 │   ├── config.py               # Settings (pydantic-settings)
 │   ├── logging/                # JSON logging, request IDs, redaction (6.5)
 │   ├── api/
@@ -988,7 +989,7 @@ which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
 
 All runtime settings are environment variables, loaded and validated by
 `pydantic-settings`. Invalid or missing required values stop startup
-(ADR-0008). Defaults are set in `docker-compose.yml` / `.env.example`.
+(ADR-0008). Defaults are set in `app/config.py` and listed in `.env.example`.
 
 | Variable | Default | Purpose |
 |---|---|---|
