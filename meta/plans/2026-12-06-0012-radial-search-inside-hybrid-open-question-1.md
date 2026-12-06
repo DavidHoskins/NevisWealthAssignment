@@ -364,8 +364,8 @@ validation file. The index goes first, as it names both pipelines.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] The three deletes return `acknowledged: true`.
-- [ ] The After output matches the Before output: no `spike-*` resources,
+- [x] The three deletes return `acknowledged: true`.
+- [x] The After output matches the Before output: no `spike-*` resources,
       MiniLM `DEPLOYED`, the cluster setting unchanged.
 
 #### Manual Verification:
