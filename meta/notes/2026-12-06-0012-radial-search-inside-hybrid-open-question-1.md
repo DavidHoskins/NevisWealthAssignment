@@ -33,10 +33,11 @@ bill in for "address proof" while keeping it out for "NevisWealth".
 
 Commands run in WSL Ubuntu, from `/mnt/f/Nevis - Backend Home Assignment`,
 against the dev stack (`nevis`). `OS=http://127.0.0.1:9200`;
-`MODEL=s1MdTKIBsNrceW0Dntz3` (MiniLM `1.0.2`, looked up by name). Request
-bodies are files in the session scratchpad, named in the commands; their
-content is under "Definitions that worked" and "Request bodies". Long outputs
-are filtered; the filter is shown in the command.
+`MODEL=s1MdTKIBsNrceW0Dntz3` (MiniLM `1.0.2`, looked up by name with the
+command in the validation). Request bodies are either inline or files in the
+session scratchpad, named in the commands; the files' content is under "The
+documents", "Definitions that worked" and "Request bodies". Long outputs are
+filtered; the filter is shown in the command.
 
 ## 1. Setup, chunks and vectors
 
@@ -78,25 +79,29 @@ chunks 3 vectors 3 lengths [384, 384, 384] embedding_source False
 (exit 0)
 ```
 
-The documents (`client_id` `11111111-1111-4111-8111-111111111111`,
-`summary` "A fixed summary sentence for the spike.", `created_at`
-`2026-12-06T00:00:00Z`):
+The documents. Each body sets `id` to the same value as the `_create` path.
 
-- `…0001` "Electricity bill, March 2026" (44 words): "Northgrid Energy.
-  Account number 4417 2290 18. Billing period 1 to 31 March 2026. Supply at
-  14 Elm Street, Leeds LS6 2QT. Electricity used: 312 kWh at 28.6p per kWh.
-  Standing charge £14.20. Amount due £103.43, collected by direct debit on 15
-  April 2026." Neither "address" nor "proof" appears.
-- `…0002` "Garden maintenance notes" (330 words): "Trim the beech hedge back
-  to shape in late summer and clear the clippings from the borders. Sow
-  tomato and pepper seedlings indoors in early spring and harden them off
-  before planting out." repeated 10 times.
+`doc-1.json`, "Electricity bill, March 2026" (44 words of content; neither
+"address" nor "proof" appears):
+
+```json
+{"id": "00000000-0000-4000-8000-000000000001", "client_id": "11111111-1111-4111-8111-111111111111", "title": "Electricity bill, March 2026", "content": "Northgrid Energy. Account number 4417 2290 18. Billing period 1 to 31 March 2026. Supply at 14 Elm Street, Leeds LS6 2QT. Electricity used: 312 kWh at 28.6p per kWh. Standing charge £14.20. Amount due £103.43, collected by direct debit on 15 April 2026.", "summary": "A fixed summary sentence for the spike.", "created_at": "2026-12-06T00:00:00Z"}
+```
+
+`doc-2.json`, "Garden maintenance notes" (330 words of content), has the same
+fields, with `id` `00000000-0000-4000-8000-000000000002` and a `content` of
+this passage repeated 10 times, joined by a single space:
+
+```
+Trim the beech hedge back to shape in late summer and clear the clippings from the borders. Sow tomato and pepper seedlings indoors in early spring and harden them off before planting out.
+```
 
 ## 2. The 4.3 query through the default pipeline
 
 Yes. The query names no pipeline and no `model_id`; it runs (with no hits,
 see 3). Without the pipeline it fails, so the default pipeline is what
-supplies the model ID.
+supplies the model ID. The hits in section 3 (`k: 10` and `min_score` 0.52)
+come from queries that also name no pipeline and no `model_id`.
 
 ```
 $ curl -s -XPOST $OS/spike-documents/_search -H 'Content-Type: application/json' -d @q-ap-0675.json | python3 -c '<print total, then id, title, score per hit>'
@@ -117,26 +122,26 @@ control isn't in the plan: it was added to show a positive result once the
 normalised score near 0, which is what 4.4 warns about.
 
 ```
-$ curl -s -XPOST $OS/spike-documents/_search -H 'Content-Type: application/json' -d @<Q("address proof", {"min_score": 0.675})> | python3 -c '<print total, then id, title, score per hit>'
+$ curl -s -XPOST $OS/spike-documents/_search -H 'Content-Type: application/json' -d '{"_source": {"excludes": ["embedding_chunks*"]}, "query": {"hybrid": {"queries": [{"multi_match": {"query": "address proof", "fields": ["title^2", "content"], "minimum_should_match": "2<75%"}}, {"nested": {"path": "embedding_chunks_vector", "score_mode": "max", "query": {"neural": {"embedding_chunks_vector.knn": {"query_text": "address proof", "min_score": 0.675}}}}}]}}}' | python3 -c '<print total, then id, title, score per hit>'
 total 0
 (exit 0)
 
-$ curl -s -XPOST $OS/spike-documents/_search -H 'Content-Type: application/json' -d @<Q("address proof", {"k": 10})> | python3 -c '<print total, then id, title, score per hit>'
+$ curl -s -XPOST $OS/spike-documents/_search -H 'Content-Type: application/json' -d '{"_source": {"excludes": ["embedding_chunks*"]}, "query": {"hybrid": {"queries": [{"multi_match": {"query": "address proof", "fields": ["title^2", "content"], "minimum_should_match": "2<75%"}}, {"nested": {"path": "embedding_chunks_vector", "score_mode": "max", "query": {"neural": {"embedding_chunks_vector.knn": {"query_text": "address proof", "k": 10}}}}}]}}}' | python3 -c '<print total, then id, title, score per hit>'
 total 2
 00000000-0000-4000-8000-000000000001 | Electricity bill, March 2026 | 0.7
 00000000-0000-4000-8000-000000000002 | Garden maintenance notes | 0.00070000003
 (exit 0)
 
-$ curl -s -XPOST $OS/spike-documents/_search -H 'Content-Type: application/json' -d @<Q("address proof", {"min_score": 0.52})> | python3 -c '<print total, then id, title, score per hit>'
+$ curl -s -XPOST $OS/spike-documents/_search -H 'Content-Type: application/json' -d '{"_source": {"excludes": ["embedding_chunks*"]}, "query": {"hybrid": {"queries": [{"multi_match": {"query": "address proof", "fields": ["title^2", "content"], "minimum_should_match": "2<75%"}}, {"nested": {"path": "embedding_chunks_vector", "score_mode": "max", "query": {"neural": {"embedding_chunks_vector.knn": {"query_text": "address proof", "min_score": 0.52}}}}}]}}}' | python3 -c '<print total, then id, title, score per hit>'
 total 1
 00000000-0000-4000-8000-000000000001 | Electricity bill, March 2026 | 0.7
 (exit 0)
 
-$ curl -s -XPOST $OS/spike-documents/_search -H 'Content-Type: application/json' -d @<Q("address proof", {"min_score": 0.547})> | python3 -c '<print total, then id, title, score per hit>'
+$ curl -s -XPOST $OS/spike-documents/_search -H 'Content-Type: application/json' -d '{"_source": {"excludes": ["embedding_chunks*"]}, "query": {"hybrid": {"queries": [{"multi_match": {"query": "address proof", "fields": ["title^2", "content"], "minimum_should_match": "2<75%"}}, {"nested": {"path": "embedding_chunks_vector", "score_mode": "max", "query": {"neural": {"embedding_chunks_vector.knn": {"query_text": "address proof", "min_score": 0.547}}}}}]}}}' | python3 -c '<print total, then id, title, score per hit>'
 total 0
 (exit 0)
 
-$ curl -s -XPOST $OS/spike-documents/_search -H 'Content-Type: application/json' -d @<Q("NevisWealth", {"min_score": 0.675})> | python3 -c '<print total, then id, title, score per hit>'
+$ curl -s -XPOST $OS/spike-documents/_search -H 'Content-Type: application/json' -d '{"_source": {"excludes": ["embedding_chunks*"]}, "query": {"hybrid": {"queries": [{"multi_match": {"query": "NevisWealth", "fields": ["title^2", "content"], "minimum_should_match": "2<75%"}}, {"nested": {"path": "embedding_chunks_vector", "score_mode": "max", "query": {"neural": {"embedding_chunks_vector.knn": {"query_text": "NevisWealth", "min_score": 0.675}}}}}]}}}' | python3 -c '<print total, then id, title, score per hit>'
 total 0
 (exit 0)
 ```
@@ -163,17 +168,17 @@ $ curl -s -XPOST $OS/spike-documents/_search -H 'Content-Type: application/json'
 00000000-0000-4000-8000-000000000002 | Garden maintenance notes | 0.48215193 | cosine -0.0357
 (exit 0)
 
-$ <neural-only query, "proof of address"> | python3 -c '<print id, title, Lucene score, cosine>'
+$ curl -s -XPOST $OS/spike-documents/_search -H 'Content-Type: application/json' -d '{"_source": {"excludes": ["embedding_chunks*"]}, "size": 10, "query": {"nested": {"path": "embedding_chunks_vector", "score_mode": "max", "query": {"neural": {"embedding_chunks_vector.knn": {"query_text": "proof of address", "k": 10}}}}}}' | python3 -c '<print id, title, Lucene score, cosine = 2 x score - 1>'
 00000000-0000-4000-8000-000000000001 | Electricity bill, March 2026 | 0.5605206 | cosine 0.121
 00000000-0000-4000-8000-000000000002 | Garden maintenance notes | 0.504693 | cosine 0.0094
 (exit 0)
 
-$ <neural-only query, "utility bill"> | python3 -c '<print id, title, Lucene score, cosine>'
+$ curl -s -XPOST $OS/spike-documents/_search -H 'Content-Type: application/json' -d '{"_source": {"excludes": ["embedding_chunks*"]}, "size": 10, "query": {"nested": {"path": "embedding_chunks_vector", "score_mode": "max", "query": {"neural": {"embedding_chunks_vector.knn": {"query_text": "utility bill", "k": 10}}}}}}' | python3 -c '<print id, title, Lucene score, cosine = 2 x score - 1>'
 00000000-0000-4000-8000-000000000001 | Electricity bill, March 2026 | 0.7893356 | cosine 0.5787
 00000000-0000-4000-8000-000000000002 | Garden maintenance notes | 0.5036023 | cosine 0.0072
 (exit 0)
 
-$ <neural-only query, "electricity bill"> | python3 -c '<print id, title, Lucene score, cosine>'
+$ curl -s -XPOST $OS/spike-documents/_search -H 'Content-Type: application/json' -d '{"_source": {"excludes": ["embedding_chunks*"]}, "size": 10, "query": {"nested": {"path": "embedding_chunks_vector", "score_mode": "max", "query": {"neural": {"embedding_chunks_vector.knn": {"query_text": "electricity bill", "k": 10}}}}}}' | python3 -c '<print id, title, Lucene score, cosine = 2 x score - 1>'
 00000000-0000-4000-8000-000000000001 | Electricity bill, March 2026 | 0.81387854 | cosine 0.6278
 00000000-0000-4000-8000-000000000002 | Garden maintenance notes | 0.5019314 | cosine 0.0039
 (exit 0)
@@ -182,7 +187,9 @@ $ <neural-only query, "electricity bill"> | python3 -c '<print id, title, Lucene
 ## Definitions that worked
 
 As applied, with `<MODEL>` in place of the model ID. They match 2.2, 2.4
-and 2.5 with no changes.
+and 2.5 with no changes. Both pipelines were accepted with a `version` field
+(the PUTs in section 1); no GET read it back, so whether the search pipeline
+keeps it wasn't checked.
 
 `ingest.json`, ingest pipeline `spike-documents-ingest`:
 
@@ -257,18 +264,17 @@ and 2.5 with no changes.
 
 ## Request bodies
 
-`Q(text, radial)`, the 4.3 query; `q-ap-0675.json` is
-`Q("address proof", {"min_score": 0.675})`:
+`q-ap-0675.json`, the 4.3 query for "address proof" with `min_score` 0.675.
+The section 3 bodies differ from it only in the query text and in the
+`min_score` or `k` member:
 
 ```json
 {"_source": {"excludes": ["embedding_chunks*"]},
  "query": {"hybrid": {"queries": [
-  {"multi_match": {"query": "<text>", "fields": ["title^2", "content"],
+  {"multi_match": {"query": "address proof", "fields": ["title^2", "content"],
                    "minimum_should_match": "2<75%"}},
   {"nested": {"path": "embedding_chunks_vector", "score_mode": "max",
     "query": {"neural": {"embedding_chunks_vector.knn":
-      {"query_text": "<text>", <radial>}}}}}
+      {"query_text": "address proof", "min_score": 0.675}}}}}
 ]}}}
 ```
-
-The neural-only query for `<text>` is the body shown in full in section 4.

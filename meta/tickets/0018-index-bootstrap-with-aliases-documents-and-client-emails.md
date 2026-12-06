@@ -64,7 +64,7 @@ an alias swap (2.0, 2.2). `client-emails` enforces email uniqueness with
 
 ## Dependencies
 
-- Blocked by: 0017
+- Blocked by: 0017, 0022
 - Blocks: 0019, 0021
 
 ## Assumptions

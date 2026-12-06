@@ -45,7 +45,8 @@ summaries**. Everything runs through docker-compose and a Makefile, on Linux.
     `neural` query on MiniLM embeddings. The embedding model is hosted in
     ML Commons; an ingest pipeline splits documents into 150-word chunks and
     embeds them; a search pipeline normalises and combines the scores.
-    "address proof" finds a utility bill.
+    "address proof" should find a utility bill; with MiniLM alone it didn't
+    in 0012 (open question 2, 0022).
   - **Radial search** (a cosine-similarity threshold) keeps irrelevant
     documents out.
   - Client and document results are merged with **reciprocal rank fusion**.
@@ -552,7 +553,7 @@ min-max normalisation (`(score − min) / (max − min)` within the result set)
 always gives the best result 1.0. Without an *absolute* check, a search for
 "NevisWealth" would return unrelated documents with top scores.
 
-**Decision: A, radial search in the engine, with B as the fallback.**
+**Decision: A, radial search in the engine (confirmed in 0012).**
 
 - **A (design):** `min_score` on the `neural` query returns every chunk with
   similarity ≥ the threshold, instead of the top k. Irrelevant documents
@@ -569,14 +570,16 @@ always gives the best result 1.0. Without an *absolute* check, a search for
 - **Threshold:** `SEARCH_DOCUMENT_MIN_SIMILARITY`, expressed as **cosine
   similarity** (default **0.35**). The API converts it to a Lucene score,
   `(1 + cos) / 2` (0.35 → 0.675). A and B use the same variable. MiniLM
-  typically gives about 0.5–0.8 for paraphrases, 0.3–0.5 for related topics
-  and below about 0.2 for unrelated text. The value is **calibrated** with the
-  test set (section 7) by placing it in the gap between known relevant and
-  known irrelevant pairs.
+  was expected to give about 0.5–0.8 for paraphrases, 0.3–0.5 for related
+  topics and below about 0.2 for unrelated text. 0012 measured 0.58–0.63 for
+  "utility bill" and "electricity bill" against a bill, but 0.093 for
+  "address proof" and 0.226 for the unrelated "NevisWealth" (open question 2,
+  0022). The value is **calibrated** with the test set (section 7) by placing
+  it in the gap between known relevant and known irrelevant pairs.
 - **Lexical side:** `minimum_should_match: "2<75%"` stops a document that
   shares only one word (e.g. "proof") from coming back.
 
-**Possible solution if A and B show relevance problems (not planned work):**
+**Possible solution if A and B show relevance problems (a candidate in 0022):**
 **D, re-rank with a cross-encoder.** A `rerank` step in the search pipeline
 uses a cross-encoder model (e.g. `ms-marco-MiniLM-L-6-v2` from OpenSearch's
 pretrained list). It reads the query and the text *together* and gives an
@@ -1090,7 +1093,8 @@ Four suites, all run in containers through `make` (section 6.6):
 - **Radial search (4.4):** answered first by hand (open question 1), then
   kept as an integration test on the real resources (0021): radial
   `min_score` on a nested lucene `knn_vector` inside `hybrid`, checked with
-  document and query pairs well clear of the threshold.
+  document and query pairs well clear of the threshold and sharing no
+  lexical match with the document (so `2<75%` fails).
 - **Bootstrap:**
   - an empty cluster → everything created, with aliases pointing at `*-v1`
   - a **second start creates and republishes nothing** (resource versions

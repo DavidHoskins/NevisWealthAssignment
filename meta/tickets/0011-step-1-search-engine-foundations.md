@@ -80,6 +80,7 @@ Child tickets, in order:
 |---|---|---|
 | 0012 | spike | Radial search inside hybrid (open question 1) |
 | 0013 | spike | Expensive queries setting (open question 3) |
+| 0022 | spike | Brief's address proof example |
 | 0014 | task | Settings and configuration validation |
 | 0015 | task | OpenSearch connection and startup check hook |
 | 0016 | task | Cluster settings and embedding model |
@@ -88,7 +89,6 @@ Child tickets, in order:
 | 0019 | task | Client mapping and analyzers |
 | 0020 | task | Ollama summary model check |
 | 0021 | task | Radial search integration test |
-| 0022 | spike | Brief's address proof example |
 
 ## Drafting Notes
 
@@ -112,7 +112,8 @@ Child tickets, in order:
   0013 and 0016.
 - The README is extended in each ticket.
 - 0022 was added after 0012 found that MiniLM doesn't pass the brief's
-  "address proof" example (decided with the user).
+  "address proof" example (decided with the user). It comes before 0016–0018
+  because each of its candidates changes what they build.
 
 ## References
 
