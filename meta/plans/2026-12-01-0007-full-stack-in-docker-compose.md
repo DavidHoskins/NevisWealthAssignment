@@ -374,7 +374,7 @@ docker compose config >/dev/null; echo "exit $?"
 
 #### Manual Verification:
 
-- [ ] The user runs `make env` twice and looks at `.env`.
+- [x] The user runs `make env` twice and looks at `.env`.
 - [x] The agent commits after the user's OK.
 
 ---
