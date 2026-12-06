@@ -19,9 +19,10 @@ tags: [opensearch, ollama, bootstrap, search]
 
 ## Summary
 
-Answer open questions 1 and 3 by hand against the dev stack, then build the
-startup check: when the API starts, it brings OpenSearch and Ollama to the
-state the design needs (check, then initialise, 1.2). No endpoints are added.
+Answer open questions 1 and 3 by hand against the dev stack, and spike the
+brief's "address proof" example (0022), then build the startup check: when
+the API starts, it brings OpenSearch and Ollama to the state the design needs
+(check, then initialise, 1.2). No endpoints are added.
 
 ## Context
 
@@ -30,13 +31,17 @@ design's build order answers questions 1–3 before any feature code depends on
 them. Questions 1 and 3 are spiked by hand first, as in 0009, so their
 answers (and any fallback) are known before the pipelines and mappings are
 written as code. The startup check tickets then reuse the definitions the
-spikes proved. Question 2 needs the synthetic dataset (7.4) and belongs to a
-later step.
+spikes proved. 0022 then spikes the brief's "address proof" example, raised
+by 0012, before 0016–0018, since each of its candidates changes what they
+build. Question 2's calibration needs the synthetic dataset (7.4) and belongs
+to a later step.
 
 ## Requirements
 
 - Open questions 1 and 3 are answered with commands and outputs under
   `meta/notes/`, and the design records the answers.
+- The brief's "address proof" example is spiked by hand (0022), and the
+  design records the user's choice of candidate.
 - Settings are validated with pydantic-settings; invalid values stop startup.
 - The lifespan hook runs the startup check in the order of 1.2. Each step
   reads first, creates only what's missing, leaves what exists untouched, and
@@ -55,7 +60,8 @@ later step.
 - [ ] Given a resource in an unexpected state (version mismatch, model
       `FAILED`), the api exits non-zero with a clear error.
 - [ ] `make check` and `make test-integration` pass.
-- [ ] Open questions 1 and 3 are marked resolved in the design.
+- [ ] Open questions 1 and 3 are marked resolved in the design, and it
+      records the choice for the brief's "address proof" example (0022).
 
 ## Open Questions
 
@@ -118,6 +124,8 @@ Child tickets, in order:
 ## References
 
 - Research: `meta/research/2026-12-01-search-api-architecture.md` (1.2, 2, 4.1, 4.4, 6.1, 6.7, 7.3, open questions)
-- Notes: `meta/notes/2026-12-06-0009-first-make-up-checks.md`
+- Notes: `meta/notes/2026-12-06-0009-first-make-up-checks.md`,
+  `meta/notes/2026-12-06-0012-radial-search-inside-hybrid-open-question-1.md`,
+  `meta/notes/2026-12-06-0013-expensive-queries-setting-open-question-3.md`
 - Decisions: `meta/decisions/ADR-0003`, `ADR-0004`, `ADR-0006`, `ADR-0007`, `ADR-0008`
 - Related: 0012, 0013, 0014, 0015, 0016, 0017, 0018, 0019, 0020, 0021, 0022

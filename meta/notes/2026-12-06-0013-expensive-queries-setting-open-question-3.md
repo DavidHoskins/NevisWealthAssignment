@@ -65,7 +65,7 @@ goes through `hits.py`, which prints a rejected query as `ERROR <status>
 ### Baseline: set-up and every shape with the setting at its default
 
 The ingest pipeline was rejected as written in 0012's notes: their
-"Definitions that worked" show the `script` processor as `'\\n\\n'` (JSON),
+"Definitions that worked" showed (since corrected) the `script` processor as `'\\n\\n'` (JSON),
 which Painless reads as `'\n\n'`, an invalid escape in a single-quoted
 string. What 0012 really applied was `'\n\n'` in JSON, a real newline
 character inside the Painless string. The documents were then rejected

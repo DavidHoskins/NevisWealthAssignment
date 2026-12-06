@@ -74,7 +74,7 @@ the ranking as well as the summary.
 ## Dependencies
 
 - Blocked by: 0012
-- Blocks: 0016, 0017, 0018; document search (a later step); the brief's
+- Blocks: 0014, 0016, 0017, 0018; document search (a later step); the brief's
   example in 7.3 and 7.4
 
 ## Assumptions

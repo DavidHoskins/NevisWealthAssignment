@@ -191,14 +191,17 @@ and 2.5 with no changes. Both pipelines were accepted with a `version` field
 (the PUTs in section 1); no GET read it back, so whether the search pipeline
 keeps it wasn't checked.
 
-`ingest.json`, ingest pipeline `spike-documents-ingest`:
+`ingest.json`, ingest pipeline `spike-documents-ingest` (the `script` line
+corrected in 0013: it was recorded as `'\\n\\n'`, which Painless rejects; see
+`meta/notes/2026-12-06-0013-expensive-queries-setting-open-question-3.md`,
+section 1):
 
 ```json
 {
   "description": "documents-ingest v1",
   "version": 1,
   "processors": [
-    {"script": {"source": "ctx.embedding_source = ctx.title + '\\n\\n' + ctx.content"}},
+    {"script": {"source": "ctx.embedding_source = ctx.title + '\n\n' + ctx.content"}},
     {"text_chunking": {
       "algorithm": {"fixed_token_length": {"token_limit": 150, "overlap_rate": 0.2}},
       "field_map": {"embedding_source": "embedding_chunks"}}},

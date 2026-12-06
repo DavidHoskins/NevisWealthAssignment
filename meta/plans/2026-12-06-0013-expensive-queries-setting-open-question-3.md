@@ -539,11 +539,11 @@ Record the answer in the design.
 
 #### Automated Verification:
 
-- [ ] `grep -n 'Resolved (0013)' meta/research/2026-12-01-search-api-architecture.md`
+- [x] `grep -n 'Resolved (0013)' meta/research/2026-12-01-search-api-architecture.md`
       finds the open question 3 row.
-- [ ] `grep -n 'subject to open question 3\|still work with it on' meta/research/2026-12-01-search-api-architecture.md`
+- [x] `grep -n 'subject to open question 3\|still work with it on' meta/research/2026-12-01-search-api-architecture.md`
       finds nothing (1.2 row 2 and the 4.1 ⚠️ note are gone).
-- [ ] `grep -n 'Expensive query types' meta/research/2026-12-01-search-api-architecture.md`
+- [x] `grep -n 'Expensive query types' meta/research/2026-12-01-search-api-architecture.md`
       shows a row with no ⚠️ and with the notes path.
 
 #### Manual Verification:
@@ -616,17 +616,17 @@ and the epic order already puts 0022 first.
 
 #### Automated Verification:
 
-- [ ] `grep -n 'Blocks: 0013, 0017, 0018, 0022' meta/tickets/0012-*.md`
+- [x] `grep -n 'Blocks: 0013, 0017, 0018, 0022' meta/tickets/0012-*.md`
       matches.
-- [ ] `grep -n '(0022)' meta/tickets/0011-*.md` matches the Summary, the
+- [x] `grep -n '(0022)' meta/tickets/0011-*.md` matches the Summary, the
       Requirements bullet and the acceptance criterion;
       `grep -n 'notes/2026-12-06-001[23]' meta/tickets/0011-*.md` matches
       both notes in References.
-- [ ] `grep -n 'Blocked by: 0013, 0022' meta/tickets/0014-*.md` and
+- [x] `grep -n 'Blocked by: 0013, 0022' meta/tickets/0014-*.md` and
       `grep -n 'Blocks: 0014, 0016' meta/tickets/0022-*.md` match;
       `grep -n 'both spikes' meta/tickets/0014-*.md` finds nothing.
-- [ ] `make check` passes (only `meta/` changed).
-- [ ] `git status --porcelain` shows only: the notes, the validation, the
+- [x] `make check` passes (only `meta/` changed).
+- [x] `git status --porcelain` shows only: the notes, the validation, the
       design, tickets 0011, 0012, 0014 and 0022, and, if the user dropped
       the setting, 0016 and 0021.
 

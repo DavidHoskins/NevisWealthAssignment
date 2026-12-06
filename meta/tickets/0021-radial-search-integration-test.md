@@ -20,8 +20,7 @@ tags: [opensearch, search, testing]
 ## Summary
 
 Turn 0012's finding into an integration test that stays in the suite (7.3).
-It runs on the real resources, created by the startup check, with the
-expensive-queries setting as 0016 applies it.
+It runs on the real resources, created by the startup check.
 
 ## Context
 
@@ -71,8 +70,6 @@ change can't break it silently (7.3).
 
 - The query dict is built in the test; the query builder (4.3) is a later
   step and can reuse it.
-- With 0016's setting applied, this test also guards open question 3 for
-  document queries.
 
 ## Drafting Notes
 

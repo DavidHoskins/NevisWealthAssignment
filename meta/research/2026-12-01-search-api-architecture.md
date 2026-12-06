@@ -165,7 +165,7 @@ unexpected state stops startup with a clear error (exit non-zero).
 | # | Resource | Missing → | Exists → | Unexpected state → fail |
 |---|---|---|---|---|
 | 1 | OpenSearch reachable (in deployment: over TLS verified against our CA, with the app user), cluster `yellow`+ | bounded retry with backoff, then fail | continue | never becomes healthy; TLS or authentication failure (fails immediately, no retry) |
-| 2 | Cluster settings: ML Commons `only_run_on_ml_node=false`; `search.allow_expensive_queries=false` (4.1; subject to open question 3) | set them | leave as-is | — |
+| 2 | Cluster setting: ML Commons `only_run_on_ml_node=false` | set it | leave as-is | — |
 | 3 | Embedding model (looked up by name; how the configured pretrained version is confirmed is decided in 0016, since ML Commons' `model_version` is its own counter) | register, deploy, poll the tasks | if `DEPLOYED`, use it; if registered but not deployed, deploy | deploy/register task `FAILED`, or timeout |
 | 4 | Ingest pipeline `documents-ingest` | create | check the version tag | version mismatch |
 | 5 | Search pipeline `documents-hybrid` | create | check the version tag | version mismatch |
@@ -493,7 +493,7 @@ Options considered:
 | Query cost (denial of service) | Long queries multiplied by typo matching and word fragments | Maximum word count; `max_expansions` on typo clauses; fragment clauses only on short fields |
 | Path parameters | Path tricks such as `../_cluster/...` in `clients/_doc/{id}` | `id` validated as a UUID before any OpenSearch call (otherwise `404`); the client library URL-encodes path parts |
 | Email as a record ID | The same, through `client-emails/_create/{email}` | `EmailStr` validation plus URL encoding |
-| Expensive query types | A future change accidentally running wildcard/regexp/script queries on user input | Cluster setting `search.allow_expensive_queries: false`, applied by the startup check. ⚠️ Check that the query types the design uses (nested, neural, `hybrid`, and `multi_match` with `fuzziness`) still work with it on (open question 3) |
+| Expensive query types | A future change accidentally running wildcard/regexp/script queries on user input | By construction: the query builders only emit `term`, `match`, `multi_match`, `nested`, `neural` and `hybrid` queries, and their unit tests check it (7.1). The cluster setting `search.allow_expensive_queries: false` isn't used: on OpenSearch 3.10.1 it rejects `multi_match` with `fuzziness` (4.2) and `nested` (4.3), both core to the design (0013, `meta/notes/2026-12-06-0013-expensive-queries-setting-open-question-3.md`) |
 | LLM prompt injection | Document content saying "ignore your instructions…" | Content sits between clear markers; the system prompt says to treat it as data only; output length capped; output stored as plain text and never executed. The remaining risk is a misleading summary (a known limitation, section 8) |
 
 ### 4.2 Client query
@@ -1037,7 +1037,8 @@ Four suites, all run in containers through `make` (section 6.6):
 
 ### 7.1 Unit tests (core logic)
 
-- **Query builders:** the clause set and `_name`s; `operator: and`; fuzziness
+- **Query builders:** the clause set and `_name`s; only the query types 4.1
+  allows; `operator: and`; fuzziness
   only on the right clauses; `q` only ever as a string value; the radial
   threshold converted from cosine to a Lucene score.
 - **RRF:** ordering; ties go to the client; empty lists; one list empty;
@@ -1292,7 +1293,7 @@ its TLS private keys ship publicly in the image.
      `client-emails*`: read, write, create index, manage aliases, view
      mappings and settings
    - **Cluster permissions:** only what the startup check needs: cluster
-     health, reading and updating the specific cluster settings it applies (1.2, row 2),
+     health, reading and updating the ML Commons setting it applies (1.2, row 2),
      registering, deploying and reading ML models and tasks, getting and
      putting ingest and search pipelines
    - **Nothing else:** no access to other indices, the security index or
@@ -1408,7 +1409,7 @@ depends on them; if one fails, its recorded fallback is applied first.
 |---|---|---|
 | 1 | Does radial `min_score` work on a nested lucene `knn_vector` inside a `hybrid` query in 3.10? If not, switch to fallback B (4.4) | **Resolved (0012):** yes. Approach A, through the index's default search pipeline; kept as an integration test (7.3) |
 | 2 | Is MiniLM good enough for the brief's "address proof" → "utility bill" example, and what's the right `SEARCH_DOCUMENT_MIN_SIMILARITY`? | The evaluation set and calibration report (7.4). Early signal (0012): "address proof" gave the bill a cosine of only 0.093, and "NevisWealth" gave it 0.226, so MiniLM alone may not pass the brief's example (0022). Notes in `meta/notes/2026-12-06-0012-radial-search-inside-hybrid-open-question-1.md` |
-| 3 | Does `search.allow_expensive_queries: false` block any query type the design uses: nested, neural, `hybrid`, or `multi_match` with `fuzziness` (4.2)? | A spike by hand against the dev stack (0013) |
+| 3 | Does `search.allow_expensive_queries: false` block any query type the design uses: nested, neural, `hybrid`, or `multi_match` with `fuzziness` (4.2)? | **Resolved (0013):** yes, `fuzziness` and `nested`, so the setting was dropped (4.1). Notes in `meta/notes/2026-12-06-0013-expensive-queries-setting-open-question-3.md` |
 | 4 | Are MiniLM (in OpenSearch 3.10's pretrained list) and `qwen2.5:1.5b` (in the Ollama library) available under those names? | **Resolved (0009):** yes. MiniLM at version `1.0.2` (8.1, 6.7) |
 | 5 | Deployment: a possible future option to revisit | User decision (8.6) |
 | 6 | Does Windows/WSL2 need `vm.max_map_count=262144` for OpenSearch? **A host change: raise with the user before applying** | **Resolved (0009):** no. WSL Ubuntu already has 1048576 (1.1) |
