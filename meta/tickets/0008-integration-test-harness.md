@@ -4,7 +4,7 @@ title: "Integration Test Harness"
 date: "2026-12-01T17:19:41+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0001"
 tags: [scaffolding, testing, docker]
@@ -13,7 +13,7 @@ tags: [scaffolding, testing, docker]
 # 0008: Integration Test Harness
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -44,14 +44,14 @@ question 1, radial search) depends on this harness.
 
 ## Acceptance Criteria
 
-- [ ] Given the test stack is running, when the integration suite runs, then a
+- [x] Given the test stack is running, when the integration suite runs, then a
       test confirms OpenSearch's cluster health is `green` or `yellow`.
-- [ ] Given the test stack is running, when the integration suite runs, then a
+- [x] Given the test stack is running, when the integration suite runs, then a
       test confirms Ollama answers `GET /api/tags`.
-- [ ] While the dev stack is running, `make test-integration` doesn't change
+- [x] While the dev stack is running, `make test-integration` doesn't change
       its containers or volumes.
-- [ ] After the run, no `nevis-test` containers, networks or volumes are left.
-- [ ] Given a failing test, `make test-integration` exits non-zero and still
+- [x] After the run, no `nevis-test` containers, networks or volumes are left.
+- [x] Given a failing test, `make test-integration` exits non-zero and still
       tears down.
 
 ## Open Questions

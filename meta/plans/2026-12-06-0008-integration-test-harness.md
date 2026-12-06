@@ -3,7 +3,7 @@ date: "2026-12-06T12:00:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0008"
-status: draft
+status: complete
 ---
 
 # 0008: Integration Test Harness Implementation Plan
@@ -186,13 +186,13 @@ Notes:
 
 #### Manual Verification:
 
-- [ ] The user reviews the tests and agrees they cover the two acceptance
+- [x] The user reviews the tests and agrees they cover the two acceptance
       criteria.
 - [ ] The user runs them before the harness exists:
       `wsl -d Ubuntu -- bash -c "cd '/mnt/f/Nevis - Backend Home Assignment' && docker compose run --rm tools pytest -m integration"`.
       Both tests error with `KeyError: 'OPENSEARCH_URL'` and
       `KeyError: 'OLLAMA_URL'`.
-- [ ] The agent commits after the user's OK.
+- [x] The agent commits after the user's OK.
 
 ---
 
@@ -324,8 +324,8 @@ git status --porcelain
 
 #### Manual Verification:
 
-- [ ] The user runs `make test-integration` and sees it pass and tear down.
-- [ ] The agent commits after the user's OK.
+- [x] The user runs `make test-integration` and sees it pass and tear down.
+- [x] The agent commits after the user's OK.
 
 ---
 
@@ -374,8 +374,8 @@ reuses and then removes them.
 
 #### Manual Verification:
 
-- [ ] The user reads the README changes and agrees with them.
-- [ ] Ticket 0008 and this plan are marked complete; the agent commits
+- [x] The user reads the README changes and agrees with them.
+- [x] Ticket 0008 and this plan are marked complete; the agent commits
       after the user's OK.
 - [x] A fresh agent runs the `simplify` skill on the change (rule 4).
 
