@@ -8,6 +8,22 @@ status: approved
 
 # 0014: Settings and Configuration Validation Implementation Plan
 
+## Changes After Review
+
+The reviews changed the design below in three places. The "Review Round 1
+Fixes" and "Review Round 2 Fixes" sections of
+`meta/validations/2026-12-06-0014-settings-and-configuration-validation.md`
+record them:
+
+- The module-level `app` moved from `app/main.py` to `app/asgi.py`, and the
+  Dockerfile `CMD` serves `app.asgi:app`. `app.main` no longer reads the
+  environment on import.
+- Timeouts use a `Timeout` type that must be positive and finite, not
+  `PositiveFloat`.
+- Tests share the `empty_environment`, `settings` and `import_fresh`
+  fixtures in `tests/conftest.py`. `tests/unit/test_asgi.py` imports
+  `app.asgi` inside its tests, after the environment is set.
+
 ## Overview
 
 Add `app/config.py` with a pydantic-settings `Settings` class for the eight

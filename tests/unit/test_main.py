@@ -1,4 +1,5 @@
-import importlib
+from collections.abc import Callable
+from types import ModuleType
 
 import pytest
 
@@ -15,8 +16,8 @@ def test_create_app_keeps_the_settings_it_is_given(settings: Settings) -> None:
 
 
 def test_importing_the_module_does_not_read_the_environment(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, import_fresh: Callable[[str], ModuleType]
 ) -> None:
     monkeypatch.setenv("OPENSEARCH_STARTUP_TIMEOUT_SECONDS", "0")
 
-    importlib.reload(main)
+    assert not hasattr(import_fresh("app.main"), "app")

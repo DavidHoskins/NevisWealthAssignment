@@ -407,3 +407,94 @@ $ docker compose exec api cat /proc/1/cmdline | tr '\0' ' '
 
 The api is left running with the normal configuration, started from
 `app.asgi:app`.
+
+## Review Round 2 Fixes
+
+Fixes for review 2 (`meta/reviews/prs/0014-settings-and-configuration-validation-review-2.md`):
+major 1 (`tests/unit/test_asgi.py` imported `app.asgi` at collection time),
+minor 2 (the plan described the design from before review 1; a "Changes
+After Review" note was added) and suggestion 3 (the reload test had no
+assertion and left a new `app.main` behind). `TOOLS` is overridden on the
+`make` command line to pass an invalid value into the `tools` container.
+
+### Before the Fixes
+
+An invalid value in the environment stops the whole unit session while
+`tests/unit/test_asgi.py` is collected:
+
+```
+$ make test-unit TOOLS='docker compose run --rm -e OPENSEARCH_STARTUP_TIMEOUT_SECONDS=0 tools' 2>&1 | grep -E '^(FAILED|ERROR)|^E  |passed|failed|error' | sort -u
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+======================== 5 deselected, 1 error in 1.81s ========================
+E       For further information visit https://errors.pydantic.dev/2.14/v/greater_than
+E     Input should be greater than 0 [type=greater_than, input_value='0', input_type=str]
+E   opensearch_startup_timeout_seconds
+E   pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings
+ERROR tests/unit/test_asgi.py - pydantic_core._pydantic_core.ValidationError:...
+collected 38 items / 1 error / 5 deselected / 33 selected
+(exit 2)
+```
+
+### Failing Test
+
+`tests/unit/test_asgi.py` now imports `app.asgi` inside each test through a
+new `import_fresh` fixture in `tests/conftest.py`, after `empty_environment`
+and `monkeypatch.setenv`. `import_fresh` removes the module from
+`sys.modules` and from its package, imports it again, and puts both back
+when the test ends. The new test sets `OPENSEARCH_URL` and was first written
+against the default URL, to show that the value set reaches
+`app.state.settings`:
+
+```
+$ make test-unit 2>&1 | grep -E '^(FAILED|ERROR)|^E  |passed|failed|error' | sort -u
+================== 1 failed, 34 passed, 5 deselected in 2.39s ==================
+E         
+E         + https://search.example:9200
+E         - http://opensearch:9200
+E       AssertionError: assert 'https://search.example:9200' == 'http://opensearch:9200'
+FAILED tests/unit/test_asgi.py::test_module_builds_the_app_from_the_environment
+(exit 2)
+```
+
+### After the Fixes
+
+The expected value is now the one set. `test_module_stops_on_an_invalid_value`
+checks that importing `app.asgi` raises `ValidationError`, and the reload test
+in `tests/unit/test_main.py` asserts that a fresh `app.main` has no `app`.
+
+```
+$ make test-unit 2>&1 | tail -2
+
+======================= 35 passed, 5 deselected in 1.77s =======================
+(exit 0)
+
+$ make test-unit TOOLS='docker compose run --rm -e OPENSEARCH_STARTUP_TIMEOUT_SECONDS=0 tools' 2>&1 | tail -2
+
+======================= 35 passed, 5 deselected in 1.43s =======================
+(exit 0)
+```
+
+A throwaway script (`iso_check.py`, deleted after the run) ran the two test
+files with `pytest.main` and then checked that `sys.modules["app.main"]`
+and `app.main` are the modules from before the tests, and that `app.asgi`
+is gone:
+
+```
+$ make test-unit TOOLS='docker compose run --rm -T tools python iso_check.py #' 2>&1 | tail -4
+5 passed in 0.66s
+exit 0
+app.main restored: True
+app.asgi left behind: False
+(exit 0)
+```
+
+```
+$ make check 2>&1 | grep -E 'All checks|formatted|Success|Found|error|app/|TOTAL|Required|passed|failed'
+All checks passed!
+17 files already formatted
+Success: no issues found in 17 source files
+TOTAL      30      0      2      0   100%
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+======================= 38 passed, 2 deselected in 3.59s =======================
+(exit 0)
+```

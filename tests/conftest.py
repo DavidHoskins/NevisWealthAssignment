@@ -1,4 +1,8 @@
+import importlib
+import sys
+from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -21,3 +25,15 @@ def empty_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def settings(empty_environment: None) -> Settings:
     return Settings()
+
+
+@pytest.fixture
+def import_fresh(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], ModuleType]:
+    def load(name: str) -> ModuleType:
+        package, _, module = name.rpartition(".")
+        monkeypatch.setattr(sys.modules[package], module, None, raising=False)
+        monkeypatch.setitem(sys.modules, name, None)
+        del sys.modules[name]
+        return importlib.import_module(name)
+
+    return load
