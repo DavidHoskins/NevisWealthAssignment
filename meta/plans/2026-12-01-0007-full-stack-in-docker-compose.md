@@ -545,7 +545,7 @@ The stack needs about 6 GB of Docker memory.
 - [ ] The user reads the README section and agrees with it.
 - [x] Ticket 0007 and this plan are marked complete; the agent commits
       after the user's OK.
-- [ ] A fresh agent runs the `simplify` skill on the change (rule 4).
+- [x] A fresh agent runs the `simplify` skill on the change (rule 4).
 
 ---
 
