@@ -26,7 +26,8 @@ documents (4.4).
 ## Context
 
 0012 showed that radial search works (approach A), but MiniLM doesn't link
-"address proof" to a bill that doesn't mention an address. The bill's cosine
+"address proof" to a bill that gives the supply address but never uses the
+word "address". The bill's cosine
 was 0.093 for "address proof" and 0.226 for "NevisWealth", so on these pairs
 no threshold lets the bill in for one and keeps it out for the other. This is
 an early signal on open question 2.
@@ -51,8 +52,8 @@ Each candidate needs the user's agreement before any change to the design or
 an ADR. Record which works, its cost (memory in the 6 GB budget, ingest time,
 search delay) and a recommendation. Candidate 1 also makes search depend on
 the LLM's output, conflicts with 2.2 (`summary` is not searched) and widens
-the prompt-injection risk in 4.1, since document content would then steer
-the ranking as well as the summary.
+the prompt-injection risk in 4.1, since a misleading or injected summary
+would then affect the ranking, not just what's shown.
 
 ## Acceptance Criteria
 
