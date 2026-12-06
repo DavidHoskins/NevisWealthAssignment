@@ -4,7 +4,7 @@ title: "Orchestrate Skill"
 date: "2026-12-06T16:00:00+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: ""
 tags: [tooling, workflow, skills]
@@ -13,7 +13,7 @@ tags: [tooling, workflow, skills]
 # 0010: Orchestrate Skill
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -59,12 +59,12 @@ each review round's findings, the PR walkthrough, the merge.
 
 ## Acceptance Criteria
 
-- [ ] `.claude/skills/orchestrate/SKILL.md` exists and `/orchestrate` is
+- [x] `.claude/skills/orchestrate/SKILL.md` exists and `/orchestrate` is
       listed as a skill.
-- [ ] CLAUDE.md rules 2 and 3 describe how they apply under `/orchestrate`.
-- [ ] The README mentions `/orchestrate`.
-- [ ] A dry run of stage 1 for step 1 produces a ticket list (not committed).
-- [ ] Commands and outputs are recorded in `meta/validations/`.
+- [x] CLAUDE.md rules 2 and 3 describe how they apply under `/orchestrate`.
+- [x] The README mentions `/orchestrate`.
+- [x] A dry run of stage 1 for step 1 produces a ticket list (not committed).
+- [x] Commands and outputs are recorded in `meta/validations/`.
 
 ## Open Questions
 

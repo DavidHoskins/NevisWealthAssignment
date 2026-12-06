@@ -50,17 +50,16 @@ options are clear) and continue the same agent with `SendMessage`. When it
 returns `COMMIT:`, show the user the files and the message, wait for their
 OK, then tell the agent to commit.
 
-## Step 0: Where are we
+## Stage 0: Where are we
 
 Read the frontmatter of `meta/tickets/*.md` and `meta/plans/*.md`, and run
 `git branch` and `git status`. Resume at the first matching stage:
 
 - On a `ticket/*` branch with uncommitted work: ask the user how to proceed.
-- On a `ticket/*` branch: plan `draft` → stage 2; plan approved, ticket not
-  done → stage 3; reviews in `meta/reviews/prs/` for it → stage 6; ticket
-  done → stage 8.
-- On `master` with a ticket that is not done and has its parent's tickets
-  merged → stage 2 for the lowest number.
+- On a `ticket/*` branch, checked in this order: ticket `done` → stage 8;
+  reviews for it in `meta/reviews/prs/` → stage 6; plan `approved` → stage
+  3; otherwise → stage 2.
+- On `master` with a child ticket not `done` → stage 2.
 - Otherwise → stage 1.
 
 An argument (step or ticket number) overrides this. Tell the user where
@@ -87,8 +86,7 @@ branch.
 
 Take the next ticket in order whose `Blocked by` tickets are done. Agent
 prompt: from up-to-date `master`, create `ticket/<number>-<slug>`, then
-follow `create-plan` for `meta/tickets/<file>`. Ask questions as `QUESTIONS:`
-instead of waiting for input. The plan states which phases are tested
+follow `create-plan` for `meta/tickets/<file>`. The plan states which phases are tested
 first and which are configuration checked by commands (CLAUDE.md rule 3).
 
 **Gate:** show the plan's overview, phases, what it doesn't do, and its
@@ -150,7 +148,8 @@ Agent prompt: write `meta/prs/<number>-<slug>.md` with:
 - Commits on the branch.
 
 Set the ticket and plan to done (ticket `status: done`, its acceptance
-criteria ticked; plan `status: complete`) and return `COMMIT:`.
+criteria ticked; plan `status: complete`; for the last ticket of a build
+step, its epic `status: done` too) and return `COMMIT:`.
 
 **Gate:** walk the user through the document one section at a time,
 answering questions (start an agent when an answer needs reading code).
@@ -165,5 +164,4 @@ Ask the user for the OK to merge. Agent prompt: switch to `master`,
 Report the result.
 
 Then go to stage 2 for the next ticket, or stage 1 if the build step's
-tickets are all done (close its epic in the PR walkthrough of the last
-ticket). Ask the user before each new ticket whether to continue.
+tickets are all done. Ask the user before each new ticket whether to continue.
