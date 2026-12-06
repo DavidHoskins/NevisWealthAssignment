@@ -138,9 +138,9 @@ then a "Before" section with these commands and their output.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] Version `3.10.1`; `only_run_on_ml_node` is `false`; MiniLM is
+- [x] Version `3.10.1`; `only_run_on_ml_node` is `false`; MiniLM is
       `DEPLOYED` with dimension 384.
-- [ ] No `spike-*` index, and both pipeline lookups return not found.
+- [x] No `spike-*` index, and both pipeline lookups return not found.
 
 #### Manual Verification:
 
@@ -318,16 +318,16 @@ and referred to by name.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] Both pipelines and the index are created (`acknowledged: true`), and
+- [x] Both pipelines and the index are created (`acknowledged: true`), and
       the index settings name both pipelines.
-- [ ] Both documents save; the bill has ≥ 1 chunk, the garden document > 1,
+- [x] Both documents save; the bill has ≥ 1 chunk, the garden document > 1,
       every vector has 384 values, and `embedding_source` is gone.
 - [ ] `Q("address proof", min_score 0.675)` runs with no pipeline named and
       returns the bill and not the garden document.
-- [ ] With `?search_pipeline=_none` the same query fails.
-- [ ] The `k: 10` control returns the garden document; the high-threshold
+- [x] With `?search_pipeline=_none` the same query fails.
+- [x] The `k: 10` control returns the garden document; the high-threshold
       control and "NevisWealth" return no documents.
-- [ ] The neural-only query gives a cosine for each document and query.
+- [x] The neural-only query gives a cosine for each document and query.
 
 #### Manual Verification:
 
