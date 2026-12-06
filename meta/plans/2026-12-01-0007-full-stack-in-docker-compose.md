@@ -297,7 +297,7 @@ git status --porcelain
 
 #### Manual Verification:
 
-- [ ] The user reviews the change and the recorded output.
+- [x] The user reviews the change and the recorded output.
 - [x] The agent commits after the user's OK.
 
 ---
@@ -471,8 +471,8 @@ make clean; docker volume ls --filter label=com.docker.compose.project=nevis
 
 #### Manual Verification:
 
-- [ ] The user runs `make up`, `make ps` and `make logs`.
-- [ ] The user opens `http://localhost:8000/docs` in a Windows browser (WSL
+- [x] The user runs `make up`, `make ps` and `make logs`.
+- [x] The user opens `http://localhost:8000/docs` in a Windows browser (WSL
       forwards localhost ports).
 - [x] The agent commits after the user's OK.
 
@@ -542,7 +542,7 @@ The stack needs about 6 GB of Docker memory.
 
 #### Manual Verification:
 
-- [ ] The user reads the README section and agrees with it.
+- [x] The user reads the README section and agrees with it.
 - [x] Ticket 0007 and this plan are marked complete; the agent commits
       after the user's OK.
 - [x] A fresh agent runs the `simplify` skill on the change (rule 4).
