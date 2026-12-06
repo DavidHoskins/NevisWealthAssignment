@@ -213,11 +213,11 @@ section with the output.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] `MODEL` is found; version `3.10.1`; MiniLM `DEPLOYED` with 384.
-- [ ] `_cluster/settings` shows only `only_run_on_ml_node`;
+- [x] `MODEL` is found; version `3.10.1`; MiniLM `DEPLOYED` with 384.
+- [x] `_cluster/settings` shows only `only_run_on_ml_node`;
       `search.allow_expensive_queries` is `None` in `persistent` and
       `transient`, and `true` in `defaults`.
-- [ ] No `spike-*` index, and both pipeline lookups return `{}`.
+- [x] No `spike-*` index, and both pipeline lookups return `{}`.
 
 #### Manual Verification:
 
@@ -340,8 +340,8 @@ then the table, in order.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] Every create returns `acknowledged: true` or `"result":"created"`.
-- [ ] Every shape and control gives its "Baseline expected" result, with
+- [x] Every create returns `acknowledged: true` or `"result":"created"`.
+- [x] Every shape and control gives its "Baseline expected" result, with
       `shards_failed 0`.
 
 #### Manual Verification:
@@ -427,12 +427,12 @@ doesn't depend on the setting.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] The setting reads back as `"search.allow_expensive_queries":"false"`
+- [x] The setting reads back as `"search.allow_expensive_queries":"false"`
       in `persistent`.
-- [ ] L1 and L2 are rejected, with an error naming
+- [x] L1 and L2 are rejected, with an error naming
       `search.allow_expensive_queries` (the setting is in force).
-- [ ] Every shape S1–S6 has a recorded result: hits, or the error.
-- [ ] The `MODEL` lookup and the third document's write and read-back have
+- [x] Every shape S1–S6 has a recorded result: hits, or the error.
+- [x] The `MODEL` lookup and the third document's write and read-back have
       recorded results.
 
 #### Manual Verification:
@@ -471,8 +471,8 @@ the pipelines it names.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] The restore and the four deletes return `acknowledged: true`.
-- [ ] The After output matches the Before output: the same
+- [x] The restore and the four deletes return `acknowledged: true`.
+- [x] The After output matches the Before output: the same
       `_cluster/settings`, `search.allow_expensive_queries` `true` only in
       `defaults`, no `spike-*` resources, the same `MODEL` `DEPLOYED` with
       384.
