@@ -69,7 +69,8 @@ Ubuntu (including WSL Ubuntu) sets 1048576; check it with
 The api is configured with environment variables, validated at startup
 (`app/config.py`). `.env.example` lists each one with its default. To change
 one, set it in `.env` and run `make up`. An invalid value stops the api;
-`make logs` shows which variable is wrong.
+`make logs` shows which variable is wrong, named in lower case (e.g.
+`opensearch_startup_timeout_seconds`).
 
 ## Agent workflow
 

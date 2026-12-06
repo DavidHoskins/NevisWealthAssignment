@@ -790,6 +790,7 @@ Rate limiting on creates would slow down anyone probing emails.
 ├── README.md
 ├── app/
 │   ├── main.py                 # create_app(); lifespan hook → bootstrap
+│   ├── asgi.py                 # app = create_app(Settings()), run by uvicorn
 │   ├── config.py               # Settings (pydantic-settings)
 │   ├── logging/                # JSON logging, request IDs, redaction (6.5)
 │   ├── api/

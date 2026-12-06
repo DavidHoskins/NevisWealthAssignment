@@ -273,3 +273,137 @@ $ git status --porcelain
 
 The api is left running with the normal configuration, and the user's
 `.env` is restored byte for byte.
+
+## Review Round 1 Fixes
+
+Fixes for review 1 (`meta/reviews/prs/0014-settings-and-configuration-validation-review-1.md`):
+major 1 (`app.main` read the environment on import; the uvicorn app moves to
+`app/asgi.py`), minor 3 (timeouts accepted `inf`) and suggestion 9 (README
+wording).
+
+### Failing Tests
+
+Run with the new and changed tests in place, before the fixes:
+`tests/unit/test_asgi.py` (new), a test that reloads `app.main` with an
+invalid value in the environment, `"inf"` and `"nan"` in the timeout
+rejection test, and a shared `settings` fixture in `tests/conftest.py`.
+
+```
+$ make test-unit 2>&1 | grep -E '^(FAILED|ERROR)|^E  |passed|failed|error' | sort -u
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+======================== 5 deselected, 1 error in 2.19s ========================
+E   ImportError: cannot import name 'asgi' from 'app' (/app/app/__init__.py)
+ERROR tests/unit/test_asgi.py
+collected 38 items / 1 error / 5 deselected / 33 selected
+(exit 2)
+
+$ make test-component 2>&1 | grep -E '^(FAILED|ERROR)|^E  |passed|failed|error' | sort -u
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+======================= 35 deselected, 1 error in 2.44s ========================
+E   ImportError: cannot import name 'asgi' from 'app' (/app/app/__init__.py)
+ERROR tests/unit/test_asgi.py
+collected 38 items / 1 error / 35 deselected / 3 selected
+(exit 2)
+```
+
+The collection error hides the other failures, so the same tests were run
+past it in the `tools` container:
+
+```
+$ docker compose run --rm tools pytest -m 'unit or component' --continue-on-collection-errors 2>&1 | grep -E '^(FAILED|ERROR)|passed|failed' | sort -u
+============= 4 failed, 32 passed, 2 deselected, 1 error in 2.38s ==============
+ERROR tests/unit/test_asgi.py
+FAILED tests/unit/test_config.py::test_rejects_a_timeout_that_is_not_positive_and_finite[inf-EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS]
+FAILED tests/unit/test_config.py::test_rejects_a_timeout_that_is_not_positive_and_finite[inf-OPENSEARCH_STARTUP_TIMEOUT_SECONDS]
+FAILED tests/unit/test_config.py::test_rejects_a_timeout_that_is_not_positive_and_finite[inf-SUMMARY_MODEL_PULL_TIMEOUT_SECONDS]
+FAILED tests/unit/test_main.py::test_importing_the_module_does_not_read_the_environment
+(exit 1)
+```
+
+The `nan` cases already passed: `gt=0` rejects NaN. They stay as a guard.
+
+### After the Fixes
+
+Run after `app/asgi.py`, `app/main.py`, `app/config.py`, the `Dockerfile`
+`CMD`, the README and the 6.1 layout.
+
+```
+$ make test-unit 2>&1 | tail -2
+
+======================= 34 passed, 5 deselected in 1.75s =======================
+(exit 0)
+
+$ make test-component 2>&1 | tail -2
+
+======================= 3 passed, 36 deselected in 1.65s =======================
+(exit 0)
+
+$ make check 2>&1 | grep -E 'All checks|formatted|Success|Found|error|app/|TOTAL|Required|passed|failed'
+All checks passed!
+17 files already formatted
+Success: no issues found in 17 source files
+TOTAL      30      0      2      0   100%
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+======================= 37 passed, 2 deselected in 3.85s =======================
+(exit 0)
+
+$ make test-integration 2>&1 | grep -E 'passed|failed|error|Error'
+======================= 2 passed, 37 deselected in 1.50s =======================
+(exit 0)
+```
+
+### Container Check Again
+
+The entrypoint changed, so the Phase 3 "after" check is repeated; `--build`
+rebuilds the api image with the new `CMD`.
+
+```
+$ cat /tmp/nevis-0014-invalid.yml
+services:
+  api:
+    environment:
+      OPENSEARCH_STARTUP_TIMEOUT_SECONDS: "0"
+(exit 0)
+
+$ docker compose -f docker-compose.yml -f /tmp/nevis-0014-invalid.yml up -d --build --no-deps api 2>&1 | tail -3
+ Container nevis-api-1  Recreated
+ Container nevis-api-1  Starting
+ Container nevis-api-1  Started
+(exit 0)
+
+$ sleep 10
+
+$ docker compose ps -a api --format '{{.Service}} {{.State}} {{.ExitCode}}'
+api exited 1
+(exit 0)
+
+$ timeout 10 make logs 2>&1 | grep 'api-1' | grep -E 'validation error|opensearch_startup_timeout_seconds|greater than 0|Uvicorn running|startup complete'
+api-1         | pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings
+api-1         | opensearch_startup_timeout_seconds
+api-1         |   Input should be greater than 0 [type=greater_than, input_value='0', input_type=str]
+(exit 124)
+
+$ make up 2>&1 | tail -4
+ Container nevis-opensearch-1  Waiting
+ Container nevis-ollama-1  Healthy
+ Container nevis-api-1  Healthy
+ Container nevis-opensearch-1  Healthy
+(exit 0)
+
+$ docker compose ps api --format '{{.Service}} {{.State}}'
+api running
+(exit 0)
+
+$ docker compose logs api 2>&1 | tail -3
+api-1  | INFO:     Waiting for application startup.
+api-1  | INFO:     Application startup complete.
+api-1  | INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+(exit 0)
+
+$ docker compose exec api cat /proc/1/cmdline | tr '\0' ' '
+/opt/venv/bin/python /opt/venv/bin/uvicorn app.asgi:app --host 0.0.0.0 --port 8000 
+(exit 0)
+```
+
+The api is left running with the normal configuration, started from
+`app.asgi:app`.

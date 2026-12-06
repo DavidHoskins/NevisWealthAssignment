@@ -71,8 +71,8 @@ def test_rejects_a_url_that_is_not_http_or_https(
         "SUMMARY_MODEL_PULL_TIMEOUT_SECONDS",
     ],
 )
-@pytest.mark.parametrize("value", ["0", "-1"])
-def test_rejects_a_timeout_that_is_not_positive(
+@pytest.mark.parametrize("value", ["0", "-1", "inf", "nan"])
+def test_rejects_a_timeout_that_is_not_positive_and_finite(
     monkeypatch: pytest.MonkeyPatch, variable: str, value: str
 ) -> None:
     monkeypatch.setenv(variable, value)
