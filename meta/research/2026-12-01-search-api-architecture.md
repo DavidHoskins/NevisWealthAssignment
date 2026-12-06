@@ -124,9 +124,10 @@ summaries**. Everything runs through docker-compose and a Makefile, on Linux.
 ### 1.1 Services
 
 Each service runs in its own container image; docker-compose runs them
-together. No host changes are expected. If one turns out to be needed (for
-example `vm.max_map_count` for OpenSearch on WSL2), it's raised with the
-user before going ahead.
+together. No host changes are needed. WSL Ubuntu already has
+`vm.max_map_count=1048576` (from Ubuntu's `/etc/sysctl.d/10-map-count.conf`),
+above OpenSearch's 262144 (checked in 0009). Any future host change is
+raised with the user first.
 
 ```
                 ┌──────────────────────────┐
@@ -979,6 +980,7 @@ All runtime settings are environment variables, loaded and validated by
 | `OPENSEARCH_CA_CERT` | _(unset locally)_ | CA for verifying OpenSearch's certificate in deployment |
 | `OPENSEARCH_STARTUP_TIMEOUT_SECONDS` | `120` | Longest wait for cluster health at startup |
 | `EMBEDDING_MODEL_NAME` | `huggingface/sentence-transformers/all-MiniLM-L6-v2` | Pretrained model registered in ML Commons |
+| `EMBEDDING_MODEL_VERSION` | `1.0.2` | Version in the pretrained list (registered as `TORCH_SCRIPT`) |
 | `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` | `300` | Longest wait for model register/deploy tasks |
 | `OLLAMA_URL` | `http://ollama:11434` | Ollama endpoint |
 | `SUMMARY_MODEL` | `qwen2.5:1.5b` | Ollama model for summaries |
@@ -1158,9 +1160,10 @@ changes, checked by the test suites.
 | Python | `python:3.12-slim` | — | Limited by opensearch-py (6.3) |
 | opensearch-py | 3.2.0 | 3.2.0 (2026-04-27) | — |
 
-All tags were checked in the registry (`docker manifest inspect`). Also to
-check at build time: MiniLM is in OpenSearch 3.10's pretrained model list,
-and `qwen2.5:1.5b` is in the Ollama library.
+All tags were checked in the registry (`docker manifest inspect`). Checked
+on the first `make up` (0009): MiniLM `1.0.2` registers and deploys in
+3.10.1, and Ollama 0.40.19 pulls `qwen2.5:1.5b`. Notes in
+`meta/notes/2026-12-06-0009-first-make-up-checks.md`.
 
 ### 8.2 Networks and ports
 
@@ -1396,6 +1399,6 @@ depends on them; if one fails, its recorded fallback is applied first.
 | 1 | Does radial `min_score` work on a nested lucene `knn_vector` inside a `hybrid` query in 3.10? If not, switch to fallback B (4.4) | The first integration test, early in the build |
 | 2 | Is MiniLM good enough for the brief's "address proof" → "utility bill" example, and what's the right `SEARCH_DOCUMENT_MIN_SIMILARITY`? | The evaluation set and calibration report (7.4) |
 | 3 | Does `search.allow_expensive_queries: false` affect nested or neural queries? | Integration tests (4.1) |
-| 4 | Are MiniLM (in OpenSearch 3.10's pretrained list) and `qwen2.5:1.5b` (in the Ollama library) available under those names? | First `make up` (8.1) |
+| 4 | Are MiniLM (in OpenSearch 3.10's pretrained list) and `qwen2.5:1.5b` (in the Ollama library) available under those names? | **Resolved (0009):** yes. MiniLM at version `1.0.2` (8.1, 6.7) |
 | 5 | Deployment: a possible future option to revisit | User decision (8.6) |
-| 6 | Does Windows/WSL2 need `vm.max_map_count=262144` for OpenSearch? **A host change: raise with the user before applying** | First `make up` (1.1) |
+| 6 | Does Windows/WSL2 need `vm.max_map_count=262144` for OpenSearch? **A host change: raise with the user before applying** | **Resolved (0009):** no. WSL Ubuntu already has 1048576 (1.1) |

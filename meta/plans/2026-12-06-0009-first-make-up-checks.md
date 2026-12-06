@@ -3,7 +3,7 @@ date: "2026-12-06T14:00:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0009"
-status: draft
+status: complete
 ---
 
 # 0009: First Make Up Checks Implementation Plan
@@ -161,8 +161,8 @@ at the top lists the three answers.
 
 #### Manual Verification:
 
-- [ ] The user reads the notes and agrees with the answers.
-- [ ] The agent commits after the user's OK.
+- [x] The user reads the notes and agrees with the answers.
+- [x] The agent commits after the user's OK.
 
 **If a check fails** (a name not found, a task `FAILED`, the deploy needing
 the memory threshold), the agent stops, records the error in the notes and
@@ -221,16 +221,16 @@ criteria ticked. This plan: `status: complete`.
 
 #### Automated Verification:
 
-- [ ] `grep -n 'EMBEDDING_MODEL_VERSION' meta/research/2026-12-01-search-api-architecture.md`
+- [x] `grep -n 'EMBEDDING_MODEL_VERSION' meta/research/2026-12-01-search-api-architecture.md`
       finds the 6.7 row.
-- [ ] `git status --porcelain` shows only the design, the README, the notes,
+- [x] `git status --porcelain` shows only the design, the README, the notes,
       the ticket and this plan.
 
 #### Manual Verification:
 
-- [ ] The user reads the design and README changes and agrees with them.
-- [ ] A fresh agent runs the `simplify` skill on the change (rule 4).
-- [ ] The agent commits after the user's OK.
+- [x] The user reads the design and README changes and agrees with them.
+- [x] A fresh agent runs the `simplify` skill on the change (rule 4).
+- [x] The agent commits after the user's OK.
 
 ---
 

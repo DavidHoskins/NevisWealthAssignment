@@ -55,6 +55,10 @@ The stack is three services:
 The first `make up` downloads about 4.5 GB of images (about 7 GB on disk).
 The stack needs about 6 GB of Docker memory.
 
+OpenSearch needs the host's `vm.max_map_count` to be at least 262144.
+Ubuntu (including WSL Ubuntu) sets 1048576; check it with
+`cat /proc/sys/vm/max_map_count`.
+
 > **For local use only.** OpenSearch runs with its security plugin
 > disabled: no TLS and no users, so anything that can reach port 9200 has
 > full admin access. All ports are bound to `127.0.0.1`, so they can't be

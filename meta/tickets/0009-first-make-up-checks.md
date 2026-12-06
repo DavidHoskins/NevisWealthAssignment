@@ -4,7 +4,7 @@ title: "First Make Up Checks"
 date: "2026-12-01T17:19:41+00:00"
 author: DavidHoskins
 type: spike
-status: draft
+status: done
 priority: high
 parent: "0001"
 tags: [scaffolding, opensearch, ollama, spike]
@@ -13,7 +13,7 @@ tags: [scaffolding, opensearch, ollama, spike]
 # 0009: First Make Up Checks
 
 **Type**: Spike
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -44,12 +44,12 @@ Time-box: half a day.
 
 ## Acceptance Criteria
 
-- [ ] Each question has a written answer with the command and output that
+- [x] Each question has a written answer with the command and output that
       prove it, saved under `meta/notes/`.
-- [ ] If a name differs, the design document is updated with the correct one.
-- [ ] If a host change is needed, it's raised with the user and **not**
+- [x] If a name differs, the design document is updated with the correct one.
+- [x] If a host change is needed, it's raised with the user and **not**
       applied without their approval; the README records the decision.
-- [ ] Open questions 4 and 6 are marked resolved in the design document.
+- [x] Open questions 4 and 6 are marked resolved in the design document.
 
 ## Open Questions
 

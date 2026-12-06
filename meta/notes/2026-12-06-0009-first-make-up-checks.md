@@ -19,8 +19,8 @@ plan: meta/plans/2026-12-06-0009-first-make-up-checks.md
    262144, and OpenSearch starts healthy with no warnings.
 
 Commands run in WSL Ubuntu, from `/mnt/f/Nevis - Backend Home Assignment`,
-against the dev stack (`nevis`). Long outputs are filtered, shown in the
-command. `OS=http://127.0.0.1:9200`. `wait_task <id>` polls
+against the dev stack (`nevis`). Long outputs are filtered; the filter is
+shown in the command. `OS=http://127.0.0.1:9200`. `wait_task <id>` polls
 `GET $OS/_plugins/_ml/tasks/<id>` every 5 s until `state` is `COMPLETED` or
 `FAILED`, for at most 300 s.
 
