@@ -45,8 +45,8 @@ summaries**. Everything runs through docker-compose and a Makefile, on Linux.
     `neural` query on MiniLM embeddings. The embedding model is hosted in
     ML Commons; an ingest pipeline splits documents into 150-word chunks and
     embeds them; a search pipeline normalises and combines the scores.
-    "address proof" should find a utility bill; with MiniLM alone it didn't
-    in 0012 (open question 2, 0022).
+    "address proof" should find a utility bill; it doesn't, and none of
+    the fixes tried in 0022 made it (open question 2, 8.7).
   - **Radial search** (a cosine-similarity threshold) keeps irrelevant
     documents out.
   - Client and document results are merged with **reciprocal rank fusion**.
@@ -569,24 +569,35 @@ always gives the best result 1.0. Without an *absolute* check, a search for
   filtering logic sitting in the API.
 - **Threshold:** `SEARCH_DOCUMENT_MIN_SIMILARITY`, expressed as **cosine
   similarity** (default **0.35**). The API converts it to a Lucene score,
-  `(1 + cos) / 2` (0.35 → 0.675). A and B use the same variable. MiniLM
+  `(1 + cos) / 2` (0.35 → 0.675). MiniLM
   was expected to give about 0.5–0.8 for paraphrases, 0.3–0.5 for related
   topics and below about 0.2 for unrelated text. 0012 measured 0.58–0.63 for
   "utility bill" and "electricity bill" against a bill, but 0.093 for
-  "address proof" and 0.226 for the unrelated "NevisWealth" (open question 2,
-  0022). The value is **calibrated** with the test set (section 7) by placing
-  it in the gap between known relevant and known irrelevant pairs.
+  "address proof" and 0.226 for the unrelated "NevisWealth". 0022 tried
+  three fixes on these pairs and on held-out ones: the summary embedded with
+  the chunks, two other embedding models, and D below. None separated the
+  bill from "NevisWealth", so no fix was chosen and the default stays 0.35
+  (open question 2, 8.7; notes in
+  `meta/notes/2026-12-06-0022-brief-address-proof-example.md`).
+  The value is **calibrated** with the test set (section 7) by placing it
+  in the gap between known relevant and known irrelevant pairs.
 - **Lexical side:** `minimum_should_match: "2<75%"` stops a document that
   shares only one word (e.g. "proof") from coming back.
 
-**Possible solution if A and B show relevance problems (a candidate in 0022):**
-**D, re-rank with a cross-encoder.** A `rerank` step in the search pipeline
-uses a cross-encoder model (e.g. `ms-marco-MiniLM-L-6-v2` from OpenSearch's
-pretrained list). It reads the query and the text *together* and gives an
-absolute relevance score; documents below a threshold are dropped. It's the
-best relevance quality, but means a second model, more CPU and memory in the
-6 GB budget, more delay per search, and the threshold filter probably still
-in the API. Only worth doing if testing shows A/B aren't good enough.
+**Tried in 0022, not taken: D, re-rank with a cross-encoder.** A `rerank`
+step in the search pipeline uses a cross-encoder (`ms-marco-MiniLM-L-6-v2`
+from OpenSearch's pretrained list), which reads the query and the text
+*together*. It runs after `hybrid` in 3.10.1, but:
+
+- the radial cut runs before the re-rank, so D needs top `k` instead
+- no response processor drops hits by score, so the check sits in the API
+- the processor reads only what `_source` returns, so `content` must be
+  fetched, and every request through the pipeline must carry `ext.rerank`
+  (without it, a `500`)
+- it scored "address proof" as irrelevant to every document, so it didn't
+  pass the brief's example either
+
+Notes in `meta/notes/2026-12-06-0022-brief-address-proof-example.md`.
 
 **Rejected:**
 
@@ -1107,8 +1118,8 @@ Four suites, all run in containers through `make` (section 6.6):
   - "NevisWealth" → the client (the brief's example); "wealth" (middle of a
     word); "nevisw" (prefix); "neviswelth" (typo); "John Doe" (both names);
     the exact email
-  - "address proof" → a utility-bill document (the brief's example)
-    (depends on 0022)
+  - "address proof" → a utility-bill document (the brief's example): not
+    tested, since no set-up tried in 0022 passes it (8.7)
   - an unrelated query → no documents (the relevance check works)
   - a new record is searchable immediately after `201`
   - search ignores case on email
@@ -1374,6 +1385,11 @@ test-deploy-smoke` passing before deployment.
   strength.
 - Prompt injection in document content could produce a misleading summary
   (4.1).
+- **The brief's "address proof" example isn't met:** MiniLM doesn't link
+  "address proof" to a utility bill that never says "address", and none of
+  the fixes tried in 0022 did either. LLM query expansion is the next
+  candidate (0023, with document search). Notes in
+  `meta/notes/2026-12-06-0022-brief-address-proof-example.md`.
 - A stray email reservation needs a manual fix (3.4).
 - Python 3.12, held back by opensearch-py (6.3).
 
@@ -1408,7 +1424,7 @@ depends on them; if one fails, its recorded fallback is applied first.
 | # | Question | Resolve by |
 |---|---|---|
 | 1 | Does radial `min_score` work on a nested lucene `knn_vector` inside a `hybrid` query in 3.10? If not, switch to fallback B (4.4) | **Resolved (0012):** yes. Approach A, through the index's default search pipeline; kept as an integration test (7.3) |
-| 2 | Is MiniLM good enough for the brief's "address proof" → "utility bill" example, and what's the right `SEARCH_DOCUMENT_MIN_SIMILARITY`? | The evaluation set and calibration report (7.4). Early signal (0012): "address proof" gave the bill a cosine of only 0.093, and "NevisWealth" gave it 0.226, so MiniLM alone may not pass the brief's example (0022). Notes in `meta/notes/2026-12-06-0012-radial-search-inside-hybrid-open-question-1.md` |
+| 2 | Is MiniLM good enough for the brief's "address proof" → "utility bill" example, and what's the right `SEARCH_DOCUMENT_MIN_SIMILARITY`? | The threshold: the evaluation set and calibration report (7.4); 0.35 until then. The example: **not met (0022).** "address proof" gives the bill a cosine of 0.093 and "NevisWealth" 0.226 (0012). None of the fixes tried in 0022 (the summary embedded with the chunks, two other embedding models, a cross-encoder re-rank) separated them, so no fix was chosen (8.7). LLM query expansion is spiked in 0023, with document search. Notes in `meta/notes/2026-12-06-0012-radial-search-inside-hybrid-open-question-1.md` and `meta/notes/2026-12-06-0022-brief-address-proof-example.md` |
 | 3 | Does `search.allow_expensive_queries: false` block any query type the design uses: nested, neural, `hybrid`, or `multi_match` with `fuzziness` (4.2)? | **Resolved (0013):** yes, `fuzziness` and `nested`, so the setting was dropped (4.1). Notes in `meta/notes/2026-12-06-0013-expensive-queries-setting-open-question-3.md` |
 | 4 | Are MiniLM (in OpenSearch 3.10's pretrained list) and `qwen2.5:1.5b` (in the Ollama library) available under those names? | **Resolved (0009):** yes. MiniLM at version `1.0.2` (8.1, 6.7) |
 | 5 | Deployment: a possible future option to revisit | User decision (8.6) |

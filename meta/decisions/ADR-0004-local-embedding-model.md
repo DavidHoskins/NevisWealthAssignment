@@ -36,7 +36,7 @@ ignored.
 ## Decision Drivers
 
 - Runs offline with no API keys; data stays in the deployment
-- Good enough to connect "address proof" with "utility bill" (0012: MiniLM alone didn't; 0022 is reviewing this)
+- Good enough to connect "address proof" with "utility bill" (0012 and 0022: MiniLM doesn't, and neither did the two other pretrained models tried; open question 2)
 - **Use the search engine for its intended purpose** (ADR-0007)
 - Small API image and a simple codebase
 
