@@ -50,13 +50,32 @@ def test_whitespace_around_a_name_is_removed(monkeypatch: pytest.MonkeyPatch) ->
 
 
 @pytest.mark.parametrize("variable", ["OPENSEARCH_URL", "OLLAMA_URL"])
-@pytest.mark.parametrize("value", ["ftp://opensearch:9200", "opensearch:9200", "http://", ""])
-def test_rejects_a_url_that_is_not_http_or_https(
-    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
-) -> None:
+@pytest.mark.parametrize(
+    "value",
+    [
+        "ftp://opensearch:9200",
+        "opensearch:9200",
+        "http://",
+        "",
+        "http://opensearch:abc",
+        "http://opensearch:99999",
+        "http://opensearch:9200?pretty",
+        "http://opensearch:9200#top",
+    ],
+)
+def test_rejects_an_invalid_url(monkeypatch: pytest.MonkeyPatch, variable: str, value: str) -> None:
     monkeypatch.setenv(variable, value)
 
     assert_rejected(variable)
+
+
+@pytest.mark.parametrize("variable", ["OPENSEARCH_URL", "OLLAMA_URL"])
+def test_whitespace_and_trailing_slashes_are_removed_from_a_url(
+    monkeypatch: pytest.MonkeyPatch, variable: str
+) -> None:
+    monkeypatch.setenv(variable, " http://opensearch:9200/ ")
+
+    assert getattr(Settings(), variable.lower()) == "http://opensearch:9200"
 
 
 @pytest.mark.parametrize(
