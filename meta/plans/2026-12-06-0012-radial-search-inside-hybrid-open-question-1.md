@@ -414,11 +414,11 @@ Bring the design in line with the answer.
 
 #### Automated Verification:
 
-- [ ] `grep -n 'Resolved (0012)' meta/research/2026-12-01-search-api-architecture.md`
+- [x] `grep -n 'Resolved (0012)' meta/research/2026-12-01-search-api-architecture.md`
       finds the open question 1 row.
-- [ ] `grep -n 'Early test' meta/research/2026-12-01-search-api-architecture.md`
+- [x] `grep -n 'Early test' meta/research/2026-12-01-search-api-architecture.md`
       finds nothing.
-- [ ] `git status --porcelain` shows only the design (and ADR-0003 if B),
+- [x] `git status --porcelain` shows only the design (and ADR-0003 if B),
       the notes and the validation.
 
 #### Manual Verification:
