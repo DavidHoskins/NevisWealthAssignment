@@ -36,7 +36,7 @@ against the dev stack (`nevis`). `OS=http://127.0.0.1:9200`;
 `MODEL=s1MdTKIBsNrceW0Dntz3` (MiniLM `1.0.2`, looked up by name). Request
 bodies are files in the session scratchpad, named in the commands; their
 content is under "Definitions that worked" and "Request bodies". Long outputs
-are filtered; the filter is shown in the command. `$S` is the scratchpad.
+are filtered; the filter is shown in the command.
 
 ## 1. Setup, chunks and vectors
 
