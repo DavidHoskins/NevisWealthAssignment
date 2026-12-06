@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable, Iterator, Sequence
 from dataclasses import dataclass
 
 from opensearchpy import AsyncOpenSearch, TransportError
+from opensearchpy import ConnectionError as OpenSearchConnectionError
 
 from app.config import Settings
 
@@ -34,6 +35,12 @@ def retry_delays(first: float, maximum: float) -> Iterator[float]:
         delay = min(delay * 2, maximum)
 
 
+def is_transient(error: TransportError) -> bool:
+    if isinstance(error, OpenSearchConnectionError):
+        return True
+    return isinstance(error.status_code, int) and error.status_code >= 500
+
+
 async def wait_for_cluster_health(context: StartupContext) -> None:
     timeout = context.settings.opensearch_startup_timeout_seconds
     logger.info("Waiting up to %s s for OpenSearch to report yellow or green", timeout)
@@ -46,6 +53,11 @@ async def wait_for_cluster_health(context: StartupContext) -> None:
                 try:
                     status = (await context.opensearch.cluster.health())["status"]
                 except TransportError as error:
+                    if not is_transient(error):
+                        raise StartupCheckError(
+                            f"OpenSearch answered the cluster health request "
+                            f"with HTTP {error.status_code}: {error}"
+                        ) from error
                     reason = f"{type(error).__name__}: {error}"
                 else:
                     if status in READY_STATUSES:

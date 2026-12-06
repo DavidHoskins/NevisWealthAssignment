@@ -13,7 +13,7 @@ Ubuntu). The host needs only Docker with Compose v2 and GNU make.
 | `make` / `make help` | List the targets |
 | `make build` | Build the `dev` and `runtime` images |
 | `make env` | Create `.env` with a random API key (never overwrites) |
-| `make up` | Build the `api` image and start the stack, waiting until it is healthy |
+| `make up` | Build the `api` image and start the stack, waiting until OpenSearch and Ollama are healthy (see [Startup check](#startup-check)) |
 | `make down` | Stop the stack, keeping data |
 | `make clean` | Stop the stack and delete all data and models |
 | `make logs` | Follow the service logs |
@@ -46,7 +46,7 @@ The stack is three services:
 | `ollama` | http://127.0.0.1:11434 | Local LLM for document summaries |
 
     make env    # once: creates .env with a random API key
-    make up     # builds the api image, starts the stack, waits until healthy
+    make up     # builds the api image, starts the stack, waits for opensearch and ollama
     make ps     # status
     make logs   # follow the logs
     make down   # stop; data is kept
@@ -76,9 +76,13 @@ one, set it in `.env` and run `make up`. An invalid value stops the api;
 
 Before it serves, the api checks the services it depends on. For now it
 waits up to `OPENSEARCH_STARTUP_TIMEOUT_SECONDS` for OpenSearch to report
-`yellow` or `green`, logging each attempt, and stops if it doesn't.
-`make up` returns once the `api` container is running, before the check
-finishes, so on first start watch `make logs` for `Startup check passed`.
+`yellow` or `green`, logging each attempt, and stops if it doesn't. Only
+connection errors and HTTP 5xx are retried; any other HTTP error stops it at
+once.
+`make up` waits for `opensearch` and `ollama` to be healthy, but the `api`
+has no health check yet, so it returns once the `api` container is running,
+before the check finishes. On first start, watch `make logs` for `Startup
+check passed`.
 
 ## Agent workflow
 

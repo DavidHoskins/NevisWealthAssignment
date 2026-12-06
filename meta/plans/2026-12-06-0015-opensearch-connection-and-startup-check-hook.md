@@ -127,6 +127,7 @@ tests/unit/test_main.py         + lifespan tests
 tests/unit/test_config.py       + URL edge cases
 tests/integration/test_startup_check.py  new: the check passes against nevis-test
 README.md                       + "Startup check" paragraph
+pyproject.toml                  filterwarnings: ignore aiohttp's enable_cleanup_closed DeprecationWarning
 ```
 
 - Given a healthy cluster, the api's lifespan creates the client, the check
@@ -146,9 +147,10 @@ README.md                       + "Startup check" paragraph
 - No cluster settings. `search.allow_expensive_queries` isn't set by the
   startup check (0013/0016).
 - TLS and authentication (deployment, 1.2 row 1, 8.5).
-  `OPENSEARCH_USERNAME`/`PASSWORD`/`CA_CERT` aren't added. Every
-  `TransportError` is retried until the timeout. The deployment ticket makes
-  TLS and authentication failures stop at once.
+  `OPENSEARCH_USERNAME`/`PASSWORD`/`CA_CERT` aren't added. Connection
+  errors (`SSLError` included) and HTTP 5xx are retried until the timeout;
+  any other HTTP error (400, 401, 403, 404) stops at once (review round 1).
+  The deployment ticket makes TLS failures stop at once.
 - No change to opensearch-py's own transport retries (`max_retries=3`). The
   request-time policy belongs with the repositories.
 - JSON logging, request IDs and redaction (6.5). Plain `logging` with

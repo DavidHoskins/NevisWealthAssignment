@@ -3,6 +3,13 @@ import time
 from itertools import islice
 
 import pytest
+from opensearchpy import (
+    AuthenticationException,
+    AuthorizationException,
+    NotFoundError,
+    RequestError,
+    TransportError,
+)
 from opensearchpy import ConnectionError as OpenSearchConnectionError
 
 from app.bootstrap import checks
@@ -22,7 +29,7 @@ LOGGER = "app.bootstrap.checks"
 @pytest.fixture(autouse=True)
 def short_delays(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(checks, "RETRY_DELAY_SECONDS", 0.01)
-    monkeypatch.setattr(checks, "MAX_RETRY_DELAY_SECONDS", 0.02)
+    monkeypatch.setattr(checks, "MAX_RETRY_DELAY_SECONDS", 0.04)
 
 
 @pytest.fixture
@@ -41,6 +48,16 @@ def records(caplog: pytest.LogCaptureFixture, level: int) -> list[str]:
         record.getMessage()
         for record in caplog.records
         if record.name == LOGGER and record.levelno == level
+    ]
+
+
+def delays(caplog: pytest.LogCaptureFixture) -> list[object]:
+    return [
+        record.args[2]
+        for record in caplog.records
+        if record.name == LOGGER
+        and record.levelno == logging.WARNING
+        and isinstance(record.args, tuple)
     ]
 
 
@@ -82,6 +99,46 @@ async def test_wait_for_cluster_health_retries_until_the_cluster_is_ready(
     assert "attempt 2" in second
     assert "red" in second
     assert "yellow" in records(logs, logging.INFO)[-1]
+    assert delays(logs) == [0.01, 0.02]
+
+
+async def test_wait_for_cluster_health_retries_a_server_error_until_the_cluster_is_ready(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings, logs: pytest.LogCaptureFixture
+) -> None:
+    cluster = fake_cluster(TransportError(503, "master_not_discovered_exception", {}), "green")
+
+    await wait_for_cluster_health(StartupContext(short_timeout, cluster.client))
+
+    assert cluster.calls == 2
+    [warning] = records(logs, logging.WARNING)
+    assert "503" in warning
+    assert "green" in records(logs, logging.INFO)[-1]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        RequestError(400, "bad_request", {}),
+        AuthenticationException(401, "unauthorized", {}),
+        AuthorizationException(403, "forbidden", {}),
+        NotFoundError(404, "not_found", {}),
+    ],
+    ids=["400", "401", "403", "404"],
+)
+async def test_a_client_error_fails_at_once_without_retrying(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    logs: pytest.LogCaptureFixture,
+    error: TransportError,
+) -> None:
+    cluster = fake_cluster(error)
+
+    with pytest.raises(StartupCheckError, match=rf"OpenSearch.*{error.status_code}") as raised:
+        await wait_for_cluster_health(StartupContext(short_timeout, cluster.client))
+
+    assert raised.value.__cause__ is error
+    assert cluster.calls == 1
+    assert records(logs, logging.WARNING) == []
 
 
 @pytest.mark.parametrize("reply", ["red", unreachable()], ids=["red", "unreachable"])
@@ -96,8 +153,11 @@ async def test_startup_fails_after_logged_retries_when_the_cluster_never_becomes
     with pytest.raises(StartupCheckError, match="OpenSearch"):
         await wait_for_cluster_health(StartupContext(short_timeout, cluster.client))
 
-    assert cluster.calls >= 2
+    assert cluster.calls >= 4
     assert len(records(logs, logging.WARNING)) == cluster.calls
+    slept = delays(logs)
+    assert slept[:4] == [0.01, 0.02, 0.04, 0.04]
+    assert set(slept[3:]) == {0.04}
 
 
 async def test_a_health_request_that_hangs_is_bounded_by_the_timeout(
