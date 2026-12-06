@@ -9,7 +9,7 @@ help:
 		'make help              List the targets' \
 		'make build             Build the dev and runtime images' \
 		'make env               Create .env with a random API key (never overwrites)' \
-		'make up                Build the api image and start the stack, waiting until it is healthy' \
+		'make up                Build the api image and start the stack, waiting until opensearch and ollama are healthy' \
 		'make down              Stop the stack, keeping data' \
 		'make clean             Stop the stack and delete all data and models' \
 		'make logs              Follow the service logs' \

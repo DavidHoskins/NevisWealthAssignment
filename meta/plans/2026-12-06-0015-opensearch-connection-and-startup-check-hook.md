@@ -3,7 +3,7 @@ date: "2026-12-06T22:00:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0015"
-status: approved
+status: complete
 ---
 
 # 0015: OpenSearch Connection and Startup Check Hook Implementation Plan
@@ -117,7 +117,7 @@ the repo.
 ```
 app/bootstrap/__init__.py       new, empty
 app/bootstrap/checks.py         new: StartupContext, Step, StartupCheckError, retry_delays,
-                                wait_for_cluster_health, STEPS, run_startup_check
+                                is_transient, wait_for_cluster_health, STEPS, run_startup_check
 app/main.py                     create_app(settings, steps=STEPS) with a lifespan hook
 app/asgi.py                     + logging.basicConfig at INFO
 app/config.py                   tighter URL validation
@@ -181,10 +181,10 @@ record the model ID for 0017. It's a plain mutable dataclass for that
 reason.
 
 The health step's whole loop runs inside `asyncio.timeout(...)`, so a
-request that hangs is bounded too. `TransportError` (which includes
-`ConnectionError`) and a status other than `yellow`/`green` count as "not
-ready". Any other exception propagates at once. The delays come from a pure
-generator, `retry_delays(first, maximum)`, so the backoff is unit-tested
+request that hangs is bounded too. Connection errors, HTTP 5xx and a status
+other than `yellow`/`green` count as "not ready" (`is_transient`). Any other
+HTTP error raises `StartupCheckError` at once, and any other exception
+propagates. The delays come from a pure generator, `retry_delays(first, maximum)`, so the backoff is unit-tested
 without timing.
 
 `create_app(settings, steps=STEPS)` builds the lifespan as a closure. It
@@ -250,6 +250,12 @@ constants are patched to `0.01` and `0.02` with `monkeypatch.setattr(checks,
   replies `ConnectionError("N/A", "refused", None)`, `"red"`, `"yellow"`.
   Three calls, then two `WARNING` records for attempts 1 and 2 (the first
   names the connection error, the second `red`), then the `INFO` record.
+- `test_wait_for_cluster_health_retries_a_server_error_until_the_cluster_is_ready`:
+  replies `TransportError(503, ...)`, `"green"`. Two calls, one `WARNING`
+  naming 503.
+- `test_a_client_error_fails_at_once_without_retrying`, parametrized 400,
+  401, 403, 404: raises `StartupCheckError` after one call, with no
+  `WARNING`.
 - `test_startup_fails_after_logged_retries_when_the_cluster_never_becomes_ready`,
   parametrized `red` / unreachable (`ConnectionError`): raises
   `StartupCheckError` with `OpenSearch` in the message. At least two calls,
@@ -327,6 +333,8 @@ The existing three tests are unchanged.
 | `test_retry_delays_double_up_to_the_maximum` | AC2: backoff, bounded delay |
 | `test_a_health_request_that_hangs_is_bounded_by_the_timeout` | AC2: bounded, even for a hanging request |
 | `test_an_unexpected_error_is_not_retried` | ADR-0008: retries only for transient faults |
+| `test_wait_for_cluster_health_retries_a_server_error_until_the_cluster_is_ready` | AC2, ADR-0008: HTTP 5xx is transient and retried |
+| `test_a_client_error_fails_at_once_without_retrying[400, 401, 403, 404]` | ADR-0008: a permanent HTTP error stops startup at once |
 | `test_lifespan_closes_the_client_on_shutdown` | AC3 |
 | `test_lifespan_closes_the_client_when_the_check_fails` | AC3, AC2 (the failure leaves the lifespan, so startup stops) |
 | `test_lifespan_runs_the_check_with_a_client_for_the_configured_url` | Requirement: client from `OPENSEARCH_URL`, check run in the lifespan |
@@ -440,6 +448,9 @@ Step = Callable[[StartupContext], Awaitable[None]]
 def retry_delays(first: float, maximum: float) -> Iterator[float]: ...
 
 
+def is_transient(error: TransportError) -> bool: ...
+
+
 async def wait_for_cluster_health(context: StartupContext) -> None:
     timeout = context.settings.opensearch_startup_timeout_seconds
     logger.info("Waiting up to %s s for OpenSearch to report yellow or green", timeout)
@@ -452,6 +463,8 @@ async def wait_for_cluster_health(context: StartupContext) -> None:
                 try:
                     status = (await context.opensearch.cluster.health())["status"]
                 except TransportError as error:
+                    if not is_transient(error):
+                        raise StartupCheckError(...) from error
                     reason = f"{type(error).__name__}: {error}"
                 else:
                     if status in READY_STATUSES:
@@ -600,7 +613,7 @@ git status --porcelain
 
 #### Manual Verification:
 
-- [ ] The user sees the tests, the code and the recorded results in the PR
+- [x] The user sees the tests, the code and the recorded results in the PR
       walkthrough.
 
 ---

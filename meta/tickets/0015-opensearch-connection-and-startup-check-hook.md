@@ -4,7 +4,7 @@ title: "OpenSearch Connection and Startup Check Hook"
 date: "2026-12-06T17:07:55+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0011"
 tags: [bootstrap, opensearch, fastapi]
@@ -13,7 +13,7 @@ tags: [bootstrap, opensearch, fastapi]
 # 0015: OpenSearch Connection and Startup Check Hook
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -44,14 +44,14 @@ Retries must be bounded and logged (ADR-0008).
 
 ## Acceptance Criteria
 
-- [ ] Given a healthy cluster, the check passes (integration).
-- [ ] Given a cluster that is unreachable or `red` until the timeout, startup
+- [x] Given a healthy cluster, the check passes (integration).
+- [x] Given a cluster that is unreachable or `red` until the timeout, startup
       fails after bounded, logged retries (unit, short timeout).
-- [ ] On shutdown, the client is closed (unit).
-- [ ] Component tests still run without a stack.
-- [ ] With the dev stack, `make up` starts the api and its logs show the
+- [x] On shutdown, the client is closed (unit).
+- [x] Component tests still run without a stack.
+- [x] With the dev stack, `make up` starts the api and its logs show the
       check passed.
-- [ ] `make check` and `make test-integration` pass.
+- [x] `make check` and `make test-integration` pass.
 
 ## Open Questions
 
