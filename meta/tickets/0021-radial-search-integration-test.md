@@ -32,12 +32,14 @@ change can't break it silently (7.3).
 ## Requirements
 
 - The test runs the startup check on `nevis-test`, then saves two documents
-  through the `documents` alias: a utility bill and one on an unrelated topic.
-- If radial search worked (approach A): the 4.3 `hybrid` query with
-  `min_score` at 0.35 cosine (0.675 Lucene) returns the utility bill for
-  "address proof" and leaves the unrelated document out.
-- If 0012 recorded fallback B: the test shows the neural-only query's raw
-  similarities on the same side of the threshold instead.
+  through the `documents` alias: an electricity bill and one on an unrelated
+  topic (garden notes), as in 0012's notes.
+- The 4.3 `hybrid` query for "electricity bill", with `min_score` at 0.35
+  cosine (0.675 Lucene), returns the bill and leaves the unrelated document
+  out (0012: cosine 0.63 for the bill, 0.004 for the garden notes).
+- With `min_score` just above the bill's score (0012: Lucene 0.814), the same
+  query returns no documents, so the threshold is applied and not ignored.
+- The brief's "address proof" example isn't tested here: it belongs to 0022.
 - Written to fail first, by running before the resources it needs exist.
 
 ## Acceptance Criteria
@@ -71,10 +73,14 @@ change can't break it silently (7.3).
 
 - A separate ticket, not part of 0018, so the index ticket stays about the
   index step (recommended to the user).
+- Amended after 0012 (decided with the user): the test checks the radial
+  mechanism with pairs well clear of the threshold, so it doesn't wait on
+  0022, which covers the brief's example.
 
 ## References
 
 - Research: `meta/research/2026-12-01-search-api-architecture.md` (4.3, 4.4, 7.3)
 - Notes: 0012's notes
 - Decisions: `meta/decisions/ADR-0003-hybrid-search-strategy.md`
+- Related: 0022
 - Parent: 0011

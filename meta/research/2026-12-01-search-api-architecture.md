@@ -561,11 +561,11 @@ always gives the best result 1.0. Without an *absolute* check, a search for
   `knn_vector` inside a `hybrid` query, through the index's default search
   pipeline. Notes in
   `meta/notes/2026-12-06-0012-radial-search-inside-hybrid-open-question-1.md`.
-- **B (fallback, only if the test fails):** a second, neural-only query
-  (top k=50) returns raw similarities; the API drops documents whose best
-  chunk is below the threshold from the hybrid results. Certain to work, at
-  the cost of one extra request per search and the filtering logic sitting
-  in the API.
+- **B (fallback, not needed: the test passed in 0012):** a second,
+  neural-only query (top k=50) returns raw similarities; the API drops
+  documents whose best chunk is below the threshold from the hybrid results.
+  Certain to work, at the cost of one extra request per search and the
+  filtering logic sitting in the API.
 - **Threshold:** `SEARCH_DOCUMENT_MIN_SIMILARITY`, expressed as **cosine
   similarity** (default **0.35**). The API converts it to a Lucene score,
   `(1 + cos) / 2` (0.35 → 0.675). A and B use the same variable. MiniLM
@@ -1088,9 +1088,9 @@ Four suites, all run in containers through `make` (section 6.6):
 ### 7.3 Integration tests (real stack)
 
 - **Radial search (4.4):** answered first by hand (open question 1), then
-  kept as an integration test on the real resources: radial `min_score`
-  on a nested lucene `knn_vector` inside `hybrid` (or fallback B, if the
-  spike chose it).
+  kept as an integration test on the real resources (0021): radial
+  `min_score` on a nested lucene `knn_vector` inside `hybrid`, checked with
+  document and query pairs well clear of the threshold.
 - **Bootstrap:**
   - an empty cluster → everything created, with aliases pointing at `*-v1`
   - a **second start creates and republishes nothing** (resource versions
@@ -1103,6 +1103,7 @@ Four suites, all run in containers through `make` (section 6.6):
     word); "nevisw" (prefix); "neviswelth" (typo); "John Doe" (both names);
     the exact email
   - "address proof" → a utility-bill document (the brief's example)
+    (depends on 0022)
   - an unrelated query → no documents (the relevance check works)
   - a new record is searchable immediately after `201`
   - search ignores case on email
