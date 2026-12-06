@@ -467,11 +467,11 @@ the output.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] `MODEL` is found, version `3.10.1`, and MiniLM is the only model,
+- [x] `MODEL` is found, version `3.10.1`, and MiniLM is the only model,
       `DEPLOYED`.
-- [ ] One model group and two ML tasks; no `spike-*` index; both pipeline
+- [x] One model group and two ML tasks; no `spike-*` index; both pipeline
       lists are `{}`.
-- [ ] Ollama lists `qwen2.5:1.5b`.
+- [x] Ollama lists `qwen2.5:1.5b`.
 
 #### Manual Verification:
 
@@ -522,14 +522,14 @@ gives the held-out baseline, and is the index candidate 3 re-ranks.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] Every create is acknowledged. Documents 1, 3, 4 and 5 have 1 chunk
+- [x] Every create is acknowledged. Documents 1, 3, 4 and 5 have 1 chunk
       and document 2 has 3; every vector has 384 values.
-- [ ] The lexical check returns no documents for every query except
+- [x] The lexical check returns no documents for every query except
       "electricity bill" (the bill only).
-- [ ] The matrix has a row for every query and document pair (5 × 10).
-- [ ] The bill's cosines match 0012's: 0.093 for "address proof" and 0.226
+- [x] The matrix has a row for every query and document pair (5 × 10).
+- [x] The bill's cosines match 0012's: 0.093 for "address proof" and 0.226
       for "NevisWealth", to two decimals.
-- [ ] `q-ap-0675.json` returns no documents, as in 0012.
+- [x] `q-ap-0675.json` returns no documents, as in 0012.
 
 #### Manual Verification:
 
@@ -629,12 +629,12 @@ spike-c1-ingest` and the search pipeline `spike-documents-hybrid`:
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] Five summaries, none empty, each request and response recorded in
+- [x] Five summaries, none empty, each request and response recorded in
       full, with `done_reason` and the time taken.
-- [ ] Both indices hold five documents, and each first chunk contains the
+- [x] Both indices hold five documents, and each first chunk contains the
       summary.
-- [ ] Both matrices and both `judge.py` reports at 0.35 are recorded.
-- [ ] The 4.3 queries for "address proof" and "NevisWealth" are recorded
+- [x] Both matrices and both `judge.py` reports at 0.35 are recorded.
+- [x] The 4.3 queries for "address proof" and "NevisWealth" are recorded
       for both indices.
 
 #### Manual Verification:
@@ -685,13 +685,13 @@ the model.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] Each model registers and deploys (`COMPLETED`), with its dimension
+- [x] Each model registers and deploys (`COMPLETED`), with its dimension
       as listed.
-- [ ] Each index holds five documents with vectors of the model's
+- [x] Each index holds five documents with vectors of the model's
       dimension.
-- [ ] Each matrix, `judge.py` report (gap, `T`, margins, held-out errors)
+- [x] Each matrix, `judge.py` report (gap, `T`, margins, held-out errors)
       and the two 4.3 queries at `T` are recorded.
-- [ ] Memory before, deployed and after undeploying; ingest time and
+- [x] Memory before, deployed and after undeploying; ingest time and
       latency, for each model.
 
 #### Manual Verification:
@@ -770,13 +770,13 @@ same.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] The cross-encoder registers and deploys (`COMPLETED`).
-- [ ] Step 2's result is recorded: re-ranked hits, or the error and the
+- [x] The cross-encoder registers and deploys (`COMPLETED`).
+- [x] Step 2's result is recorded: re-ranked hits, or the error and the
       `_predict` scores.
-- [ ] The matrix, the `judge.py` report (gap, `T3`, margins, held-out
+- [x] The matrix, the `judge.py` report (gap, `T3`, margins, held-out
       errors), and `keep.py` for both brief queries are recorded.
-- [ ] The ordering control and the `content` check are recorded.
-- [ ] Memory (before and deployed) and both latencies are recorded.
+- [x] The ordering control and the `content` check are recorded.
+- [x] Memory (before and deployed) and both latencies are recorded.
 
 #### Manual Verification:
 
@@ -813,11 +813,11 @@ be disabled), each index is deleted by name.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] Every delete is acknowledged (or `"result":"deleted"`).
-- [ ] After matches Before: the same `MODEL`, the only model and
+- [x] Every delete is acknowledged (or `"result":"deleted"`).
+- [x] After matches Before: the same `MODEL`, the only model and
       `DEPLOYED`; the same model group and two tasks; no `spike-*` index;
       `{}` for both pipeline lists; the same cluster settings.
-- [ ] `docker stats` is recorded. OpenSearch may not give all its native
+- [x] `docker stats` is recorded. OpenSearch may not give all its native
       memory back after undeploying; the notes say so if it doesn't, but
       it isn't a criterion.
 
@@ -883,12 +883,12 @@ user's choice.
 
 #### Automated Verification:
 
-- [ ] `grep -c "(exit " meta/notes/2026-12-06-0022-brief-address-proof-example.md`
+- [x] `grep -c "(exit " meta/notes/2026-12-06-0022-brief-address-proof-example.md`
       is at least the number of recorded commands. Every command block
       has its exit code.
-- [ ] Every body file the commands name (`grep -o "@[a-z0-9.-]*\.json"`) is
+- [x] Every body file the commands name (`grep -o "@[a-z0-9.-]*\.json"`) is
       shown under "Bodies and filters".
-- [ ] `git status --porcelain` shows only the plan, the notes and the
+- [x] `git status --porcelain` shows only the plan, the notes and the
       validation.
 
 #### Manual Verification:
