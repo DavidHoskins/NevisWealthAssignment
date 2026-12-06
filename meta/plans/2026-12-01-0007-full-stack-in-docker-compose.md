@@ -3,7 +3,7 @@ date: "2026-12-01T23:30:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0007"
-status: draft
+status: complete
 ---
 
 # 0007: Full Stack in Docker Compose Implementation Plan
@@ -298,7 +298,7 @@ git status --porcelain
 #### Manual Verification:
 
 - [ ] The user reviews the change and the recorded output.
-- [ ] The agent commits after the user's OK.
+- [x] The agent commits after the user's OK.
 
 ---
 
@@ -375,7 +375,7 @@ docker compose config >/dev/null; echo "exit $?"
 #### Manual Verification:
 
 - [ ] The user runs `make env` twice and looks at `.env`.
-- [ ] The agent commits after the user's OK.
+- [x] The agent commits after the user's OK.
 
 ---
 
@@ -474,7 +474,7 @@ make clean; docker volume ls --filter label=com.docker.compose.project=nevis
 - [ ] The user runs `make up`, `make ps` and `make logs`.
 - [ ] The user opens `http://localhost:8000/docs` in a Windows browser (WSL
       forwards localhost ports).
-- [ ] The agent commits after the user's OK.
+- [x] The agent commits after the user's OK.
 
 ---
 
@@ -523,8 +523,8 @@ The stack is three services:
     make down   # stop; data is kept
     make clean  # stop and delete all data and models
 
-The first `make up` downloads about 1.5 GB of images. The stack needs about
-6 GB of Docker memory.
+The first `make up` downloads about 4.5 GB of images (about 7 GB on disk).
+The stack needs about 6 GB of Docker memory.
 
 > **For local use only.** OpenSearch runs with its security plugin
 > disabled: no TLS and no users, so anything that can reach port 9200 has
@@ -536,14 +536,14 @@ The first `make up` downloads about 1.5 GB of images. The stack needs about
 
 #### Automated Verification:
 
-- [ ] `make lint` still passes (ruff ignores `README.md`).
-- [ ] Every target in the README table appears in `make help`, and the
+- [x] `make lint` still passes (ruff ignores `README.md`).
+- [x] Every target in the README table appears in `make help`, and the
       reverse.
 
 #### Manual Verification:
 
 - [ ] The user reads the README section and agrees with it.
-- [ ] Ticket 0007 and this plan are marked complete; the agent commits
+- [x] Ticket 0007 and this plan are marked complete; the agent commits
       after the user's OK.
 - [ ] A fresh agent runs the `simplify` skill on the change (rule 4).
 

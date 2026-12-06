@@ -366,3 +366,42 @@ $ git status --porcelain
 - `make down` removes the containers and networks and keeps both volumes,
   and a second `make up` comes back healthy. `make clean` removes the
   volumes.
+
+## Phase 4: README and `make help`
+
+```
+$ make lint 2>&1 | tail -3
+All checks passed!
+docker compose run --rm tools ruff format --check
+11 files already formatted
+(exit 0)
+
+$ diff <(make help | awk '{print $2}' | sort) <(grep -oE '^\| `make [a-z-]+' README.md | awk '{print $3}' | sort) && echo identical
+7d6
+< help
+(exit 1)
+
+$ make help | awk '{print $2}' | sort | tr '\n' ' '; echo
+build check clean down env format help lint lock logs ps shell test-component test-unit typecheck up 
+(exit 0)
+
+$ docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep -E 'opensearch|ollama'
+ollama/ollama:0.40.19 5.09GB
+opensearchproject/opensearch:<none> 1.69GB
+(exit 0)
+```
+
+The only difference is `help`: the README lists it as `` `make` / `make
+help` ``, which the `grep` pattern doesn't match. Every other target is in
+both.
+
+The plan said the first `make up` downloads about 1.5 GB. The compressed
+`amd64` layers, summed from the registry manifests
+(`docker buildx imagetools inspect --raw`), are larger:
+
+```
+opensearchproject/opensearch:3.10.1 1.16 GB compressed
+ollama/ollama:0.40.19 3.43 GB compressed
+```
+
+The README says about 4.5 GB to download and about 7 GB on disk.

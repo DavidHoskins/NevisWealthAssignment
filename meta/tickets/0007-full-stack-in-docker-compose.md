@@ -4,7 +4,7 @@ title: "Full Stack in Docker Compose"
 date: "2026-12-01T17:19:41+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0001"
 tags: [scaffolding, docker, opensearch, ollama]
@@ -13,7 +13,7 @@ tags: [scaffolding, docker, opensearch, ollama]
 # 0007: Full Stack in Docker Compose
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -54,18 +54,18 @@ exact tags and digests (8.1). OpenSearch security is off locally (8.5).
 
 ## Acceptance Criteria
 
-- [ ] `docker compose config` validates.
-- [ ] `make env` creates `.env` with a random key; running it again leaves
+- [x] `docker compose config` validates.
+- [x] `make env` creates `.env` with a random key; running it again leaves
       `.env` unchanged.
-- [ ] `make up` brings up all three services; `opensearch` and `ollama` report
+- [x] `make up` brings up all three services; `opensearch` and `ollama` report
       `healthy` in `make ps`.
-- [ ] `curl http://127.0.0.1:9200/_cluster/health` from WSL returns `green` or
+- [x] `curl http://127.0.0.1:9200/_cluster/health` from WSL returns `green` or
       `yellow`.
-- [ ] From the `opensearch` container, `ollama:11434` can't be reached, and
+- [x] From the `opensearch` container, `ollama:11434` can't be reached, and
       the reverse.
-- [ ] `ss -ltn` in WSL shows ports 8000, 9200 and 11434 bound to `127.0.0.1`
+- [x] `ss -ltn` in WSL shows ports 8000, 9200 and 11434 bound to `127.0.0.1`
       only.
-- [ ] `make clean` removes the named volumes.
+- [x] `make clean` removes the named volumes.
 
 ## Open Questions
 

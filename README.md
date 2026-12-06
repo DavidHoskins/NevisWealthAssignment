@@ -12,6 +12,12 @@ Ubuntu). The host needs only Docker with Compose v2 and GNU make.
 |---|---|
 | `make` / `make help` | List the targets |
 | `make build` | Build the `dev` and `runtime` images |
+| `make env` | Create `.env` with a random API key (never overwrites) |
+| `make up` | Build the `api` image and start the stack, waiting until it is healthy |
+| `make down` | Stop the stack, keeping data |
+| `make clean` | Stop the stack and delete all data and models |
+| `make logs` | Follow the service logs |
+| `make ps` | Show service status |
 | `make shell` | Shell in the `tools` container |
 | `make lint` | `ruff check` and `ruff format --check` |
 | `make format` | `ruff format` |
@@ -23,3 +29,28 @@ Ubuntu). The host needs only Docker with Compose v2 and GNU make.
 
 Run `make build` after changing dependencies: the other targets use the
 existing `dev` image.
+
+## Running the stack
+
+The stack is three services:
+
+| Service | Address | Role |
+|---|---|---|
+| `api` | http://127.0.0.1:8000 (docs at `/docs`) | The search API |
+| `opensearch` | http://127.0.0.1:9200 | Data store and search engine |
+| `ollama` | http://127.0.0.1:11434 | Local LLM for document summaries |
+
+    make env    # once: creates .env with a random API key
+    make up     # builds the api image, starts the stack, waits until healthy
+    make ps     # status
+    make logs   # follow the logs
+    make down   # stop; data is kept
+    make clean  # stop and delete all data and models
+
+The first `make up` downloads about 4.5 GB of images (about 7 GB on disk).
+The stack needs about 6 GB of Docker memory.
+
+> **For local use only.** OpenSearch runs with its security plugin
+> disabled: no TLS and no users, so anything that can reach port 9200 has
+> full admin access. All ports are bound to `127.0.0.1`, so they can't be
+> reached from other machines. Don't expose this setup.

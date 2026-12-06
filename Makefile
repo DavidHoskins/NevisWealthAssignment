@@ -7,6 +7,12 @@ help:
 	@printf '%s\n' \
 		'make help            List the targets' \
 		'make build           Build the dev and runtime images' \
+		'make env             Create .env with a random API key (never overwrites)' \
+		'make up              Build the api image and start the stack, waiting until it is healthy' \
+		'make down            Stop the stack, keeping data' \
+		'make clean           Stop the stack and delete all data and models' \
+		'make logs            Follow the service logs' \
+		'make ps              Show service status' \
 		'make shell           Shell in the tools container' \
 		'make lint            ruff check and ruff format --check' \
 		'make format          ruff format' \
