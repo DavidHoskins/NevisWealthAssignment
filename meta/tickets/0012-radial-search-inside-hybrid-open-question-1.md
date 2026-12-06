@@ -4,7 +4,7 @@ title: "Radial Search Inside Hybrid (Open Question 1)"
 date: "2026-12-06T17:07:55+00:00"
 author: DavidHoskins
 type: spike
-status: draft
+status: done
 priority: high
 parent: "0011"
 tags: [opensearch, search, spike]
@@ -13,7 +13,7 @@ tags: [opensearch, search, spike]
 # 0012: Radial Search Inside Hybrid (Open Question 1)
 
 **Type**: Spike
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -51,13 +51,13 @@ Time-box: half a day.
 
 ## Acceptance Criteria
 
-- [ ] Each question has a written answer, with the commands and outputs that
+- [x] Each question has a written answer, with the commands and outputs that
       prove it, under `meta/notes/`.
-- [ ] The notes hold the pipeline and mapping definitions that worked, for
+- [x] The notes hold the pipeline and mapping definitions that worked, for
       0017 and 0018 to reuse.
-- [ ] Open question 1 is marked resolved in the design. If radial search
+- [x] Open question 1 is marked resolved in the design. If radial search
       fails, 4.4 and ADR-0003 record the switch to fallback B.
-- [ ] What the spike created is deleted at the end; MiniLM stays deployed.
+- [x] What the spike created is deleted at the end; MiniLM stays deployed.
 
 ## Open Questions
 
