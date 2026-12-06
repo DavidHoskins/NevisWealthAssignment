@@ -47,20 +47,24 @@ match. Email needs its own analyzer.
 
 We will use option 3.
 
-**Clients (`clients` index):** a lexical `multi_match` query (`best_fields`)
-across:
+**Clients (`clients` index):** a lexical `bool.should` of named clauses
+(exact email, whole words, word beginnings, typos, fragments inside words,
+description), across:
 
-- `email`: indexed through several analyzers
+- `email`: a `keyword` with a lowercase normaliser, for exact match, plus
+  subfields:
   - `email.parts`: a `pattern` tokenizer that splits on non-alphanumeric
     characters, lowercased; "neviswealth" matches `neviswealth`
   - `email.prefix`: edge n-grams (word beginnings), so "neviswe" also matches
-  - `email.keyword`: a normalised keyword, for exact match
-- `first_name`, `last_name`, `full_name`: the `standard` analyzer plus an
-  edge-n-gram subfield; fuzziness `AUTO` for typos
+  - `email.trigram`: 3-character fragments, for matching in the middle of
+    words
+- `first_name`, `last_name`, `full_name`: `name_text` (`standard`
+  tokenizer, lowercase, asciifolding) plus an edge-n-gram subfield;
+  fuzziness `AUTO` for typos; `full_name.trigram` for fragments
 - `description`: the `english` analyzer (stemming), weighted lower
-- `email.trigram`, `full_name.trigram`: 3-character fragments (min and max
-  3) with `operator: and`, for matching in the middle of words ("wealth" →
-  `neviswealth`), ranked lowest
+
+Fragment clauses (`.trigram`, min and max 3, `operator: and`) match in the
+middle of words ("wealth" → `neviswealth`) and are ranked lowest.
 
 Clauses are named, so it's clear *how* each client matched (architecture
 design, section 4.2).
@@ -70,7 +74,7 @@ sub-queries:
 
 - **Lexical:** BM25 `multi_match` on `title^2` and `content` (`english`
   analyzer)
-- **Semantic:** a nested `neural` query on `chunks.embedding`. OpenSearch
+- **Semantic:** a nested `neural` query on `embedding_chunks_vector`. OpenSearch
   embeds the query text with the deployed model (ADR-0004), and a document
   scores by its best chunk.
 

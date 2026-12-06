@@ -4,7 +4,7 @@ title: "Step 0: Project Scaffolding"
 date: "2026-12-01T17:19:41+00:00"
 author: DavidHoskins
 type: epic
-status: draft
+status: done
 priority: high
 parent: ""
 tags: [scaffolding, docker, tooling]
@@ -13,7 +13,7 @@ tags: [scaffolding, docker, tooling]
 # 0001: Step 0: Project Scaffolding
 
 **Type**: Epic
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -44,11 +44,11 @@ design. CLAUDE.md requires that everything runs in Docker through the
 
 ## Acceptance Criteria
 
-- [ ] Tickets 0002–0009 are done.
-- [ ] On a fresh clone in WSL Ubuntu, `make build`, `make check`, `make up` and
+- [x] Tickets 0002–0009 are done.
+- [x] On a fresh clone in WSL Ubuntu, `make build`, `make check`, `make up` and
       `make test-integration` all succeed.
-- [ ] Nothing is installed or run on the host except `make` and `docker`.
-- [ ] The README explains how to run each of these targets.
+- [x] Nothing is installed or run on the host except `make` and `docker`.
+- [x] The README explains how to run each of these targets.
 
 ## Open Questions
 

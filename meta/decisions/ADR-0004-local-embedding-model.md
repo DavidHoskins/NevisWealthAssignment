@@ -56,9 +56,9 @@ deployed in ML Commons.
 
 - **When documents are saved:** the `documents` index's default ingest
   pipeline runs `text_chunking` (fixed token length with overlap) on the
-  content, then `text_embedding` into a nested `chunks[].embedding`
-  `knn_vector` field (HNSW, cosine similarity). The API just saves the plain
-  document.
+  title and content, then `text_embedding` into a nested
+  `embedding_chunks_vector` `knn_vector` field (HNSW, cosine similarity).
+  The API just saves the plain document.
 - **When searching:** a nested `neural` query referencing the same
   `model_id`, inside the hybrid query from ADR-0003.
 - **Bootstrap:** at API startup, a check-then-initialise step looks at each
