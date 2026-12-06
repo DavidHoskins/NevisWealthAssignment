@@ -24,8 +24,13 @@ Ubuntu). The host needs only Docker with Compose v2 and GNU make.
 | `make typecheck` | `mypy` in strict mode |
 | `make test-unit` | Unit tests |
 | `make test-component` | Component tests |
+| `make test-integration` | Integration tests against a separate stack (`nevis-test`), removed afterwards; the dev stack and its data aren't touched |
 | `make check` | Lint, type check, unit and component tests, 90% coverage minimum |
 | `make lock` | Regenerate `uv.lock` after changing `pyproject.toml` |
+
+`make test-integration` removes its stack even when tests fail. If you stop
+it with Ctrl-C, the `nevis-test` containers stay until the next run, which
+reuses and then removes them.
 
 Run `make build` after changing dependencies: the other targets use the
 existing `dev` image.

@@ -1,0 +1,12 @@
+services:
+  tools:
+    networks: [search, llm]
+    environment:
+      OPENSEARCH_URL: http://opensearch:9200
+      OLLAMA_URL: http://ollama:11434
+
+  opensearch:
+    ports: !reset []
+
+  ollama:
+    ports: !reset []

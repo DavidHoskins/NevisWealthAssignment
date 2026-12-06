@@ -180,8 +180,8 @@ Notes:
 
 #### Automated Verification:
 
-- [ ] `make lint` and `make typecheck` pass.
-- [ ] `make check` passes and still reports only the unit and component
+- [x] `make lint` and `make typecheck` pass.
+- [x] `make check` passes and still reports only the unit and component
       tests (5 passed).
 
 #### Manual Verification:
@@ -307,19 +307,19 @@ git status --porcelain
 
 #### Automated Verification (agent runs, results recorded):
 
-- [ ] Before: `make test-integration` exits 2 with
+- [x] Before: `make test-integration` exits 2 with
       `No rule to make target 'test-integration'`.
-- [ ] The merged test config validates.
-- [ ] `make test-integration` exits 0, with `2 passed`, while the dev
+- [x] The merged test config validates.
+- [x] `make test-integration` exits 0, with `2 passed`, while the dev
       stack is running.
-- [ ] `dev_state` is the same before and after (`unchanged`).
-- [ ] `leftovers` lists no containers, networks or volumes.
-- [ ] `ss -ltn` shows 9200 and 11434 once each, from the dev stack only.
-- [ ] With the broken assertion, the target exits non-zero (`1` from pytest,
+- [x] `dev_state` is the same before and after (`unchanged`).
+- [x] `leftovers` lists no containers, networks or volumes.
+- [x] `ss -ltn` shows 9200 and 11434 once each, from the dev stack only.
+- [x] With the broken assertion, the target exits non-zero (`1` from pytest,
       shown as make error 1, exit 2), the output shows `down -v` removing
       the project, and `leftovers` is empty.
-- [ ] `make check` passes.
-- [ ] `git status --porcelain` shows only `docker-compose.test.yml`,
+- [x] `make check` passes.
+- [x] `git status --porcelain` shows only `docker-compose.test.yml`,
       `Makefile` and the validation file.
 
 #### Manual Verification:
@@ -368,8 +368,8 @@ reuses and then removes them.
 
 #### Automated Verification:
 
-- [ ] `make lint` passes.
-- [ ] Every target in the README table appears in `make help`, and the
+- [x] `make lint` passes.
+- [x] Every target in the README table appears in `make help`, and the
       reverse.
 
 #### Manual Verification:
@@ -377,7 +377,7 @@ reuses and then removes them.
 - [ ] The user reads the README changes and agrees with them.
 - [ ] Ticket 0008 and this plan are marked complete; the agent commits
       after the user's OK.
-- [ ] A fresh agent runs the `simplify` skill on the change (rule 4).
+- [x] A fresh agent runs the `simplify` skill on the change (rule 4).
 
 ---
 

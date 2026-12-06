@@ -1,26 +1,28 @@
 TOOLS := docker compose run --rm tools
+TEST_COMPOSE := docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml
 
 .DEFAULT_GOAL := help
-.PHONY: help build env up down clean logs ps shell lint format typecheck test-unit test-component check lock
+.PHONY: help build env up down clean logs ps shell lint format typecheck test-unit test-component test-integration check lock
 
 help:
 	@printf '%s\n' \
-		'make help            List the targets' \
-		'make build           Build the dev and runtime images' \
-		'make env             Create .env with a random API key (never overwrites)' \
-		'make up              Build the api image and start the stack, waiting until it is healthy' \
-		'make down            Stop the stack, keeping data' \
-		'make clean           Stop the stack and delete all data and models' \
-		'make logs            Follow the service logs' \
-		'make ps              Show service status' \
-		'make shell           Shell in the tools container' \
-		'make lint            ruff check and ruff format --check' \
-		'make format          ruff format' \
-		'make typecheck       mypy in strict mode' \
-		'make test-unit       Unit tests' \
-		'make test-component  Component tests' \
-		'make check           lint, typecheck, unit and component tests, 90% coverage minimum' \
-		'make lock            Regenerate uv.lock after changing pyproject.toml'
+		'make help              List the targets' \
+		'make build             Build the dev and runtime images' \
+		'make env               Create .env with a random API key (never overwrites)' \
+		'make up                Build the api image and start the stack, waiting until it is healthy' \
+		'make down              Stop the stack, keeping data' \
+		'make clean             Stop the stack and delete all data and models' \
+		'make logs              Follow the service logs' \
+		'make ps                Show service status' \
+		'make shell             Shell in the tools container' \
+		'make lint              ruff check and ruff format --check' \
+		'make format            ruff format' \
+		'make typecheck         mypy in strict mode' \
+		'make test-unit         Unit tests' \
+		'make test-component    Component tests' \
+		'make test-integration  Integration tests against a separate, temporary stack' \
+		'make check             lint, typecheck, unit and component tests, 90% coverage minimum' \
+		'make lock              Regenerate uv.lock after changing pyproject.toml'
 
 build:
 	docker compose build tools api
@@ -64,6 +66,11 @@ test-unit:
 
 test-component:
 	$(TOOLS) pytest -m component
+
+test-integration:
+	$(TEST_COMPOSE) up -d --wait opensearch ollama && \
+		$(TEST_COMPOSE) run --rm tools pytest -m integration; \
+		status=$$?; $(TEST_COMPOSE) down -v; exit $$status
 
 check: lint typecheck
 	$(TOOLS) pytest -m "unit or component" --cov
