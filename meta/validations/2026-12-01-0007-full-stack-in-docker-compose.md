@@ -111,3 +111,75 @@ image IDs are the same as the before run: the source didn't change, so
 every layer came from the cache, and Compose produced the same images the
 two separate commands did. `make check` still runs `tools` through
 `docker compose run` without enabling the profile.
+
+## Phase 2: `.env.example` and `make env`
+
+The key is cut to its first 8 characters in the recorded output, so the
+secret isn't committed. The `grep -Ex` matches the full line.
+
+### Before (no `.env.example`, no `env` target)
+
+```
+$ ls -a .env .env.example
+ls: cannot access '.env': No such file or directory
+ls: cannot access '.env.example': No such file or directory
+(exit 2)
+
+$ make env
+make: *** No rule to make target 'env'.  Stop.
+(exit 2)
+```
+
+### After
+
+```
+$ ls -a .env
+ls: cannot access '.env': No such file or directory
+(exit 2)
+
+$ make env
+key=$(docker compose run --rm -T tools python -c 'import secrets; print(secrets.token_hex(32))') && \
+	sed "s/^API_KEYS=.*/API_KEYS=$key/" .env.example > .env
+(exit 0)
+
+$ grep -Ex 'API_KEYS=[0-9a-f]{64}' .env | sed -E 's/=(.{8}).*/=\1…/'
+API_KEYS=54ab962f…
+(exit 0)
+
+$ grep -c . .env
+1
+(exit 0)
+
+$ sha256sum .env
+374612da79c5ed256a1eadb441a3b5f90b825e58ef53ed72bf585dbd92ac693b  .env
+(exit 0)
+
+$ make env
+make: Warning: File '.env' has modification time 0.067 s in the future
+make: Nothing to be done for 'env'.
+make: warning:  Clock skew detected.  Your build may be incomplete.
+(exit 0)
+
+$ sha256sum .env
+374612da79c5ed256a1eadb441a3b5f90b825e58ef53ed72bf585dbd92ac693b  .env
+(exit 0)
+
+$ mv .env /tmp/env1; make env >/dev/null 2>&1; cmp -s .env /tmp/env1 && echo same || echo different; rm /tmp/env1
+different
+(exit 0)
+
+$ git status --porcelain
+ M Makefile
+?? .env.example
+(exit 0)
+
+$ docker compose config >/dev/null
+(exit 0)
+```
+
+`.env` holds one line with a 64-character hex key. A second `make env`
+does nothing, and the checksum is unchanged. A fresh `.env` gets a
+different key. `.env` is ignored by git, and Compose still validates with
+it present. The clock-skew warning comes from the repo being on `/mnt/f`:
+the Windows file system's timestamps run a few milliseconds ahead of the
+WSL clock. It doesn't change the result.

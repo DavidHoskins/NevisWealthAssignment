@@ -362,15 +362,15 @@ docker compose config >/dev/null; echo "exit $?"
 
 #### Automated Verification (agent runs, results recorded):
 
-- [ ] Before: `make env` exits 2 with `No rule to make target 'env'`.
-- [ ] After: `make env` exits 0, and `.env` has exactly one line matching
+- [x] Before: `make env` exits 2 with `No rule to make target 'env'`.
+- [x] After: `make env` exits 0, and `.env` has exactly one line matching
       `API_KEYS=[0-9a-f]{64}`.
-- [ ] A second `make env` prints `Nothing to be done for 'env'`, and the
+- [x] A second `make env` prints `Nothing to be done for 'env'`, and the
       checksum is unchanged.
-- [ ] A fresh `.env` gets a different key (`different`).
-- [ ] `git status --porcelain` shows `.env.example` and `Makefile`, but
+- [x] A fresh `.env` gets a different key (`different`).
+- [x] `git status --porcelain` shows `.env.example` and `Makefile`, but
       not `.env`.
-- [ ] `docker compose config` still validates with `.env` present.
+- [x] `docker compose config` still validates with `.env` present.
 
 #### Manual Verification:
 

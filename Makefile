@@ -1,7 +1,7 @@
 TOOLS := docker compose run --rm tools
 
 .DEFAULT_GOAL := help
-.PHONY: help build shell lint format typecheck test-unit test-component check lock
+.PHONY: help build env shell lint format typecheck test-unit test-component check lock
 
 help:
 	@printf '%s\n' \
@@ -18,6 +18,12 @@ help:
 
 build:
 	docker compose build tools api
+
+env: .env
+
+.env:
+	key=$$(docker compose run --rm -T tools python -c 'import secrets; print(secrets.token_hex(32))') && \
+		sed "s/^API_KEYS=.*/API_KEYS=$$key/" .env.example > .env
 
 shell:
 	$(TOOLS) bash
