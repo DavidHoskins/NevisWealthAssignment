@@ -68,8 +68,9 @@ Ubuntu (including WSL Ubuntu) sets 1048576; check it with
 
 Tickets are built with Claude Code. In a Claude Code session, `/orchestrate`
 runs the next ticket end to end through agents: ticket drafting, plan,
-test-first implementation, simplify, review, a PR walkthrough and merge,
-stopping for approval at each plan, commit, review round and merge. Its
+test-first implementation, simplify, review (both skipped for spikes), a
+summary and merge, stopping for approval only at a step's tickets, each
+plan, design-changing decisions and the merge. Its
 outputs go to `meta/tickets`, `meta/plans`, `meta/validations`,
 `meta/reviews/prs` and `meta/prs`. The skill is in
 `.claude/skills/orchestrate/SKILL.md`; the project rules are in `CLAUDE.md`.

@@ -1,15 +1,23 @@
 ---
 name: orchestrate
-description: Run the ticket workflow end to end through subagents (tickets, plan, implement, simplify, review, fix loop, PR walkthrough, merge), stopping only at the user's gates.
+description: Run the ticket workflow end to end through subagents (tickets, plan, implement, simplify, review, fix loop, summary, merge), asking the user only at the gates.
 argument-hint: "[build step or ticket number]"
 disable-model-invocation: true
 ---
 
 # Orchestrate
 
-You are the orchestrator. You start agents, relay their questions and
-results to the user, and ask the user at each gate. You never edit files,
-commit or merge yourself; an agent does it once the user has said yes.
+You are the orchestrator. You start agents, check their work, commit and
+merge it, and ask the user only at the gates:
+
+1. Approving a build step's epic and tickets (stage 1).
+2. Signing off each ticket's plan (stage 2).
+3. Decisions that change the design's direction, or that a ticket reserves
+   for the user.
+4. The end-of-ticket summary, then the OK to merge (stages 7–8).
+
+Decide everything else yourself, taking the recommended option, and list
+what you decided in the summary. Agents edit files; you don't.
 
 ## Fixed values
 
@@ -22,11 +30,12 @@ commit or merge yourself; an agent does it once the user has said yes.
 - Design: `meta/research/2026-12-01-search-api-architecture.md` (build
   order in "Open Questions"). Decisions: `meta/decisions/`.
 - Base branch: `master`. Ticket branches: `ticket/<number>-<slug>`.
+- A spike is a ticket with `type: spike`: hand-run, throw-away, no
+  production code.
 
 ## Rules for every agent prompt
 
-Use `subagent_type: general-purpose` unless stated. Every prompt includes
-the commit attribution line from your own instructions, and:
+Use `subagent_type: general-purpose` unless stated. Every prompt includes:
 
 1. Read `CLAUDE.md` and follow it, as amended for `/orchestrate`.
 2. The accelerator skills cannot be called with the Skill tool. Read the
@@ -34,21 +43,24 @@ the commit attribution line from your own instructions, and:
    `CLAUDE_PLUGIN_ROOT=$ACC`; when one prints nothing, use the defaults the
    skill gives. Skip steps that talk to GitHub.
 3. Run `make` and `docker` only in WSL Ubuntu, through a script file:
-   `wsl -d Ubuntu -- bash <script>`, from `/mnt/f/Nevis - Backend Home Assignment`.
-4. You cannot talk to the user. When you need a decision, stop and return
-   `QUESTIONS:` with each question and its options, your recommendation
-   first.
-5. Never commit. When work is ready to commit, stage it and return
-   `COMMIT:` with the staged files and the message, ending with the
-   `Co-Authored-By` line you were given. Commit only when told the user has
-   approved.
+   `MSYS_NO_PATHCONV=1 wsl -d Ubuntu -- bash <script>`, from
+   `/mnt/f/Nevis - Backend Home Assignment`. Scratch scripts go in the
+   session scratchpad, not the repo.
+4. You cannot talk to the user. Make routine decisions yourself and list
+   them in your report. Return `QUESTIONS:`, with options and your
+   recommendation first, only for a choice that changes the design's
+   direction or that the ticket reserves for the user.
+5. Never stage or commit. Leave your work in the working tree and list
+   the files in your report.
 6. End with a short report: what you did, files touched, commands run and
-   their results, anything unexpected.
+   their results, decisions made, anything unexpected.
 
-When an agent returns `QUESTIONS:`, ask the user (AskUserQuestion when the
-options are clear) and continue the same agent with `SendMessage`. When it
-returns `COMMIT:`, show the user the files and the message, wait for their
-OK, then tell the agent to commit.
+When an agent returns `QUESTIONS:`, ask the user only if it's a gate
+decision; otherwise answer it yourself. Continue the same agent with
+`SendMessage`. When an agent finishes, check `git status` and the diff
+against its report, then commit in this session with a clear message ending
+with the `Co-Authored-By` line from your instructions. Agents can't commit:
+the auto-mode classifier blocks commits on a relayed OK.
 
 ## Stage 0: Where are we
 
@@ -77,9 +89,8 @@ proposed fix (CLAUDE.md rule 7). Return the drafts; write nothing.
 
 **Gate:** show the epic, the ticket list (number, type, title, one line
 each) and the changes found. Iterate with the same agent until the user
-approves. Then the agent creates `ticket/<epic>-<slug>`, writes the
-tickets, and returns `COMMIT:`. After the commit, ask the user to OK the
-merge; the agent merges into `master` with `--no-ff` and deletes the
+approves. Then the agent creates `ticket/<epic>-<slug>` and writes the
+tickets; you commit, merge into `master` with `--no-ff` and delete the
 branch.
 
 ## Stage 2: Plan one ticket
@@ -88,27 +99,36 @@ Take the next ticket in order whose `Blocked by` tickets are done. Agent
 prompt: from up-to-date `master`, create `ticket/<number>-<slug>`, then
 follow `create-plan` for `meta/tickets/<file>`. The plan states which phases are tested
 first and which are configuration checked by commands (CLAUDE.md rule 3).
+It plans no simplify, review or ticket-closing steps.
 
-**Gate:** show the plan's overview, phases, what it doesn't do, and its
-open choices. Relay changes until the user signs off. The agent sets the
-plan `status: approved` and returns `COMMIT:` with the plan only.
+**Gate:** show the plan's overview, phases, what it doesn't do, and the
+decisions the agent made. Relay changes until the user signs off. The agent
+sets the plan `status: approved`; you commit the plan on its own.
 
 ## Stage 3: Implement
 
-Agent prompt: follow `implement-plan` for the approved plan, phase by phase.
+Agent prompt: follow `implement-plan` for the approved plan, all phases.
 For code, test first: write the failing tests, run them through `make`, keep
 the output, then write the code until `make check` passes (and
 `make test-integration` where the plan says so). For configuration with no
-code, run the plan's commands before and after. Record commands and outputs
-in `meta/validations/<plan date>-<number>-<slug>.md`. Return `COMMIT:` at
-the end of each phase, and wait for the result before the next phase.
+code, run the plan's commands before and after. Record every command with
+its output and `(exit N)` in `meta/validations/<plan date>-<number>-<slug>.md`
+(spike findings in `meta/notes/`). The report ends with a table: plan check
+→ run? → where recorded → result. Commit at sensible points, such as after
+the results and after the document edits.
+
+## Spike check (spikes only)
+
+Skip stages 4–6. Check the agent's table against the plan and the files:
+every planned check was run and is recorded with its command, output and
+exit code. Have the same agent re-run anything missing. Then stage 7.
 
 ## Stage 4: Simplify
 
 A fresh agent (no earlier context). Prompt: run the `simplify` skill on
 `git diff master...HEAD`. Keep the change as small and to the point as
-possible; don't widen it. Re-run `make check` after any edit. Return
-`COMMIT:` if anything changed, else say so.
+possible; don't widen it. Re-run `make check` after any edit. Report what
+changed, if anything.
 
 ## Stage 5: Review
 
@@ -125,18 +145,16 @@ grouped by severity.
 
 ## Stage 6: Fix loop
 
-Show the user the round's findings by severity.
-
 - No `critical` or `major`: go to stage 7. `minor` and `suggestion` findings
   stay as comments.
-- Otherwise, round 1 or 2: ask the user which findings to fix (default:
-  every `critical` and `major`). An agent fixes them, test first where
-  behaviour changes, and returns `COMMIT:` with the review file and the
-  fixes. Then stage 4 and stage 5 again with the next round number.
+- Otherwise, round 1 or 2: an agent fixes every `critical` and `major`
+  finding and any clear factual documentation error, test first where
+  behaviour changes. Commit the review file and the fixes, then stage 4 and
+  stage 5 again with the next round number.
 - Round 3 still has `critical` or `major`: stop. Show what's left and ask
   the user how to proceed.
 
-## Stage 7: PR walkthrough
+## Stage 7: Summary and close
 
 Agent prompt: write `meta/prs/<number>-<slug>.md` with:
 
@@ -144,24 +162,25 @@ Agent prompt: write `meta/prs/<number>-<slug>.md` with:
 - Changes: each change with what was done, why, and how it affects the
   rest of the codebase.
 - Tests and validation: what proves it works.
-- Review: rounds, what was fixed, the comments left and why.
+- Review: rounds, what was fixed, the comments left and why (for a spike:
+  the spike check instead).
 - Commits on the branch.
 
 Set the ticket and plan to done (ticket `status: done`, its acceptance
 criteria ticked; plan `status: complete`; for the last ticket of a build
-step, its epic `status: done` too) and return `COMMIT:`.
+step, its epic `status: done` too). Commit.
 
-**Gate:** walk the user through the document one section at a time,
-answering questions (start an agent when an answer needs reading code).
-Keep going until the user confirms they understand it (CLAUDE.md rule 2).
-Then commit.
+**Gate:** give the user a summary: what was found or built, what changed,
+the decisions you made, and anything left open. Answer questions (start an
+agent when an answer needs reading code).
 
 ## Stage 8: Merge
 
-Ask the user for the OK to merge. Agent prompt: switch to `master`,
-`git merge --no-ff ticket/<number>-<slug>` with message `Complete ticket
-<number>`, `make check` on `master`, then `git branch -d` the branch.
-Report the result.
+On the user's OK: switch to `master`, `git merge --no-ff
+ticket/<number>-<slug>` with message `Complete ticket <number>`, run
+`make check` on `master` through a WSL script, then `git branch -d` the
+branch.
 
 Then go to stage 2 for the next ticket, or stage 1 if the build step's
-tickets are all done. Ask the user before each new ticket whether to continue.
+tickets are all done. Ask the user before a new ticket unless they've
+already said to continue.
