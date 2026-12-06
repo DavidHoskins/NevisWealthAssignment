@@ -988,7 +988,7 @@ which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
 
 All runtime settings are environment variables, loaded and validated by
 `pydantic-settings`. Invalid or missing required values stop startup
-(ADR-0008). Defaults are set in `docker-compose.yml` / `.env.example`.
+(ADR-0008). Defaults are set in `app/config.py` and listed in `.env.example`.
 
 | Variable | Default | Purpose |
 |---|---|---|

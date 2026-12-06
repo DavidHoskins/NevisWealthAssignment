@@ -355,13 +355,15 @@ make test-component; echo "exit $?"
 
 #### Automated Verification:
 
-- [ ] `make test-unit` fails: `ModuleNotFoundError: No module named
+- [x] `make test-unit` fails: `ModuleNotFoundError: No module named
       'app.config'` for `tests/unit/test_config.py` and
       `tests/unit/test_main.py` (and the component conftest, which pytest
       also loads), make exits non-zero. The exact output is recorded.
-- [ ] `make test-component` fails with the same `ModuleNotFoundError` from
+- [x] `make test-component` fails with the same `ModuleNotFoundError` from
       `tests/component/conftest.py`, make exits non-zero.
-- [ ] `make lint` passes on the new tests (`ruff format` applied if needed).
+- [x] `make lint` passes on the new tests (`ruff format` applied if needed).
+      Failed in Phase 1 with `I001` only because `app.config` was missing;
+      passed once it existed (Phase 2 run).
 
 #### Before state for Phase 3 (agent runs, records)
 
@@ -510,11 +512,11 @@ one, set it in `.env` and run `make up`. An invalid value stops the api;
 
 #### Automated Verification:
 
-- [ ] `make test-unit` passes (the new and updated tests).
-- [ ] `make test-component` passes (3 tests, unchanged).
-- [ ] `make check` passes: lint, strict mypy, unit and component tests,
+- [x] `make test-unit` passes (the new and updated tests).
+- [x] `make test-component` passes (3 tests, unchanged).
+- [x] `make check` passes: lint, strict mypy, unit and component tests,
       coverage at least 90% (`app/config.py` fully covered).
-- [ ] `make test-integration` passes (2 tests), with the fixtures reading
+- [x] `make test-integration` passes (2 tests), with the fixtures reading
       `Settings`.
 
 ---
@@ -569,23 +571,23 @@ git status --porcelain
 
 #### Automated Verification (agent runs, results recorded):
 
-- [ ] Before (Phase 1): the api with `OPENSEARCH_STARTUP_TIMEOUT_SECONDS=0`
+- [x] Before (Phase 1): the api with `OPENSEARCH_STARTUP_TIMEOUT_SECONDS=0`
       is `running` and its log shows `Uvicorn running`: the value is
       ignored.
-- [ ] Before: `make env` creates `.env` with one 64-hex-character key, the
+- [x] Before: `make env` creates `.env` with one 64-hex-character key, the
       rest equal to `.env.example` (one line), and the second run prints
       `Nothing to be done for 'env'`.
-- [ ] After: the api with the invalid value is `exited` with a non-zero
+- [x] After: the api with the invalid value is `exited` with a non-zero
       exit code, and `make logs` shows `1 validation error for Settings`,
       `opensearch_startup_timeout_seconds` and `Input should be greater
       than 0`.
-- [ ] After: `make up` exits 0 and `api` is `running` again with the normal
+- [x] After: `make up` exits 0 and `api` is `running` again with the normal
       configuration (the positive control), its log ending with
       `Application startup complete` / `Uvicorn running`.
-- [ ] After: `make env` creates `.env` with one 64-hex-character key and
+- [x] After: `make env` creates `.env` with one 64-hex-character key and
       the eight variables equal to `.env.example`; the second run does
       nothing; the user's `.env` is restored byte for byte.
-- [ ] `git status --porcelain` lists only the files in "Desired End State"
+- [x] `git status --porcelain` lists only the files in "Desired End State"
       and the validation file.
 
 #### Manual Verification:
