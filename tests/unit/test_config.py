@@ -18,11 +18,7 @@ DEFAULTS = {
     "summary_model_pull_timeout_seconds": 900,
 }
 
-
-@pytest.fixture(autouse=True)
-def empty_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in DEFAULTS:
-        monkeypatch.delenv(name.upper(), raising=False)
+pytestmark = pytest.mark.usefixtures("empty_environment")
 
 
 def assert_rejected(variable: str) -> None:
