@@ -3,7 +3,7 @@ date: "2026-12-06T20:37:33+00:00"
 type: plan
 skill: create-plan
 ticket: "0022"
-status: approved
+status: complete
 ---
 
 # 0022: Brief's Address Proof Example Implementation Plan
@@ -1064,7 +1064,7 @@ candidate's threshold, and "notes" means
 
 #### Manual Verification:
 
-- [ ] The user reviews the wording in the PR walkthrough.
+- [x] The user reviews the wording in the PR walkthrough.
 
 ---
 

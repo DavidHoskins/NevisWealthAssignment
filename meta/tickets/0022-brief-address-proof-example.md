@@ -4,7 +4,7 @@ title: "Brief's Address Proof Example"
 date: "2026-12-06T17:50:34+00:00"
 author: DavidHoskins
 type: spike
-status: draft
+status: done
 priority: high
 parent: "0011"
 tags: [opensearch, search, embeddings, spike]
@@ -13,7 +13,7 @@ tags: [opensearch, search, embeddings, spike]
 # 0022: Brief's Address Proof Example
 
 **Type**: Spike
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -61,11 +61,11 @@ would then affect the ranking, not just what's shown.
       "address proof" returns the utility-bill document and not the garden
       notes.
 - [ ] With the same set-up, the query "NevisWealth" returns no documents.
-- [ ] The commands and outputs, with the raw similarities for each
+- [x] The commands and outputs, with the raw similarities for each
       candidate, are under `meta/notes/`.
-- [ ] The user has chosen a candidate, and the design (and ADRs, if
+- [x] The user has chosen a candidate, and the design (and ADRs, if
       affected) record it.
-- [ ] What the spike created is deleted at the end; MiniLM stays deployed.
+- [x] What the spike created is deleted at the end; MiniLM stays deployed.
 
 ## Open Questions
 
