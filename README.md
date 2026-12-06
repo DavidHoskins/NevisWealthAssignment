@@ -72,6 +72,14 @@ one, set it in `.env` and run `make up`. An invalid value stops the api;
 `make logs` shows which variable is wrong, named in lower case (e.g.
 `opensearch_startup_timeout_seconds`).
 
+## Startup check
+
+Before it serves, the api checks the services it depends on. For now it
+waits up to `OPENSEARCH_STARTUP_TIMEOUT_SECONDS` for OpenSearch to report
+`yellow` or `green`, logging each attempt, and stops if it doesn't.
+`make up` returns once the `api` container is running, before the check
+finishes, so on first start watch `make logs` for `Startup check passed`.
+
 ## Agent workflow
 
 Tickets are built with Claude Code. In a Claude Code session, `/orchestrate`

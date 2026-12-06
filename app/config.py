@@ -7,12 +7,16 @@ from pydantic_settings import BaseSettings
 
 def _require_http_url(value: str) -> str:
     parts = urlsplit(value)
-    if parts.scheme not in {"http", "https"} or not parts.hostname:
+    if parts.scheme not in {"http", "https"} or not parts.hostname or parts.port == 0:
         raise ValueError("must be an http:// or https:// URL")
-    return value
+    if parts.query or parts.fragment:
+        raise ValueError("must not have a query or fragment")
+    return value.rstrip("/")
 
 
-HttpUrlText = Annotated[str, AfterValidator(_require_http_url)]
+HttpUrlText = Annotated[
+    str, StringConstraints(strip_whitespace=True), AfterValidator(_require_http_url)
+]
 Timeout = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 

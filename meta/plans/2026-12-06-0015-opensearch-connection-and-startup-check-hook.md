@@ -365,13 +365,13 @@ Expected:
 
 #### Automated Verification:
 
-- [ ] The red runs above are recorded with their output and exit codes.
-- [ ] No file under `app/` has changed yet (`git status --porcelain app/`
+- [x] The red runs above are recorded with their output and exit codes.
+- [x] No file under `app/` has changed yet (`git status --porcelain app/`
       is empty).
 
 #### Before state for Phase 3 (agent runs, records)
 
-- [ ] Phase 3's commands, run now: the `api` log has no `Startup check`
+- [x] Phase 3's commands, run now: the `api` log has no `Startup check`
       line, and with the unreachable override the `api` is still `running`.
 
 ---
@@ -532,11 +532,11 @@ checks it on the real container. 6.5's `app/logging/` replaces this later.
 
 #### Automated Verification:
 
-- [ ] `make test-unit` passes (exit 0).
-- [ ] `make test-component` passes with no stack running (exit 0). AC4.
-- [ ] `make check` passes: lint, strict mypy, unit and component tests,
+- [x] `make test-unit` passes (exit 0).
+- [x] `make test-component` passes with no stack running (exit 0). AC4.
+- [x] `make check` passes: lint, strict mypy, unit and component tests,
       coverage at least 90% (exit 0). AC6.
-- [ ] `make test-integration` passes, 3 tests (exit 0). AC1, AC6.
+- [x] `make test-integration` passes, 3 tests (exit 0). AC1, AC6.
 
 ---
 
@@ -580,20 +580,20 @@ git status --porcelain
 
 #### Automated Verification (agent runs, results recorded):
 
-- [ ] Before: `make up` exits 0, `api` is running, and its log has no
+- [x] Before: `make up` exits 0, `api` is running, and its log has no
       `app.bootstrap` or `Startup check` line. With the unreachable
       override, `api` is still `running`: the URL isn't used.
-- [ ] After: `make up` exits 0, `api` is `running`, and its log shows
+- [x] After: `make up` exits 0, `api` is `running`, and its log shows
       `OpenSearch cluster is green` (or `yellow`) `(attempt 1)` and
       `Startup check passed`, before `Application startup complete`. AC5.
-- [ ] After: with the unreachable override, `api` is `exited` with a
+- [x] After: with the unreachable override, `api` is `exited` with a
       non-zero code (uvicorn uses 3 for a failed startup). The log shows
       numbered `OpenSearch not ready` warnings, `StartupCheckError:
       OpenSearch did not report yellow or green within 5.0 s`, and
       `Application startup failed`.
-- [ ] After: the final `make up` (positive control) exits 0 and `api` is
+- [x] After: the final `make up` (positive control) exits 0 and `api` is
       `running` with the normal configuration.
-- [ ] `git status --porcelain` lists only the files in "Desired End State",
+- [x] `git status --porcelain` lists only the files in "Desired End State",
       this plan and the validation file.
 
 #### Manual Verification:
