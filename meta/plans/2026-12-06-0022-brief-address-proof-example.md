@@ -893,7 +893,7 @@ user's choice.
 
 #### Manual Verification:
 
-- [ ] The user chooses a candidate (or none) in the PR walkthrough, or at
+- [x] The user chooses a candidate (or none) in the PR walkthrough, or at
       the stop below.
 
 **Stop:** the agent returns `QUESTIONS:` to the orchestrator with:
@@ -1047,19 +1047,19 @@ candidate's threshold, and "notes" means
 
 #### Automated Verification:
 
-- [ ] `grep -n "0022" meta/research/2026-12-01-search-api-architecture.md`
+- [x] `grep -n "0022" meta/research/2026-12-01-search-api-architecture.md`
       shows the Summary, 4.4, 7.3 and open question 2 lines with the result
       and the notes path.
-- [ ] `grep -n "is reviewing this\|depends on 0022" meta/research/2026-12-01-search-api-architecture.md meta/decisions/*.md`
+- [x] `grep -n "is reviewing this\|depends on 0022" meta/research/2026-12-01-search-api-architecture.md meta/decisions/*.md`
       finds nothing.
-- [ ] `grep -n "A and B use the same variable\|threshold filter probably still in the API" meta/research/2026-12-01-search-api-architecture.md`
+- [x] `grep -n "A and B use the same variable\|threshold filter probably still in the API" meta/research/2026-12-01-search-api-architecture.md`
       finds nothing.
-- [ ] Candidate-specific: for 2, `grep -n "<model name>"` in 6.7 and
+- [x] Candidate-specific: for 2, `grep -n "<model name>"` in 6.7 and
       ADR-0004; for 3, `grep -n "rerank"` in 2.5 and 4.3, and
       `grep -n "SEARCH_DOCUMENT_MIN_RERANK_SCORE"` in 6.7; for 1,
       `grep -n "summary"` in 2.4.
-- [ ] `make check` passes (only `meta/` changed).
-- [ ] `git status --porcelain` shows only the design, the ADRs and the
+- [x] `make check` passes (only `meta/` changed).
+- [x] `git status --porcelain` shows only the design, the ADRs and the
       tickets listed for the chosen candidate.
 
 #### Manual Verification:

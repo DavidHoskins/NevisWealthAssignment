@@ -318,3 +318,70 @@ processors and Ollama model.
 before. It did not give back the memory the spike's models and indices
 took, after undeploying and deleting them (notes, section 5). Ollama is back
 to 261.1 MiB, with no model loaded.
+
+## Phase 8 checks
+
+After the edits for the user's choice (none now; query expansion as ticket
+0023). Run from the repo root (`/mnt/f/Nevis - Backend Home Assignment`) with
+the same `run` helper. `grep` exits 1 when it finds nothing, the expected
+result for the second and third commands. The candidate-specific grep
+doesn't apply to "none". `git status` ran before this section and the plan's
+ticks were added, so it lists the design, the two ADRs and the new ticket
+only.
+
+```
+$ grep -n "0022" meta/research/2026-12-01-search-api-architecture.md
+49:    the fixes tried in 0022 made it (open question 2, 8.7).
+576:  "address proof" and 0.226 for the unrelated "NevisWealth". 0022 tried
+581:  `meta/notes/2026-12-06-0022-brief-address-proof-example.md`).
+587:**Tried in 0022, not taken: D, re-rank with a cross-encoder.** A `rerank`
+600:Notes in `meta/notes/2026-12-06-0022-brief-address-proof-example.md`.
+1122:    tested, since no set-up tried in 0022 passes it (8.7)
+1390:  the fixes tried in 0022 did either. LLM query expansion is the next
+1392:  `meta/notes/2026-12-06-0022-brief-address-proof-example.md`.
+1427:| 2 | Is MiniLM good enough for the brief's "address proof" → "utility bill" example, and what's the right `SEARCH_DOCUMENT_MIN_SIMILARITY`? | The threshold: the evaluation set and calibration report (7.4); 0.35 until then. The example: **not met (0022).** "address proof" gives the bill a cosine of 0.093 and "NevisWealth" 0.226 (0012). None of the fixes tried in 0022 (the summary embedded with the chunks, two other embedding models, a cross-encoder re-rank) separated them, so no fix was chosen (8.7). LLM query expansion is spiked in 0023, with document search. Notes in `meta/notes/2026-12-06-0012-radial-search-inside-hybrid-open-question-1.md` and `meta/notes/2026-12-06-0022-brief-address-proof-example.md` |
+
+(exit 0)
+
+$ grep -n "is reviewing this\|depends on 0022" meta/research/2026-12-01-search-api-architecture.md meta/decisions/*.md
+
+(exit 1)
+
+$ grep -n "A and B use the same variable\|threshold filter probably still in the API" meta/research/2026-12-01-search-api-architecture.md
+
+(exit 1)
+
+$ grep -n "0023" meta/research/2026-12-01-search-api-architecture.md meta/decisions/*.md
+meta/research/2026-12-01-search-api-architecture.md:1391:  candidate (0023, with document search). Notes in
+meta/research/2026-12-01-search-api-architecture.md:1427:| 2 | Is MiniLM good enough for the brief's "address proof" → "utility bill" example, and what's the right `SEARCH_DOCUMENT_MIN_SIMILARITY`? | The threshold: the evaluation set and calibration report (7.4); 0.35 until then. The example: **not met (0022).** "address proof" gives the bill a cosine of 0.093 and "NevisWealth" 0.226 (0012). None of the fixes tried in 0022 (the summary embedded with the chunks, two other embedding models, a cross-encoder re-rank) separated them, so no fix was chosen (8.7). LLM query expansion is spiked in 0023, with document search. Notes in `meta/notes/2026-12-06-0012-radial-search-inside-hybrid-open-question-1.md` and `meta/notes/2026-12-06-0022-brief-address-proof-example.md` |
+meta/decisions/ADR-0003-hybrid-search-strategy.md:103:- Each kind of data is searched in the way that suits it. "NevisWealth" is handled by design; "address proof" isn't: MiniLM doesn't link it to a utility bill, and none of the fixes tried in 0022 did (open question 2; query expansion in 0023)
+
+(exit 0)
+
+$ make check 2>&1 | tail -15
+collected 7 items / 2 deselected / 5 selected
+
+tests/component/test_app.py ...                                          [ 60%]
+tests/unit/test_main.py ..                                               [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL       4      0      0      0   100%
+
+2 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+======================= 5 passed, 2 deselected in 2.74s ========================
+
+(exit 0)
+
+$ git status --porcelain
+ M meta/decisions/ADR-0003-hybrid-search-strategy.md
+ M meta/decisions/ADR-0004-local-embedding-model.md
+ M meta/research/2026-12-01-search-api-architecture.md
+?? meta/tickets/0023-query-expansion-for-document-search.md
+
+(exit 0)
+```

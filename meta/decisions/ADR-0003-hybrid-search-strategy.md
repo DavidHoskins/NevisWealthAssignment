@@ -100,7 +100,7 @@ both lists are already filtered for relevance.
 
 ### Positive
 
-- Each kind of data is searched in the way that suits it; both brief examples are handled by design, though 0012 found MiniLM alone doesn't pass "address proof" (open question 2, 0022)
+- Each kind of data is searched in the way that suits it. "NevisWealth" is handled by design; "address proof" isn't: MiniLM doesn't link it to a utility bill, and none of the fixes tried in 0022 did (open question 2; query expansion in 0023)
 - Relevance, typo handling, embedding and hybrid ranking all come from the engine
 - No hand-maintained synonym lists
 
