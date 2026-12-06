@@ -151,12 +151,12 @@ at the top lists the three answers.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] `max_map_count` is ≥ 262144 on the host and in the container, its
+- [x] `max_map_count` is ≥ 262144 on the host and in the container, its
       source is shown, `opensearch` is healthy, and the log count is `0`.
-- [ ] MiniLM `1.0.2` is in the list, the register and deploy tasks reach
+- [x] MiniLM `1.0.2` is in the list, the register and deploy tasks reach
       `COMPLETED`, the model is `DEPLOYED`, and `_predict` returns shape
       `[384]`.
-- [ ] `ollama pull` ends with `success`, and `ollama list` shows
+- [x] `ollama pull` ends with `success`, and `ollama list` shows
       `qwen2.5:1.5b`.
 
 #### Manual Verification:
