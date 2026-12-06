@@ -56,7 +56,7 @@ pydantic-settings, and invalid values stop startup (6.7, ADR-0008).
 
 ## Dependencies
 
-- Blocked by: 0013
+- Blocked by: 0013, 0022
 - Blocks: 0015
 
 ## Assumptions
@@ -73,8 +73,9 @@ pydantic-settings, and invalid values stop startup (6.7, ADR-0008).
 
 ## Drafting Notes
 
-- Blocked by 0013 only so that both spikes come first (decided with the
-  user); it doesn't depend on their answers.
+- Blocked by 0013 and 0022 so that the spikes (0012, 0013, 0022) come first
+  (decided with the user). Only its embedding-model defaults depend on an
+  answer: 0022's, if it changes the model.
 
 ## References
 

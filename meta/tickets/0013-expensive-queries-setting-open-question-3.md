@@ -4,7 +4,7 @@ title: "Expensive Queries Setting (Open Question 3)"
 date: "2026-12-06T17:07:55+00:00"
 author: DavidHoskins
 type: spike
-status: draft
+status: done
 priority: high
 parent: "0011"
 tags: [opensearch, search, security, spike]
@@ -13,7 +13,7 @@ tags: [opensearch, search, security, spike]
 # 0013: Expensive Queries Setting (Open Question 3)
 
 **Type**: Spike
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -45,16 +45,16 @@ Time-box: half a day.
 
 ## Acceptance Criteria
 
-- [ ] Each question has a written answer, with the commands and outputs that
+- [x] Each question has a written answer, with the commands and outputs that
       prove it, under `meta/notes/`.
-- [ ] Open question 3 is marked resolved in the design, and the ⚠️ note in
+- [x] Open question 3 is marked resolved in the design, and the ⚠️ note in
       4.1 is replaced by the answer.
-- [ ] Design 1.2, row 2 is final: "(subject to open question 3)" is removed,
+- [x] Design 1.2, row 2 is final: "(subject to open question 3)" is removed,
       or, if the user drops the setting, so is the setting, and 4.1 says why.
-- [ ] If a query type the design uses is blocked, the user chooses between
+- [x] If a query type the design uses is blocked, the user chooses between
       dropping the setting and replacing the clause, and 4.1 or 4.2 records
       the choice.
-- [ ] The setting is put back as it was, and what the spike created is
+- [x] The setting is put back as it was, and what the spike created is
       deleted.
 
 ## Open Questions
