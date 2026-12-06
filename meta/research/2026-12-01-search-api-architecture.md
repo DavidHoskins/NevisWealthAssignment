@@ -45,7 +45,8 @@ summaries**. Everything runs through docker-compose and a Makefile, on Linux.
     `neural` query on MiniLM embeddings. The embedding model is hosted in
     ML Commons; an ingest pipeline splits documents into 150-word chunks and
     embeds them; a search pipeline normalises and combines the scores.
-    "address proof" finds a utility bill.
+    "address proof" should find a utility bill; with MiniLM alone it didn't
+    in 0012 (open question 2, 0022).
   - **Radial search** (a cosine-similarity threshold) keeps irrelevant
     documents out.
   - Client and document results are merged with **reciprocal rank fusion**.
@@ -552,29 +553,33 @@ min-max normalisation (`(score − min) / (max − min)` within the result set)
 always gives the best result 1.0. Without an *absolute* check, a search for
 "NevisWealth" would return unrelated documents with top scores.
 
-**Decision: A, radial search in the engine, with B as the fallback.**
+**Decision: A, radial search in the engine (confirmed in 0012).**
 
 - **A (design):** `min_score` on the `neural` query returns every chunk with
   similarity ≥ the threshold, instead of the top k. Irrelevant documents
   never reach normalisation; the engine does it in one request.
-  ⚠️ **Early test:** confirm radial search works on a **nested** `lucene`
-  `knn_vector` inside a `hybrid` query in OpenSearch 3.x.
-- **B (fallback, only if the test fails):** a second, neural-only query
-  (top k=50) returns raw similarities; the API drops documents whose best
-  chunk is below the threshold from the hybrid results. Certain to work, at
-  the cost of one extra request per search and the filtering logic sitting
-  in the API.
+  Confirmed in OpenSearch 3.10.1 (0012) on a **nested** `lucene`
+  `knn_vector` inside a `hybrid` query, through the index's default search
+  pipeline. Notes in
+  `meta/notes/2026-12-06-0012-radial-search-inside-hybrid-open-question-1.md`.
+- **B (fallback, not needed: the test passed in 0012):** a second,
+  neural-only query (top k=50) returns raw similarities; the API drops
+  documents whose best chunk is below the threshold from the hybrid results.
+  Certain to work, at the cost of one extra request per search and the
+  filtering logic sitting in the API.
 - **Threshold:** `SEARCH_DOCUMENT_MIN_SIMILARITY`, expressed as **cosine
   similarity** (default **0.35**). The API converts it to a Lucene score,
   `(1 + cos) / 2` (0.35 → 0.675). A and B use the same variable. MiniLM
-  typically gives about 0.5–0.8 for paraphrases, 0.3–0.5 for related topics
-  and below about 0.2 for unrelated text. The value is **calibrated** with the
-  test set (section 7) by placing it in the gap between known relevant and
-  known irrelevant pairs.
+  was expected to give about 0.5–0.8 for paraphrases, 0.3–0.5 for related
+  topics and below about 0.2 for unrelated text. 0012 measured 0.58–0.63 for
+  "utility bill" and "electricity bill" against a bill, but 0.093 for
+  "address proof" and 0.226 for the unrelated "NevisWealth" (open question 2,
+  0022). The value is **calibrated** with the test set (section 7) by placing
+  it in the gap between known relevant and known irrelevant pairs.
 - **Lexical side:** `minimum_should_match: "2<75%"` stops a document that
   shares only one word (e.g. "proof") from coming back.
 
-**Possible solution if A and B show relevance problems (not planned work):**
+**Possible solution if A and B show relevance problems (a candidate in 0022):**
 **D, re-rank with a cross-encoder.** A `rerank` step in the search pipeline
 uses a cross-encoder model (e.g. `ms-marco-MiniLM-L-6-v2` from OpenSearch's
 pretrained list). It reads the query and the text *together* and gives an
@@ -1086,9 +1091,10 @@ Four suites, all run in containers through `make` (section 6.6):
 ### 7.3 Integration tests (real stack)
 
 - **Radial search (4.4):** answered first by hand (open question 1), then
-  kept as an integration test on the real resources: radial `min_score`
-  on a nested lucene `knn_vector` inside `hybrid` (or fallback B, if the
-  spike chose it).
+  kept as an integration test on the real resources (0021): radial
+  `min_score` on a nested lucene `knn_vector` inside `hybrid`, checked with
+  document and query pairs well clear of the threshold and sharing no
+  lexical match with the document (so `2<75%` fails).
 - **Bootstrap:**
   - an empty cluster → everything created, with aliases pointing at `*-v1`
   - a **second start creates and republishes nothing** (resource versions
@@ -1101,6 +1107,7 @@ Four suites, all run in containers through `make` (section 6.6):
     word); "nevisw" (prefix); "neviswelth" (typo); "John Doe" (both names);
     the exact email
   - "address proof" → a utility-bill document (the brief's example)
+    (depends on 0022)
   - an unrelated query → no documents (the relevance check works)
   - a new record is searchable immediately after `201`
   - search ignores case on email
@@ -1399,8 +1406,8 @@ depends on them; if one fails, its recorded fallback is applied first.
 
 | # | Question | Resolve by |
 |---|---|---|
-| 1 | Does radial `min_score` work on a nested lucene `knn_vector` inside a `hybrid` query in 3.10? If not, switch to fallback B (4.4) | A spike by hand against the dev stack, early in the build (0012); then kept as an integration test (7.3) |
-| 2 | Is MiniLM good enough for the brief's "address proof" → "utility bill" example, and what's the right `SEARCH_DOCUMENT_MIN_SIMILARITY`? | The evaluation set and calibration report (7.4) |
+| 1 | Does radial `min_score` work on a nested lucene `knn_vector` inside a `hybrid` query in 3.10? If not, switch to fallback B (4.4) | **Resolved (0012):** yes. Approach A, through the index's default search pipeline; kept as an integration test (7.3) |
+| 2 | Is MiniLM good enough for the brief's "address proof" → "utility bill" example, and what's the right `SEARCH_DOCUMENT_MIN_SIMILARITY`? | The evaluation set and calibration report (7.4). Early signal (0012): "address proof" gave the bill a cosine of only 0.093, and "NevisWealth" gave it 0.226, so MiniLM alone may not pass the brief's example (0022). Notes in `meta/notes/2026-12-06-0012-radial-search-inside-hybrid-open-question-1.md` |
 | 3 | Does `search.allow_expensive_queries: false` block any query type the design uses: nested, neural, `hybrid`, or `multi_match` with `fuzziness` (4.2)? | A spike by hand against the dev stack (0013) |
 | 4 | Are MiniLM (in OpenSearch 3.10's pretrained list) and `qwen2.5:1.5b` (in the Ollama library) available under those names? | **Resolved (0009):** yes. MiniLM at version `1.0.2` (8.1, 6.7) |
 | 5 | Deployment: a possible future option to revisit | User decision (8.6) |

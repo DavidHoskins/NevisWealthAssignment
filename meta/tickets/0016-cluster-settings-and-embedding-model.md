@@ -75,7 +75,7 @@ Commons (ADR-0004). 0009 showed that `all-MiniLM-L6-v2` `1.0.2`
 
 ## Dependencies
 
-- Blocked by: 0013, 0015
+- Blocked by: 0013, 0015, 0022
 - Blocks: 0017, 0021
 
 ## Assumptions

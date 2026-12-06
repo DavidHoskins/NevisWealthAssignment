@@ -48,7 +48,7 @@ later step.
 
 ## Acceptance Criteria
 
-- [ ] Tickets 0012–0021 are done.
+- [ ] Tickets 0012–0022 are done.
 - [ ] After `make clean` and `make up`, the api creates every resource in 1.2
       and keeps running. A second `make up` creates and republishes nothing,
       and the logs show each resource as found.
@@ -80,6 +80,7 @@ Child tickets, in order:
 |---|---|---|
 | 0012 | spike | Radial search inside hybrid (open question 1) |
 | 0013 | spike | Expensive queries setting (open question 3) |
+| 0022 | spike | Brief's address proof example |
 | 0014 | task | Settings and configuration validation |
 | 0015 | task | OpenSearch connection and startup check hook |
 | 0016 | task | Cluster settings and embedding model |
@@ -99,7 +100,9 @@ Child tickets, in order:
   - problem+json errors (5.4), API keys (8.4), `/health` and the `api` health
     check (5.1, 8.3).
   - Schemas, routes, services, query builders and RRF (3–5).
-  - Open question 2, the dataset, `make seed` and `make test-eval` (7.4).
+  - Open question 2's calibration, the dataset, `make seed` and
+    `make test-eval` (7.4). 0022 covers only the brief's "address proof"
+    example, raised by 0012.
   - Deployment: OpenSearch security, the `https://` settings rule, `make certs`.
 - Startup check integration tests call the check in-process from the `tools`
   container against `nevis-test`; the `api` service isn't added to the test
@@ -108,10 +111,13 @@ Child tickets, in order:
   commit as these tickets. Two depend on later answers and are finished by
   0013 and 0016.
 - The README is extended in each ticket.
+- 0022 was added after 0012 found that MiniLM doesn't pass the brief's
+  "address proof" example (decided with the user). It comes before 0016–0018
+  because each of its candidates changes what they build.
 
 ## References
 
 - Research: `meta/research/2026-12-01-search-api-architecture.md` (1.2, 2, 4.1, 4.4, 6.1, 6.7, 7.3, open questions)
 - Notes: `meta/notes/2026-12-06-0009-first-make-up-checks.md`
 - Decisions: `meta/decisions/ADR-0003`, `ADR-0004`, `ADR-0006`, `ADR-0007`, `ADR-0008`
-- Related: 0012, 0013, 0014, 0015, 0016, 0017, 0018, 0019, 0020, 0021
+- Related: 0012, 0013, 0014, 0015, 0016, 0017, 0018, 0019, 0020, 0021, 0022
