@@ -284,15 +284,15 @@ git status --porcelain
 
 #### Automated Verification (agent runs, results recorded):
 
-- [ ] Before: `config --services` lists only `tools`.
-- [ ] After, with no `.env`: `docker compose config` exits 0;
+- [x] Before: `config --services` lists only `tools`.
+- [x] After, with no `.env`: `docker compose config` exits 0;
       `config --services` lists `api`, `ollama`, `opensearch` (no `tools`);
       `--profile tools` adds `tools`.
-- [ ] `config --images` shows both pinned images with their digests.
-- [ ] `make build` exits 0, its output shows `tools Built` and `api Built`,
+- [x] `config --images` shows both pinned images with their digests.
+- [x] `make build` exits 0, its output shows `tools Built` and `api Built`,
       and both `dev` and `runtime` images have just been created.
-- [ ] `make check` exits 0 (`tools` still runs through its profile).
-- [ ] `git status --porcelain` shows only `docker-compose.yml` and
+- [x] `make check` exits 0 (`tools` still runs through its profile).
+- [x] `git status --porcelain` shows only `docker-compose.yml` and
       `Makefile`.
 
 #### Manual Verification:

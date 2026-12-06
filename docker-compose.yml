@@ -2,9 +2,72 @@ name: nevis
 
 services:
   tools:
+    profiles: [tools]
     build:
       context: .
       target: dev
     image: nevis-search-api:dev
     volumes:
       - .:/app
+
+  api:
+    build:
+      context: .
+      target: runtime
+    image: nevis-search-api:runtime
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - 127.0.0.1:8000:8000
+    networks:
+      - search
+      - llm
+    depends_on:
+      opensearch:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+
+  opensearch:
+    image: opensearchproject/opensearch:3.10.1@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464
+    environment:
+      discovery.type: single-node
+      OPENSEARCH_JAVA_OPTS: -Xms2g -Xmx2g
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    ports:
+      - 127.0.0.1:9200:9200
+    networks:
+      - search
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+
+  ollama:
+    image: ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
+    volumes:
+      - ollama-models:/root/.ollama
+    ports:
+      - 127.0.0.1:11434:11434
+    networks:
+      - llm
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+networks:
+  search:
+  llm:
+
+volumes:
+  opensearch-data:
+  ollama-models:

@@ -17,8 +17,7 @@ help:
 		'make lock            Regenerate uv.lock after changing pyproject.toml'
 
 build:
-	docker compose build
-	docker build --target runtime -t nevis-search-api:runtime .
+	docker compose build tools api
 
 shell:
 	$(TOOLS) bash
