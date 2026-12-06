@@ -3,7 +3,7 @@ date: "2026-12-06T19:57:11+00:00"
 type: plan
 skill: create-plan
 ticket: "0013"
-status: approved
+status: complete
 ---
 
 # 0013: Expensive Queries Setting (Open Question 3) Implementation Plan
@@ -548,7 +548,7 @@ Record the answer in the design.
 
 #### Manual Verification:
 
-- [ ] The user reads the notes and the design change in the PR walkthrough.
+- [x] The user reads the notes and the design change in the PR walkthrough.
 
 ---
 
@@ -632,7 +632,7 @@ and the epic order already puts 0022 first.
 
 #### Manual Verification:
 
-- [ ] The user reviews the wording in the PR walkthrough.
+- [x] The user reviews the wording in the PR walkthrough.
 
 ---
 
