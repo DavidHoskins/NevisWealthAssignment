@@ -86,9 +86,9 @@ arithmetic mean (0.3 lexical / 0.7 semantic).
 result always scores 1.0), so the neural sub-query uses **radial search**
 (`min_score`, from a configurable cosine threshold) to keep irrelevant
 documents out. 0012 confirmed this works inside `hybrid` in OpenSearch
-3.10.1 (approach A), so the fallback isn't needed. Fallback: a raw-score
-filter in the API, using a neural-only query. A cross-encoder re-rank is
-noted as a possible solution if relevance problems show up.
+3.10.1 (approach A), so the fallback, a raw-score filter in the API using a
+neural-only query, isn't needed. A cross-encoder re-rank is noted as a
+possible solution if relevance problems show up.
 
 **Merging:** `/search` runs the client and document queries in parallel and
 merges the two lists with **reciprocal rank fusion** (`1/(60 + rank)`, ties

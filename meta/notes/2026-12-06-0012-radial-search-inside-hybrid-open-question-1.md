@@ -264,9 +264,7 @@ keeps it wasn't checked.
 
 ## Request bodies
 
-`q-ap-0675.json`, the 4.3 query for "address proof" with `min_score` 0.675.
-The section 3 bodies differ from it only in the query text and in the
-`min_score` or `k` member:
+`q-ap-0675.json`, the 4.3 query for "address proof" with `min_score` 0.675:
 
 ```json
 {"_source": {"excludes": ["embedding_chunks*"]},
