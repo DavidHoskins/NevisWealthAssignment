@@ -92,10 +92,18 @@ level, because they write request bodies. An invalid setting stops the api
 before logging is set up, so that error is plain text. It names the
 variable but never shows its value.
 
+Every response carries an `X-Request-ID` header. A request's own
+`X-Request-ID` is kept if it is 1 to 64 letters, digits, `-` or `_` (a
+UUID qualifies); otherwise a new UUID is generated. Every log line written
+while the request is handled has that ID as `request_id`; other lines have
+`null`. uvicorn's access log is off: instead, one `Request handled` line per
+request gives `method`, `path` (never the query string), `status` and
+`duration_ms`.
+
 Every log line, uvicorn's and the libraries' included, passes through a
 redaction filter that replaces personal data and secrets it recognises by
 field name or by pattern. It can't recognise a name in free text, such as
-a search on uvicorn's access line. `LOG_REDACT_FIELDS` lists context field
+a name in a message. `LOG_REDACT_FIELDS` lists context field
 names, comma-separated, each with an optional strategy (`name:strategy`):
 
 - `mask`: an email keeps its first character and domain

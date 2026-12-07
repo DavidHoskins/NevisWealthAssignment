@@ -401,21 +401,23 @@ app. `pytestmark = pytest.mark.usefixtures("isolated_logging")`.
 
 #### Automated Verification
 
-- [ ] `make lint` passes on the new tests, apart from ruff's I001 on the
+- [x] `make lint` passes on the new tests, apart from ruff's I001 on the
       imports of the missing names (as in 0020, 0025 and 0026).
       `make typecheck` is expected to fail only on the names this ticket
       adds (`REQUEST_ID`, `add_request_id`, `app.api.middleware`).
-- [ ] `make test-unit` stops at collection on `test_logging.py`
+- [x] `make test-unit` stops at collection on `test_logging.py`
       (`ImportError` on `REQUEST_ID`) and `test_middleware.py`
       (`ModuleNotFoundError: No module named 'app.api'`), exit 2.
-- [ ] With `--continue-on-collection-errors` (through
+- [x] With `--continue-on-collection-errors` (through
       `make test-unit TOOLS='docker compose run --rm -e
       PYTEST_ADDOPTS=--continue-on-collection-errors tools'`, as in 0025),
       the same two collection errors, and every other unit test passes.
-- [ ] `make test-component` fails every test in `test_request_id.py` (no
+- [x] `make test-component` fails every test in `test_request_id.py` (no
       header, no request line), and the three tests in `test_app.py` pass.
       Any new test that passes is written up in the validation and fixed
-      before Phase 2.
+      before Phase 2. (Run with `--continue-on-collection-errors` too, since
+      `-m component` also collects the unit files; see the validation,
+      "Deviations".)
 
 ---
 
@@ -477,9 +479,9 @@ In "Configuration", after the logging paragraph:
 
 #### Automated Verification
 
-- [ ] `make check` passes: lint, typecheck, unit and component tests,
+- [x] `make check` passes: lint, typecheck, unit and component tests,
       coverage at least 90% (expected 100%). (AC5)
-- [ ] `make test-integration` passes. Nothing there should change.
+- [x] `make test-integration` passes. Nothing there should change.
 
 ---
 
@@ -530,11 +532,12 @@ stops after about 60 s idle, so each block starts with `make up` and
 
 #### Automated Verification
 
-- [ ] Each command above is recorded, before and after, with its output and
+- [x] Each command above is recorded, before and after, with its output and
       `(exit N)` in
       `meta/validations/2026-12-07-0027-request-ids-and-the-request-log-line.md`,
       with the results as stated. Any deviation is written up there and
-      pointed to from this box.
+      pointed to from this box. (No deviation in Phase 3; Phase 1 and 2
+      deviations are under "Deviations" there.)
 
 #### Manual Verification
 

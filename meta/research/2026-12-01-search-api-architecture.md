@@ -849,7 +849,7 @@ Rate limiting on creates would slow down anyone probing emails.
 ├── .env.example                # every environment variable with its default (6.7)
 ├── README.md
 ├── app/
-│   ├── main.py                 # create_app(); lifespan hook → bootstrap
+│   ├── main.py                 # create_app(); lifespan hook → bootstrap; request-ID middleware around the whole stack
 │   ├── asgi.py                 # Settings(), configure_logging(log_level), then create_app(settings); run by uvicorn
 │   ├── config.py               # Settings (pydantic-settings)
 │   ├── logging/                # JSON logging, request IDs, redaction (6.5)
@@ -1062,13 +1062,23 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
   by default. For relevance tuning in development, `LOG_REDACT_FIELDS` can
   drop `q`. It's a deliberate, visible configuration choice, never the
   default.
-- **Request ID:** the `X-Request-ID` header is accepted (validated: a UUID or
-  a short token) or generated, returned on every response, and attached to
-  every log line in the request via `contextvars`.
+- **Request ID:** the `X-Request-ID` header is accepted (validated: 1-64
+  letters, digits, `-` or `_`, so a UUID qualifies; with several headers,
+  the first) or generated as a new UUID. A rejected value is replaced and
+  never logged. The ID is set on every response, a `500` included, because
+  the middleware (`app/api/middleware.py`) wraps the whole stack, outside
+  Starlette's `ServerErrorMiddleware`. It is held in a `contextvars`
+  variable, `REQUEST_ID`, and a handler filter that runs before redaction
+  copies it into each record as `request_id`, so it goes through the
+  patterns like any context string.
 - **Request log line:** uvicorn's access log is off, because it writes the
-  query string (`?q=…`), and names in it don't match any pattern. The
-  request-ID middleware logs one line per request instead: method, path
-  without the query string, status and duration.
+  query string (`?q=…`), and names in it don't match any pattern.
+  `configure_logging` turns it off as uvicorn's `--no-access-log` does (no
+  handlers, no propagation on `uvicorn.access`), so the `Dockerfile` is
+  unchanged. The request-ID middleware logs one line per request instead, at
+  `INFO`, from logger `app.api.middleware`, event `Request handled`, with
+  `method`, `path` (without the query string), `status` (`null` if no
+  response was sent) and `duration_ms`.
 - **Tests** check redaction end to end: log a record containing personal
   data and assert that none of it reaches the output.
 
