@@ -118,12 +118,14 @@ embedding model was removed and registered again: the new model has a new
 ID, so both pipelines hold the old one. Delete both before restarting, so
 one restart recreates them.
 
-6. It creates the indices `client-emails-v1` and `documents-v1` (with
-   the two pipelines above as defaults) from the versioned mappings in
-   `app/bootstrap/resources/mappings/`. Each is created together with its
-   alias, `client-emails` or `documents`, which is the only name the api
-   uses. An index that exists is checked, not rewritten. If its alias
-   points elsewhere, or its `_meta.schema_version` differs, the api stops.
+6. It creates the indices `client-emails-v1` and `documents-v1` from the
+   versioned mappings in `app/bootstrap/resources/mappings/`. Only
+   `documents-v1` uses the two pipelines above, as its
+   `index.default_pipeline` and `index.search.default_pipeline`. Each index
+   is created together with its alias, `client-emails` or `documents`,
+   which is the only name the api uses. An index that exists is checked,
+   not rewritten. If it exists without its alias, if its alias points
+   elsewhere, or if its `_meta.schema_version` differs, the api stops.
    There are no migrations yet, so in development the fix is `make
    clean`, which deletes all data.
 
