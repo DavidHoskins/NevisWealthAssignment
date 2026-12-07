@@ -53,6 +53,31 @@ async def test_a_request_with_no_response_is_logged_without_a_status(
 
     [record] = [record for record in caplog.records if record.getMessage() == "Request handled"]
     assert vars(record)["status"] is None
+    assert all(record.getMessage() != "Unhandled error" for record in caplog.records)
+    assert REQUEST_ID.get() is None
+
+
+async def test_an_error_after_the_response_started_is_logged_and_not_raised(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def send(message: Message) -> None:
+        pass
+
+    async def inner(scope: Scope, receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 500, "headers": []})
+        await send({"type": "http.response.body", "body": b"{}"})
+        raise RuntimeError("boom")
+
+    with caplog.at_level(logging.INFO):
+        await RequestIdMiddleware(inner)(http_scope(), receive, send)
+
+    error, handled = [record for record in caplog.records if record.name == "app.api.middleware"]
+    assert error.levelno == logging.ERROR
+    assert error.getMessage() == "Unhandled error"
+    assert error.exc_info is not None
+    assert isinstance(error.exc_info[1], RuntimeError)
+    assert handled.getMessage() == "Request handled"
+    assert vars(handled)["status"] == 500
     assert REQUEST_ID.get() is None
 
 

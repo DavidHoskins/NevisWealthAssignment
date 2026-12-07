@@ -2,41 +2,19 @@ import io
 import json
 import logging
 import uuid
-from collections.abc import Callable
 from typing import Any
 
 import httpx
 import pytest
 from fastapi import FastAPI
 
-from app.config import DEFAULT_REDACT_FIELDS
-from app.logging.redaction import RedactionFilter
-from app.logging.setup import configure_logging
+from tests.component.conftest import Lines
 
 pytestmark = pytest.mark.usefixtures("isolated_logging")
 
-Lines = Callable[[], list[dict[str, Any]]]
 REQUEST_LOGGER = "app.api.middleware"
 VALID_IDS = ["3f2b8a9e-6c1d-4e5f-9a7b-1c2d3e4f5a6b", "abc_DEF-123", "a" * 64]
 INVALID_IDS = [None, "", "a" * 65, "has space", "jane.doe@neviswealth.com", "a/b", "a;b"]
-
-
-@pytest.fixture
-def output() -> io.StringIO:
-    return io.StringIO()
-
-
-@pytest.fixture
-def logs(output: io.StringIO) -> Lines:
-    configure_logging("INFO", RedactionFilter(DEFAULT_REDACT_FIELDS, None))
-    [handler] = logging.getLogger().handlers
-    assert isinstance(handler, logging.StreamHandler)
-    handler.setStream(output)
-
-    def read() -> list[dict[str, Any]]:
-        return [json.loads(line) for line in output.getvalue().splitlines()]
-
-    return read
 
 
 @pytest.fixture(params=["async", "sync"])
@@ -65,7 +43,11 @@ def raise_route(app: FastAPI) -> str:
 
 
 def request_lines(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [line for line in lines if line["logger"] == REQUEST_LOGGER]
+    return [
+        line
+        for line in lines
+        if line["logger"] == REQUEST_LOGGER and line["event"] == "Request handled"
+    ]
 
 
 @pytest.mark.parametrize("request_id", VALID_IDS)

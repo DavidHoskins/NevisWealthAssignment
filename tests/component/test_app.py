@@ -22,3 +22,4 @@ async def test_unknown_path_returns_404(client: httpx.AsyncClient) -> None:
     response = await client.get("/no-such-path")
 
     assert response.status_code == 404
+    assert response.headers["content-type"] == "application/problem+json"

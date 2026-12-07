@@ -40,6 +40,10 @@ class RequestIdMiddleware:
 
         try:
             await self.app(scope, receive, send_with_id)
+        except Exception:
+            if status is None:
+                raise
+            logger.exception("Unhandled error")
         finally:
             logger.info(
                 "Request handled",
