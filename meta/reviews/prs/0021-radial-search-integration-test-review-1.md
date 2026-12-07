@@ -1,0 +1,241 @@
+---
+date: "2026-12-07T00:00:00+00:00"
+type: pr-review
+skill: review-pr
+target: "ticket/0021-radial-search-integration-test"
+pr_number: 0021
+pr_title: "Radial Search Integration Test"
+review_number: 1
+verdict: COMMENT
+lenses: [test-coverage, correctness, code-quality, standards, documentation]
+status: complete
+---
+
+## Code Review: 0021 - Radial Search Integration Test
+
+**Verdict:** COMMENT (no critical findings; 1 major, 5 minor, 5 suggestions)
+
+The new test, `tests/integration/test_radial_search.py`, does what design 7.3 asks for. It runs 4.3's hybrid query through the `documents` alias on the real resources from `STEPS`, with the default search pipeline supplying the model ID. It starts from empty indices, so the exact-list assertions can't be disturbed by other tests' documents. `lucene_score` is the right mapping for a lucene `cosinesimil` field. The three checks are ordered so none passes vacuously: the bill coming back at 0.35 proves indexing and the pipeline work, and nothing coming back at 0.60 proves `min_score` is applied. The red run, the green run and both threshold mutants are recorded. What's left: the committed test never shows the garden notes are reachable, so their exclusion isn't shown to come from the threshold; the 0.60 control sits close to the bill's score; the test copies helpers that `test_client_mapping.py` imports; and a few wording slips in the plan, the validation record and 7.3.
+
+Architecture was skipped (one new test file, no production code). Security, usability, performance, database, compatibility, portability and safety were skipped: no input handling, interfaces, hot paths, schema, contracts, environment or destructive changes.
+
+### Cross-Cutting Themes
+
+- **Integration helpers are copied, not shared** (flagged by: standards, code-quality). `run_steps` is identical to `test_indices.py`'s, and the alias guard writes out `alias_targets` by hand. `test_client_mapping.py` (0019) imports both from `test_indices.py`. The plan's statement that "each test file has its own `run_steps`" led to the copy.
+- **The 0.60 control has a narrow margin** (flagged by: correctness, test-coverage). Lucene 0.80 is 0.011 above the bill's 0.7893. The test is deterministic on the pinned model and OpenSearch, but drift after an upgrade would fail this check and look like a radial-search regression.
+- **"No lexical match" is looser than what holds** (flagged by: correctness, documentation). "bill" matches the title, and the `english` analyzer stems "Billing" in the content to `bill`. What holds is that "utility" is in neither field and `2<75%` needs both terms. The plan's stated reason and the 7.3 wording are both slightly off.
+
+### Tradeoff Analysis
+
+- **Margin vs the ticket's example**: correctness suggests raising the control to e.g. 0.80 cosine (Lucene 0.90) for a margin like the default threshold's. The ticket gives Lucene 0.80 as the example, and a control just above the bill also shows the threshold is sharp. Either keep 0.60 and add an assertion message pointing at 0012's figures, or raise it.
+
+### Strengths
+
+- ✅ The query dict matches design 4.3 exactly (`title^2`/`content`, `2<75%`, nested `score_mode: max` neural with `min_score`), and it goes through the alias with no `model_id`, the same path the real search will take.
+- ✅ `lucene_score` names the cosine-to-Lucene conversion in one place, and the thresholds stay in cosine, the unit the setting will use. 0.60 maps exactly to 0.80.
+- ✅ Assertions compare exact lists of IDs, so an extra or missing document fails. `without_the_indices` plus `run_steps` leaves only the test's two documents in the index.
+- ✅ The check order rules out false passes, and check 3 would fail if `min_score` were ignored (nearest neighbours would return both documents).
+- ✅ The alias guard comes before any write, and the recorded red run fails at that line with a 404.
+- ✅ AC2 was checked with mounted mutants (0.9 and -0.5) that change only the threshold; both fail on the expected line and the repo file's SHA-256 is unchanged.
+- ✅ No code comments; constant names carry the meaning. Plan, validation front matter and command format match 0017 to 0020. The plan was committed alone before the implementation.
+- ✅ The validation record's figures match the code (traceback lines 91 and 100, `MIN_SIMILARITY` on line 12, 41 vs 40 integration tests), and it is open about the limits of its evidence (the `grep -c` count is supporting, the traceback is the proof).
+- ✅ Design 7.3 now names the test file and says what it checks, meeting AC3.
+
+### General Findings
+
+- 🔵 **Correctness** (suggestion): the ticket and design 7.3 say the pair shares "no lexical match with the document". "bill" matches the title and, stemmed from "Billing", the content. Where 7.3 or the plan is next touched, phrase it as "the lexical sub-query returns nothing ('utility' is in neither field, and `2<75%` needs both terms)".
+
+---
+*Review generated by /review-pr*
+
+## Inline Comments
+
+### `tests/integration/test_radial_search.py:99-101` — No check that the garden notes are reachable, so their exclusion is never shown to come from the threshold
+**Severity**: major | **Confidence**: medium | **Lens**: test-coverage
+
+🟡 **Test Coverage**
+
+The committed test never shows that the neural sub-query can find the garden notes at all. At 0.35, `== [bill["id"]]` passes the same way whether the threshold dropped the garden notes or they were never searchable, for example if ingest stopped embedding multi-chunk documents (the garden notes have 3 chunks, the bill 1) or the nested chunk vectors went missing. Only the scratch run at -0.5 in the validation record shows both documents coming back, and that run isn't in the suite.
+
+**Impact**: A later pipeline, mapping or OpenSearch change could make the garden notes unfindable and the test would stay green, so it wouldn't catch the kind of breakage 7.3 keeps it for.
+
+**Suggestion**: Add a fourth check with a permissive threshold as a positive control, making the "far below" half of AC2 part of the test. It needs no extra indexing:
+```python
+BELOW_THE_GARDEN_NOTES = -0.5
+...
+assert sorted(await found(opensearch, hybrid(QUERY, BELOW_THE_GARDEN_NOTES))) == sorted([bill["id"], garden["id"]])
+```
+
+---
+
+### `tests/integration/test_radial_search.py:8` — `run_steps` copied from `test_indices.py` instead of imported
+**Severity**: minor | **Confidence**: high | **Lens**: standards (code-quality: suggestion, lines 28-29)
+
+🔵 **Standards / Code Quality**
+
+The file imports `STEPS`, `StartupContext`, `run_startup_check` and `Settings` to rebuild `run_steps` (lines 28-29), identical in body and signature to `tests/integration/test_indices.py::run_steps`. The most recent integration file, `test_client_mapping.py` (0019), imports it: `from tests.integration.test_indices import alias_targets, client, run_steps`. The copies in `test_pipelines.py` and `test_embedding_model.py` differ because they return a value; this one doesn't.
+
+**Impact**: Two conventions for sharing integration helpers sit side by side, and a change to `StartupContext` or `run_startup_check` needs one more edit.
+
+**Suggestion**: `from tests.integration.test_indices import alias_targets, run_steps`, and drop the local `run_steps` and the `app.bootstrap.checks` / `app.config` imports.
+
+---
+
+### `tests/integration/test_radial_search.py:91` — Alias guard written out by hand instead of using `alias_targets`
+**Severity**: minor | **Confidence**: high | **Lens**: standards
+
+🔵 **Standards**
+
+`assert sorted(await opensearch.indices.get_alias(name="documents")) == ["documents-v1"]` repeats the body of `alias_targets` from `test_indices.py`. The plan itself names `alias_targets(...)` as the guard (0018), and every other guard in the suite reads `assert await alias_targets(opensearch, "documents") == ["documents-v1"]`.
+
+**Impact**: The red-run guard idiom now has two spellings, which makes it harder to spot when scanning the suite.
+
+**Suggestion**: Import `alias_targets` and use it here.
+
+---
+
+### `tests/integration/test_radial_search.py:13` — Control threshold is only 0.021 cosine above the bill's similarity
+**Severity**: minor | **Confidence**: medium | **Lens**: correctness (test-coverage: minor)
+
+🔵 **Correctness / Test Coverage**
+
+`ABOVE_THE_BILL = 0.60` (Lucene 0.80) is 0.021 cosine (0.011 Lucene) above the bill's measured 0.5787 (Lucene 0.7893). The default-threshold check has a margin of about 0.23. Any value clearly above the bill shows equally well that `min_score` is applied.
+
+**Impact**: A small embedding drift (model re-registration, ml-commons or OpenSearch upgrade, a tokenisation or chunking change) that raised the bill by more than 0.021 would fail check 3. It would look like a radial-search regression while the mechanism still works, and nothing in the failure would say it's a margin problem.
+
+**Suggestion**: Either raise the control well clear of the bill (e.g. `0.80`, Lucene 0.90), or keep 0.60 as the ticket suggests and add an assertion message on line 101, e.g. `"bill's similarity rose above ABOVE_THE_BILL; re-check 0012's figures"`.
+
+---
+
+### `meta/plans/2026-12-07-0021-radial-search-integration-test.md:108-110` — Plan misstates why the lexical sub-query misses the bill
+**Severity**: minor | **Confidence**: high | **Lens**: correctness
+
+🔵 **Correctness**
+
+The plan says `title` has only "bill" and `content` neither. But `content` uses the `english` analyzer, which stems "Billing" ("Billing period 1 to 31 March 2026") to `bill`. Both fields match "bill"; neither matches "utility". The conclusion holds (`2<75%` needs both terms, and "utility" is in no field), only the reason is wrong.
+
+**Impact**: Someone editing the bill text or the query later on the strength of this reasoning could misjudge which edits keep check 1 valid.
+
+**Suggestion**: "per field, 'utility bill' has two clauses, so `2<75%` needs both; 'bill' matches `title` and, stemmed from 'Billing', `content`, but 'utility' is in neither."
+
+---
+
+### `meta/validations/2026-12-07-0021-radial-search-integration-test.md:97-99` — `grep -c` recorded under Phase 1 but described as run in the Phase 2 script
+**Severity**: minor | **Confidence**: high | **Lens**: documentation
+
+🔵 **Documentation**
+
+The Phase 1 block ends with `grep -cE "_create|PUT |POST " $S/red.out` → `0`, while the Phase 1 result says this count was "run at the start of the Phase 2 script", and the Phase 2 block doesn't include it.
+
+**Impact**: The record exists to show each command where it ran (CLAUDE.md rule 3); a reader comparing blocks and prose finds the order doesn't match.
+
+**Suggestion**: Move the command and its output to the top of the Phase 2 block, or note above it in Phase 1 that it ran at the start of the Phase 2 script.
+
+---
+
+### `meta/plans/2026-12-07-0021-radial-search-integration-test.md:56-58` — Plan says each test file has its own `run_steps`, but `test_client_mapping.py` imports it
+**Severity**: suggestion | **Confidence**: high | **Lens**: standards
+
+🔵 **Standards**
+
+"Each test file has its own `run_steps(opensearch, ollama)`" isn't accurate: `test_client_mapping.py` imports `run_steps` and `alias_targets` from `test_indices.py`. This statement led the test to copy the helper.
+
+**Suggestion**: Say that `test_indices.py`'s helpers are reused by import, as in `test_client_mapping.py`, or keep the wording and leave the test as it is.
+
+---
+
+### `meta/research/2026-12-01-search-api-architecture.md:1168-1172` — Design 7.3 says "pairs" but the test checks one pair
+**Severity**: suggestion | **Confidence**: medium | **Lens**: documentation
+
+🔵 **Documentation**
+
+The bullet still says the test is "checked with document and query pairs well clear of the threshold". The test checks one pair ("utility bill" against the electricity bill, with the garden notes as the unrelated document), plus a control that is deliberately only 0.011 above the bill, so not "well clear".
+
+**Suggestion**: "a document and query pair well clear of the default threshold".
+
+---
+
+### `tests/integration/test_radial_search.py:99` — The lexical precondition could also pass because lexical search is broken
+**Severity**: suggestion | **Confidence**: low | **Lens**: test-coverage
+
+🔵 **Test Coverage**
+
+`found(opensearch, lexical(QUERY)) == []` would also pass if lexical matching itself stopped working (an analyzer change, `title`/`content` no longer text, `2<75%` handled differently), and the precondition would become meaningless unnoticed.
+
+**Suggestion**: Optionally add a lexical query the bill does match (e.g. `lexical("electricity bill") == [bill["id"]]`), or leave it to the 4.3 query-builder tests, since the plan ruled out other query pairs.
+
+---
+
+### `tests/integration/test_radial_search.py:93` — Garden content built inline while the bill content is a constant
+**Severity**: suggestion | **Confidence**: low | **Lens**: code-quality
+
+🔵 **Code Quality**
+
+`BILL_CONTENT` is a module constant, but the garden notes' content is `" ".join([GARDEN_PASSAGE] * 10)` in the test body, so the repetition count (which decides the chunk count) is hidden there.
+
+**Suggestion**: Define `GARDEN_CONTENT = " ".join([GARDEN_PASSAGE] * 10)` next to `GARDEN_PASSAGE`.
+
+## Per-Lens Results
+
+### Test Coverage
+
+**Summary**: The test fits its purpose: real resources, empty indices first, and checks on which documents come back rather than exact scores. The validation records a red run and two threshold mutants that fail. The main gap is the "below" side of AC2: only a scratch run shows the garden notes are searchable and dropped by the threshold.
+
+**Strengths**: exact-list assertions; deliberate isolation with `without_the_indices`; alias guard before any write, confirmed by the red run; AC2 checked with mounted mutants and an unchanged SHA-256; check 3 a lasting control that `min_score` is applied; one test with three ordered checks avoids embedding three times.
+
+**Comments**:
+- `tests/integration/test_radial_search.py:99-101` (major, medium): no check that the garden notes are reachable.
+- `tests/integration/test_radial_search.py:99` (suggestion, low): the lexical precondition could pass if lexical search broke.
+
+**General Findings**:
+- minor: the 0.60 control is only 0.011 Lucene above the bill's score; an assertion message would make a drift failure easier to diagnose (merged into the `:13` comment).
+
+### Correctness
+
+**Summary**: The logic is correct. `(1 + cos) / 2` is the right mapping, the query matches 4.3, it goes through the alias so the default pipeline supplies the model ID, and the assertion order rules out false passes. Two minor points: the control's narrow margin and the plan's wrong reason for the lexical miss.
+
+**Strengths**: correct `lucene_score`, and 0.60 maps exactly to 0.8; the default pipeline is covered; check order rules out vacuous passes; check 3 fails if `min_score` is ignored; isolation protects against `test_indices.py`'s "Quarterly energy statement"; the alias guard precedes writes.
+
+**Comments**:
+- `tests/integration/test_radial_search.py:13` (minor, medium): control threshold 0.021 cosine above the bill.
+- `meta/plans/2026-12-07-0021-radial-search-integration-test.md:108-110` (minor, high): plan misstates why the lexical sub-query misses (agent anchored it at 192-194; corrected to the plan's actual lines).
+
+**General Findings**:
+- suggestion: "no lexical match" in the ticket and 7.3 is looser than what holds.
+
+### Code Quality
+
+**Summary**: Small, readable, follows `tests/integration` patterns. Helpers are small, pure and well named; constants carry the figures. Only a copied `run_steps` and a small readability tweak.
+
+**Strengths**: `hybrid()` reuses `lexical()`, so the same clause is checked alone and inside hybrid; `lucene_score()` names the conversion once; `found()` returns IDs so assertions read as behaviour; structure matches `test_indices.py`; one test with three checks is pragmatic.
+
+**Comments**:
+- `tests/integration/test_radial_search.py:28-29` (suggestion, medium): `run_steps` duplicated again (merged into the `:8` comment).
+- `tests/integration/test_radial_search.py:93` (suggestion, low): garden content built inline.
+
+**General Findings**: none.
+
+### Standards
+
+**Summary**: Follows the project rules: no comments, red run through `make` before the resources existed, checks recorded in `meta/validations/` with exit codes, own ticket branch, plan committed alone first, front matter matches earlier files. One convention gap: `run_steps` and the alias guard are copied where `test_client_mapping.py` imports them, and the plan's claim about `run_steps` is inaccurate.
+
+**Strengths**: no code comments; descriptive test name and file name matching 7.3; shared fixture and `refresh: wait_for` pattern reused; validation and plan format match 0017 to 0020; commit history follows rule 6.
+
+**Comments**:
+- `tests/integration/test_radial_search.py:8` (minor, high): `run_steps` copied instead of imported.
+- `tests/integration/test_radial_search.py:91` (minor, high): alias guard written by hand.
+- `meta/plans/2026-12-07-0021-radial-search-integration-test.md:56-58` (suggestion, high): plan's `run_steps` claim is inaccurate (agent anchored it at 63-67; corrected to the plan's actual lines).
+
+**General Findings**: none.
+
+### Documentation
+
+**Summary**: Accurate and consistent with the test. 7.3 names the file and describes it correctly; every number checked in the validation record matches the test; the plan's ticks are backed by recorded commands. Two small issues: one command recorded in the wrong phase, and "pairs" in 7.3.
+
+**Strengths**: 7.3 meets AC3; the validation's line numbers and SHA-256 can be checked against the code; the record is open about the limits of its evidence; the test constants match 0012's notes word for word and the plan's figures add up; "41 passed (40 before)" matches 0020's record.
+
+**Comments**:
+- `meta/validations/2026-12-07-0021-radial-search-integration-test.md:97-99` (minor, high): `grep -c` recorded in Phase 1 but described as run in Phase 2.
+- `meta/research/2026-12-01-search-api-architecture.md:1168-1172` (suggestion, medium): "pairs" but one pair is checked.
+
+**General Findings**: none.
