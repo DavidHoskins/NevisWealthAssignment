@@ -165,12 +165,24 @@ unexpected state stops startup with a clear error (exit non-zero).
 | # | Resource | Missing → | Exists → | Unexpected state → fail |
 |---|---|---|---|---|
 | 1 | OpenSearch reachable (in deployment: over TLS verified against our CA, with the app user), cluster `yellow`+ | bounded retry with backoff, then fail | continue | never becomes healthy; TLS or authentication failure (fails immediately, no retry) |
-| 2 | Cluster setting: ML Commons `only_run_on_ml_node=false` | set it | leave as-is | set to `true` (transient or persistent): fail, the app doesn't overwrite it |
+| 2 | Cluster settings: ML Commons `only_run_on_ml_node=false`; `action.auto_create_index` denying our names (`-<alias>*` for each mapping file, then `+*`) | set it | leave it as-is when it has the expected value | auto-create: an older list in the app's own form (only `-<name>*` entries, then `+*`) is rewritten to the expected list in the same scope, logging both; any other value of either setting (transient or persistent): fail; the app doesn't overwrite it; the error gives the value to set |
 | 3 | Embedding model, looked up by exact name. It must be `TORCH_SCRIPT` with `model_content_hash_value` equal to `EMBEDDING_MODEL_CONTENT_HASH` (the hash in the pretrained model's `config.json` for `EMBEDDING_MODEL_VERSION`), since ML Commons' `model_version` is its own counter | register (name, version, `TORCH_SCRIPT`), confirm the hash, deploy, polling each task | `DEPLOYED` → use it; `REGISTERED` or `UNDEPLOYED` → deploy; `REGISTERING` or `DEPLOYING` (ML Commons redeploys by itself after a restart) → wait until it settles | register/deploy task `FAILED`, or a timeout; another hash or format; any other state; more than one model with the name |
 | 4 | Ingest pipeline `documents-ingest` | create, with the deployed model ID filled in | check the version and the model ID; leave it untouched | another version, or another model ID (the model was registered again): fail; the error gives the DELETE that lets the next start recreate it |
 | 5 | Search pipeline `documents-hybrid` | create, with the deployed model ID filled in | check the version and the model ID; leave it untouched | another version, or another model ID (the model was registered again): fail; the error gives the DELETE that lets the next start recreate it |
-| 6 | Indices `*-v1` and their aliases `clients`, `documents`, `client-emails` | create the index from its versioned mapping, then the alias | check that the alias points at the expected version and `_meta.schema_version` matches | version mismatch (needs a migration/reindex) |
+| 6 | Indices `*-v1` and their aliases `clients`, `documents`, `client-emails` | create the index from its versioned mapping, with its alias in the same request | check that the alias points at exactly the expected index and `_meta.schema_version` matches; leave both untouched | the alias on another index (or on more than one), another schema version, or the index without its alias: fail; no migrations yet, so `make clean` in development |
 | 7 | Ollama reachable, summary model present | download it with `POST /api/pull`, with a bounded timeout and logged progress | continue | unreachable, or the download fails or times out |
+
+- **Why auto-create is restricted:** a write to an alias that doesn't
+  exist yet would otherwise create a plain index with dynamic mappings in
+  its place. That index then blocks the alias
+  (`invalid_alias_name_exception`), and the data skips the pipelines.
+  Denying our names makes that write fail with 404 instead (ADR-0008).
+  Other names, including system and plugin indices, keep auto-creation.
+  When a mapping file is added (0019's `clients`), the expected list
+  changes. A cluster holding the old list, which is in the app's own form,
+  has it rewritten at the next start with a log line, so no manual step is
+  needed. A value in any other form (`true`, `false`, a foreign pattern)
+  was set by someone else, and it stops startup instead. Checked in 0018.
 
 - **Versioning:** each pipeline and index carries a schema version: index
   mappings in `_meta.schema_version`, pipelines in their `version` field
@@ -189,7 +201,9 @@ unexpected state stops startup with a clear error (exit non-zero).
   download fails, startup fails.
 - **Concurrent starts:** creates are written so that "already exists"
   responses are fine. An index-create race is resolved by re-reading and
-  checking the version. Registering the model twice in a race is possible
+  checking the version (creating an index that exists answers 400
+  `resource_already_exists_exception`; the index and its alias are created
+  in one request, so the re-read finds both; checked in 0018). Registering the model twice in a race is possible
   with several replicas; it leaves two models with the name, and the next
   start fails until one is deleted (decided in 0016). Pipelines have no
   create-only call: a race writes the same definition twice, with the same
@@ -836,7 +850,9 @@ Rate limiting on creates would slow down anyone probing emails.
 │   ├── summarizer/             # Summarizer protocol + OllamaSummarizer
 │   └── bootstrap/
 │       ├── checks.py           # check-then-initialise steps (1.2)
+│       ├── indices.py          # the mapping files: found by name and version, index and alias names
 │       ├── pipelines.py        # the pipeline files: fill in the model ID, read back version and model ID
+│       ├── versioned.py        # shared naming and loading of the versioned JSON files
 │       └── resources/          # versioned JSON: mappings/*.v1.json, pipelines/*.v1.json
 ├── docker-compose.deploy.yml   # deployment override: OpenSearch security on (8.5)
 ├── opensearch/security/        # security plugin config for deployment; internal_users.yml generated, git-ignored
@@ -1333,7 +1349,7 @@ its TLS private keys ship publicly in the image.
      `client-emails*`: read, write, create index, manage aliases, view
      mappings and settings
    - **Cluster permissions:** only what the startup check needs: cluster
-     health, reading and updating the ML Commons setting it applies (1.2, row 2),
+     health, reading and updating the cluster settings it applies (1.2, row 2),
      registering, deploying and reading ML models and tasks, getting and
      putting ingest and search pipelines
    - **Nothing else:** no access to other indices, the security index or

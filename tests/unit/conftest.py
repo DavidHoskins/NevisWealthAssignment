@@ -18,6 +18,8 @@ def fake_cluster(monkeypatch: pytest.MonkeyPatch) -> FakeClusterFactory:
         monkeypatch.setattr(client.ingest, "put_pipeline", cluster.ingest.put)
         monkeypatch.setattr(client.search_pipeline, "get", cluster.search_pipeline.get)
         monkeypatch.setattr(client.search_pipeline, "put", cluster.search_pipeline.put)
+        monkeypatch.setattr(client.indices, "get", cluster.indices.get)
+        monkeypatch.setattr(client.indices, "create", cluster.indices.create)
         monkeypatch.setattr(client, "close", cluster.close)
         return cluster
 

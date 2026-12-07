@@ -16,20 +16,27 @@ from opensearchpy import ConnectionError as OpenSearchConnectionError
 
 from app.bootstrap import checks
 from app.bootstrap.checks import (
+    AUTO_CREATE_SETTING,
     ML_NODE_SETTING,
     NotReady,
     StartupCheckError,
     StartupContext,
     Step,
+    ensure_auto_create_setting,
+    ensure_cluster_settings,
     ensure_embedding_model,
+    ensure_index,
+    ensure_indices,
     ensure_ingest_pipeline,
     ensure_ml_node_setting,
     ensure_search_pipeline,
     poll_until,
+    request,
     retry_delays,
     run_startup_check,
     wait_for_cluster_health,
 )
+from app.bootstrap.indices import MAPPINGS, IndexMapping
 from app.bootstrap.pipelines import INGEST_PIPELINE, SEARCH_PIPELINE, Pipeline
 from app.config import Settings
 from tests.unit.fakes import (
@@ -40,6 +47,7 @@ from tests.unit.fakes import (
     FakeCluster,
     FakeClusterFactory,
     FakePipelines,
+    answer,
     model,
 )
 
@@ -246,10 +254,11 @@ async def test_run_startup_check_stops_at_the_first_failing_step(
 def test_the_steps_follow_the_design_order() -> None:
     assert (
         wait_for_cluster_health,
-        ensure_ml_node_setting,
+        ensure_cluster_settings,
         ensure_embedding_model,
         ensure_ingest_pipeline,
         ensure_search_pipeline,
+        ensure_indices,
     ) == checks.STEPS
 
 
@@ -821,5 +830,340 @@ async def test_an_opensearch_error_while_creating_a_pipeline_stops_startup(
 
     with pytest.raises(StartupCheckError, match=r"create the ingest pipeline.*400") as raised:
         await run_pipeline_step(ensure_ingest_pipeline, cluster, short_timeout)
+
+    assert raised.value.__cause__ is error
+
+
+EXPECTED = "-client-emails*,-documents*,+*"
+
+
+async def set_auto_create(cluster: FakeCluster, settings: Settings) -> None:
+    await ensure_auto_create_setting(StartupContext(settings, cluster.client))
+
+
+async def test_the_auto_create_setting_is_set_when_missing(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings, logs: pytest.LogCaptureFixture
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.settings = {"persistent": {}, "transient": {}}
+
+    await set_auto_create(cluster, short_timeout)
+
+    assert cluster.settings_writes == [{"persistent": {AUTO_CREATE_SETTING: EXPECTED}}]
+    assert f"Set cluster setting {AUTO_CREATE_SETTING} to {EXPECTED}" in records(logs, logging.INFO)
+
+
+@pytest.mark.parametrize("scope", ["persistent", "transient"])
+async def test_the_auto_create_setting_already_expected_is_not_written(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    logs: pytest.LogCaptureFixture,
+    scope: str,
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.settings = {"persistent": {}, "transient": {}}
+    cluster.settings[scope][AUTO_CREATE_SETTING] = EXPECTED
+
+    await set_auto_create(cluster, short_timeout)
+
+    assert cluster.settings_writes == []
+    assert f"Cluster setting {AUTO_CREATE_SETTING} is already {EXPECTED}" in records(
+        logs, logging.INFO
+    )
+
+
+@pytest.mark.parametrize(
+    ("scope", "old"),
+    [("persistent", "-client-emails*,+*"), ("transient", "-documents*,+*"), ("persistent", "+*")],
+    ids=["persistent-older-list", "transient-older-list", "persistent-allow-all"],
+)
+async def test_an_older_app_list_is_rewritten_in_its_scope_and_logged(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    logs: pytest.LogCaptureFixture,
+    scope: str,
+    old: str,
+) -> None:
+    cluster = fake_cluster("green")
+    other = "transient" if scope == "persistent" else "persistent"
+    cluster.settings = {scope: {AUTO_CREATE_SETTING: old}, other: {}}
+
+    await set_auto_create(cluster, short_timeout)
+
+    assert cluster.settings_writes == [{scope: {AUTO_CREATE_SETTING: EXPECTED}}]
+    assert cluster.settings[scope] == {AUTO_CREATE_SETTING: EXPECTED}
+    assert cluster.settings[other] == {}
+    assert (
+        f"Rewrote cluster setting {AUTO_CREATE_SETTING} ({scope}) from {old} to {EXPECTED}"
+        in records(logs, logging.INFO)
+    )
+
+
+@pytest.mark.parametrize(
+    ("settings", "found"),
+    [
+        ({"persistent": {AUTO_CREATE_SETTING: "true"}, "transient": {}}, "true"),
+        ({"persistent": {}, "transient": {AUTO_CREATE_SETTING: "false"}}, "false"),
+        (
+            {"persistent": {AUTO_CREATE_SETTING: "-documents*,+logs-*"}, "transient": {}},
+            "-documents*,+logs-*",
+        ),
+        (
+            {"persistent": {AUTO_CREATE_SETTING: "+*,-documents*"}, "transient": {}},
+            "+*,-documents*",
+        ),
+        ({"persistent": {AUTO_CREATE_SETTING: "-documents*"}, "transient": {}}, "-documents*"),
+        (
+            {
+                "persistent": {AUTO_CREATE_SETTING: EXPECTED},
+                "transient": {AUTO_CREATE_SETTING: "true"},
+            },
+            "true",
+        ),
+    ],
+    ids=[
+        "persistent-true",
+        "transient-false",
+        "foreign-allow",
+        "allow-first",
+        "no-final-allow",
+        "transient-over-persistent",
+    ],
+)
+async def test_another_auto_create_setting_stops_startup(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    settings: dict[str, dict[str, str]],
+    found: str,
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.settings = settings
+
+    with pytest.raises(StartupCheckError) as raised:
+        await set_auto_create(cluster, short_timeout)
+
+    message = str(raised.value)
+    assert AUTO_CREATE_SETTING in message
+    assert f"is {found};" in message
+    assert EXPECTED in message
+    assert cluster.settings_writes == []
+
+
+async def test_the_cluster_settings_step_sets_both_settings_when_missing(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.settings = {"persistent": {}, "transient": {}}
+
+    await ensure_cluster_settings(StartupContext(short_timeout, cluster.client))
+
+    assert cluster.settings_writes == [
+        {"persistent": {ML_NODE_SETTING: False}},
+        {"persistent": {AUTO_CREATE_SETTING: EXPECTED}},
+    ]
+
+
+@pytest.mark.parametrize("missing_ok", [False, True])
+async def test_request_fails_on_a_404_unless_missing_ok(missing_ok: bool) -> None:
+    call = answer(NotFoundError(404, "index_not_found_exception", {}))
+
+    if missing_ok:
+        assert await request("read it", call, missing_ok=True) is None
+    else:
+        with pytest.raises(StartupCheckError, match="HTTP 404"):
+            await request("read it", call)
+
+
+@pytest.mark.parametrize("exists_ok", [False, True])
+async def test_request_fails_on_already_exists_unless_exists_ok(exists_ok: bool) -> None:
+    call = answer(RequestError(400, "resource_already_exists_exception", {}))
+
+    if exists_ok:
+        assert await request("create it", call, exists_ok=True) is None
+    else:
+        with pytest.raises(StartupCheckError, match="HTTP 400"):
+            await request("create it", call)
+
+
+INDEX_CASES = pytest.mark.parametrize(
+    "mapping", MAPPINGS, ids=[mapping.alias for mapping in MAPPINGS]
+)
+DOCUMENTS = IndexMapping("documents", 1)
+
+
+def index_body(
+    mapping: IndexMapping, schema_version: int | None = 1, *, with_alias: bool = True
+) -> dict[str, Any]:
+    body = mapping.definition()
+    if not with_alias:
+        body["aliases"] = {}
+    if schema_version is None:
+        del body["mappings"]["_meta"]
+    else:
+        body["mappings"]["_meta"]["schema_version"] = schema_version
+    return body
+
+
+async def run_indices_step(cluster: FakeCluster, settings: Settings) -> None:
+    await ensure_indices(StartupContext(settings, cluster.client))
+
+
+async def run_index_step(cluster: FakeCluster, settings: Settings, mapping: IndexMapping) -> None:
+    await ensure_index(StartupContext(settings, cluster.client), mapping)
+
+
+async def test_missing_indices_are_created_with_their_aliases(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings, logs: pytest.LogCaptureFixture
+) -> None:
+    cluster = fake_cluster("green")
+
+    await run_indices_step(cluster, short_timeout)
+
+    assert cluster.indices.created == [
+        (mapping.index, mapping.definition()) for mapping in MAPPINGS
+    ]
+    info = records(logs, logging.INFO)
+    for mapping in MAPPINGS:
+        assert (
+            f"Created index {mapping.index} with alias {mapping.alias} at schema version 1" in info
+        )
+
+
+async def test_indices_behind_their_aliases_at_the_expected_version_are_left_untouched(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings, logs: pytest.LogCaptureFixture
+) -> None:
+    cluster = fake_cluster("green")
+    for mapping in MAPPINGS:
+        cluster.indices.add(mapping.index, mapping.definition())
+
+    await run_indices_step(cluster, short_timeout)
+
+    assert cluster.indices.created == []
+    assert cluster.indices.reads == ["client-emails", "documents"]
+    info = records(logs, logging.INFO)
+    for mapping in MAPPINGS:
+        assert (
+            f"Found index {mapping.index} behind alias {mapping.alias} at schema version 1" in info
+        )
+
+
+@INDEX_CASES
+@pytest.mark.parametrize("state", ["other-version", "two-indices", "plain-index"])
+async def test_an_alias_that_resolves_elsewhere_stops_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings, mapping: IndexMapping, state: str
+) -> None:
+    cluster = fake_cluster("green")
+    alias = mapping.alias
+    if state == "plain-index":
+        found = [alias]
+        cluster.indices.add(alias, index_body(mapping, with_alias=False))
+    else:
+        found = [f"{alias}-v2"] if state == "other-version" else [f"{alias}-v1", f"{alias}-v2"]
+        for name in found:
+            cluster.indices.add(name, index_body(mapping))
+
+    with pytest.raises(StartupCheckError) as raised:
+        await run_index_step(cluster, short_timeout, mapping)
+
+    message = str(raised.value)
+    assert alias in message
+    assert all(name in message for name in found)
+    assert f"{alias}-v1" in message
+    assert "make clean" in message
+    assert cluster.indices.created == []
+
+
+@INDEX_CASES
+@pytest.mark.parametrize("schema_version", [2, None], ids=["version-2", "no-version"])
+async def test_an_index_at_another_schema_version_stops_startup(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    mapping: IndexMapping,
+    schema_version: int | None,
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.indices.add(mapping.index, index_body(mapping, schema_version))
+
+    with pytest.raises(StartupCheckError) as raised:
+        await run_index_step(cluster, short_timeout, mapping)
+
+    message = str(raised.value)
+    assert f"{mapping.alias}-v1" in message
+    assert ("schema version 2" if schema_version else "no schema version") in message
+    assert "expected 1" in message
+    assert "make clean" in message
+    assert cluster.indices.created == []
+
+
+async def test_an_index_created_by_a_racing_start_is_read_again_and_checked(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings, logs: pytest.LogCaptureFixture
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.indices.created_elsewhere[DOCUMENTS.index] = DOCUMENTS.definition()
+
+    await run_index_step(cluster, short_timeout, DOCUMENTS)
+
+    assert cluster.indices.created == []
+    assert cluster.indices.reads == ["documents", "documents"]
+    info = records(logs, logging.INFO)
+    again = next(
+        position
+        for position, message in enumerate(info)
+        if "already exists" in message and "reading it again" in message
+    )
+    assert info.index("Found index documents-v1 behind alias documents at schema version 1") > again
+
+
+async def test_an_index_created_by_a_racing_start_at_another_version_stops_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.indices.created_elsewhere[DOCUMENTS.index] = index_body(DOCUMENTS, 2)
+
+    with pytest.raises(StartupCheckError, match=r"documents-v1.*schema version 2.*expected 1"):
+        await run_index_step(cluster, short_timeout, DOCUMENTS)
+
+    assert cluster.indices.created == []
+
+
+async def test_an_index_that_exists_without_its_alias_stops_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.indices.add(DOCUMENTS.index, index_body(DOCUMENTS, with_alias=False))
+
+    with pytest.raises(StartupCheckError) as raised:
+        await run_index_step(cluster, short_timeout, DOCUMENTS)
+
+    message = str(raised.value)
+    assert "documents-v1" in message
+    assert "alias documents" in message
+    assert "_aliases" in message
+    assert len(cluster.indices.reads) == 2
+    assert cluster.indices.created == []
+
+
+async def test_an_opensearch_error_while_reading_an_alias_stops_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    error = TransportError(500, "internal_server_error", {})
+    cluster.errors["indices.get"] = error
+
+    with pytest.raises(StartupCheckError, match=r"read the alias client-emails.*500") as raised:
+        await run_indices_step(cluster, short_timeout)
+
+    assert raised.value.__cause__ is error
+
+
+async def test_an_opensearch_error_while_creating_an_index_stops_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    error = RequestError(400, "mapper_parsing_exception", {})
+    cluster.errors["indices.create"] = error
+
+    with pytest.raises(StartupCheckError, match=r"create index client-emails-v1.*400") as raised:
+        await run_indices_step(cluster, short_timeout)
 
     assert raised.value.__cause__ is error

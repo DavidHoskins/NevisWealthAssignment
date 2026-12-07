@@ -4,7 +4,7 @@ title: "Index Bootstrap with Aliases: Documents and Client Emails"
 date: "2026-12-06T17:07:55+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0011"
 tags: [bootstrap, opensearch, mappings]
@@ -13,7 +13,7 @@ tags: [bootstrap, opensearch, mappings]
 # 0018: Index Bootstrap with Aliases: Documents and Client Emails
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -47,15 +47,15 @@ an alias swap (2.0, 2.2). `client-emails` enforces email uniqueness with
 
 ## Acceptance Criteria
 
-- [ ] Given an empty cluster, both indices and aliases are created and the
+- [x] Given an empty cluster, both indices and aliases are created and the
       cluster is `green` (integration).
-- [ ] A second run creates nothing; index UUIDs are unchanged (integration).
-- [ ] Given an alias pointing elsewhere, or a different `schema_version`,
+- [x] A second run creates nothing; index UUIDs are unchanged (integration).
+- [x] Given an alias pointing elsewhere, or a different `schema_version`,
       startup fails (unit).
-- [ ] A document saved through the `documents` alias gets `embedding_chunks`
+- [x] A document saved through the `documents` alias gets `embedding_chunks`
       and `embedding_chunks_vector`; a field outside the mapping is rejected
       (integration).
-- [ ] A second `_create` with the same `client-emails` ID gets a conflict
+- [x] A second `_create` with the same `client-emails` ID gets a conflict
       (integration).
 
 ## Open Questions

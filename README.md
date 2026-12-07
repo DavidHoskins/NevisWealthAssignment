@@ -81,8 +81,17 @@ Before it serves, the api checks the services it depends on, in order:
    report `yellow` or `green`, logging each attempt, and stops if it
    doesn't. Only connection errors and HTTP 5xx are retried; any other HTTP
    error stops it at once.
-2. It sets the cluster setting `plugins.ml_commons.only_run_on_ml_node` to
-   `false` if it's missing, and stops if someone set it to `true`.
+2. It sets the cluster setting `plugins.ml_commons.only_run_on_ml_node`
+   to `false`, and `action.auto_create_index` to
+   `-client-emails*,-documents*,+*`, if either is missing. The second
+   setting means a write to one of the api's alias or index names that
+   doesn't exist fails, instead of quietly creating an index in its
+   place. Every other name, such as plugin indices, can still be created
+   on first write. The list is built from the mapping files. If the
+   cluster holds an older list in the same form (only `-<name>*` entries,
+   then `+*`), for example after a mapping file was added, it's rewritten
+   to the new list and the log shows both. Any other value of either
+   setting stops the api, and the error says what to set.
 3. It finds the embedding model by `EMBEDDING_MODEL_NAME`, and registers
    and deploys it if needed (about 40 s and a 90 MB download on first
    start; `make logs` shows each task). It confirms the model is the
@@ -108,6 +117,17 @@ lets the next start recreate it. That happens, for example, after the
 embedding model was removed and registered again: the new model has a new
 ID, so both pipelines hold the old one. Delete both before restarting, so
 one restart recreates them.
+
+6. It creates the indices `client-emails-v1` and `documents-v1` from the
+   versioned mappings in `app/bootstrap/resources/mappings/`. Only
+   `documents-v1` uses the two pipelines above, as its
+   `index.default_pipeline` and `index.search.default_pipeline`. Each index
+   is created together with its alias, `client-emails` or `documents`,
+   which is the only name the api uses. An index that exists is checked,
+   not rewritten. If it exists without its alias, if its alias points
+   elsewhere, or if its `_meta.schema_version` differs, the api stops.
+   There are no migrations yet, so in development the fix is `make
+   clean`, which deletes all data.
 
 To change the embedding model, change `EMBEDDING_MODEL_NAME`,
 `EMBEDDING_MODEL_VERSION` and `EMBEDDING_MODEL_CONTENT_HASH` together (the
