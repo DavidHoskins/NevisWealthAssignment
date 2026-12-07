@@ -7,10 +7,9 @@ from opensearchpy import AsyncOpenSearch
 from app.bootstrap.checks import (
     ML_NODE_SETTING,
     STEPS,
-    NotReady,
     StartupContext,
-    poll_until,
     run_startup_check,
+    wait_for_model,
 )
 from app.config import Settings
 
@@ -57,17 +56,6 @@ async def run_steps(opensearch: AsyncOpenSearch) -> StartupContext:
     return context
 
 
-async def wait_until_deployed(opensearch: AsyncOpenSearch, model_id: str | None) -> None:
-    async def settled() -> None:
-        model = await opensearch.plugins.ml.get_model(model_id=model_id)
-        if model["model_state"] == "DEPLOYING":
-            raise NotReady("model DEPLOYING")
-
-    await poll_until(
-        settled, subject=f"Model {model_id}", goal="settle", within=10, level=logging.DEBUG
-    )
-
-
 def messages(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [record.getMessage() for record in caplog.records if record.name == LOGGER]
 
@@ -79,16 +67,17 @@ async def test_an_empty_cluster_gets_the_setting_and_a_deployed_model(
     caplog.set_level(logging.INFO, logger=LOGGER)
 
     context = await run_steps(opensearch)
+    logged = [message.lower() for message in messages(caplog)]
 
     settings = await opensearch.cluster.get_settings(params={"flat_settings": "true"})
     assert settings["persistent"][ML_NODE_SETTING] == "false"
-    await wait_until_deployed(opensearch, context.embedding_model_id)
+    assert context.embedding_model_id
+    await wait_for_model(context, context.embedding_model_id)
     models = await configured_models(opensearch)
     assert list(models) == [context.embedding_model_id]
     [found] = models.values()
     assert found["model_state"] == "DEPLOYED"
     assert found["model_content_hash_value"] == Settings().embedding_model_content_hash
-    logged = [message.lower() for message in messages(caplog)]
     assert any(message.startswith("set") and ML_NODE_SETTING in message for message in logged)
     assert any("registering" in message for message in logged)
     assert any("deploying" in message for message in logged)

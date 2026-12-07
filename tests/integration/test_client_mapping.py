@@ -1,28 +1,10 @@
 import re
-from collections.abc import Callable
 from typing import Any
-from uuid import uuid4
 
 import pytest
 from opensearchpy import AsyncOpenSearch
 
-from tests.integration.test_indices import alias_targets, run_steps
-
-EMAIL_TRIGRAMS = [
-    "joh",
-    "ohn",
-    "doe",
-    "nev",
-    "evi",
-    "vis",
-    "isw",
-    "swe",
-    "wea",
-    "eal",
-    "alt",
-    "lth",
-    "com",
-]
+from tests.integration.test_indices import alias_targets, client, run_steps
 
 
 async def clients_alias(opensearch: AsyncOpenSearch) -> None:
@@ -38,17 +20,8 @@ async def analyze(opensearch: AsyncOpenSearch, analyzer: str, text: str) -> list
 
 
 async def save_client(opensearch: AsyncOpenSearch) -> dict[str, Any]:
-    body = {
-        "id": str(uuid4()),
-        "first_name": "John",
-        "last_name": "Doe",
-        "email": f"john.doe.{uuid4().hex}@NevisWealth.com",
-        "description": "Plans retirement and invests for the long term.",
-        "social_links": ["https://www.linkedin.com/in/johndoe"],
-    }
-    await opensearch.create(
-        index="clients", id=body["id"], body=body, params={"refresh": "wait_for"}
-    )
+    body = client() | {"description": "Plans retirement and invests for the long term."}
+    await opensearch.create(index="clients", id=body["id"], body=body, params={"refresh": "true"})
     return body
 
 
@@ -91,7 +64,25 @@ async def hit_ids(opensearch: AsyncOpenSearch, query: dict[str, Any], client_id:
         ("name_text", "José", ["jose"]),
         ("name_prefix", "José", ["jo", "jos", "jose"]),
         ("trigram", "neviswealth", ["nev", "evi", "vis", "isw", "swe", "wea", "eal", "alt", "lth"]),
-        ("trigram", "john.doe@neviswealth.com", EMAIL_TRIGRAMS),
+        (
+            "trigram",
+            "john.doe@neviswealth.com",
+            [
+                "joh",
+                "ohn",
+                "doe",
+                "nev",
+                "evi",
+                "vis",
+                "isw",
+                "swe",
+                "wea",
+                "eal",
+                "alt",
+                "lth",
+                "com",
+            ],
+        ),
     ],
     ids=[
         "email_parts",
@@ -114,26 +105,24 @@ async def test_each_analyzer_gives_the_design_example(
 async def test_trigram_fragments_stay_inside_words(opensearch: AsyncOpenSearch) -> None:
     await clients_alias(opensearch)
 
-    email = await analyze(opensearch, "trigram", "john.doe@neviswealth.com")
-    name = await analyze(opensearch, "trigram", "Mary-Jane O'Brien")
+    tokens = await analyze(opensearch, "trigram", "Mary-Jane O'Brien")
 
-    assert email == EMAIL_TRIGRAMS
-    assert name
-    assert all(re.fullmatch(r"[a-z0-9]{3}", token) for token in email + name)
+    assert tokens
+    assert all(re.fullmatch(r"[a-z0-9]{3}", token) for token in tokens)
 
 
 @pytest.mark.parametrize(
     "query",
     [
-        lambda email: {"match": {"full_name": {"query": "John Doe", "operator": "and"}}},
-        lambda email: {"term": {"email": email.upper()}},
-        lambda email: {"match": {"email.parts": "NevisWealth"}},
-        lambda email: {"match": {"email.prefix": "nevisw"}},
-        lambda email: {"match": {"email.trigram": {"query": "wealth", "operator": "and"}}},
-        lambda email: {"match": {"full_name.prefix": "jo"}},
-        lambda email: {"match": {"full_name.trigram": {"query": "ohn", "operator": "and"}}},
-        lambda email: {"match": {"description": "retirement planning"}},
-        lambda email: {"match": {"social_links": "johndoe"}},
+        {"match": {"full_name": {"query": "John Doe", "operator": "and"}}},
+        {"term": {"email": "JOHN.DOE@NEVISWEALTH.COM"}},
+        {"match": {"email.parts": "NevisWealth"}},
+        {"match": {"email.prefix": "nevisw"}},
+        {"match": {"email.trigram": {"query": "wealth", "operator": "and"}}},
+        {"match": {"full_name.prefix": "jo"}},
+        {"match": {"full_name.trigram": {"query": "ohn", "operator": "and"}}},
+        {"match": {"description": "retirement planning"}},
+        {"match": {"social_links": "johndoe"}},
     ],
     ids=[
         "full_name",
@@ -148,12 +137,12 @@ async def test_trigram_fragments_stay_inside_words(opensearch: AsyncOpenSearch) 
     ],
 )
 async def test_a_saved_client_is_found_through_each_field(
-    opensearch: AsyncOpenSearch, query: Callable[[str], dict[str, Any]]
+    opensearch: AsyncOpenSearch, query: dict[str, Any]
 ) -> None:
     await clients_alias(opensearch)
     body = await save_client(opensearch)
 
-    assert await hit_ids(opensearch, query(body["email"]), body["id"]) == [body["id"]]
+    assert await hit_ids(opensearch, query, body["id"]) == [body["id"]]
 
 
 @pytest.mark.parametrize(

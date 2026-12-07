@@ -185,12 +185,6 @@ def test_find_mappings_fails_on_two_files_for_one_alias(tmp_path: Path) -> None:
     assert "make clean" in message
 
 
-def test_each_alias_has_one_mapping_file() -> None:
-    aliases = [mapping.alias for mapping in MAPPINGS]
-
-    assert len(aliases) == len(set(aliases))
-
-
 @EACH_MAPPING
 def test_each_mapping_has_the_common_settings_and_its_version(mapping: IndexMapping) -> None:
     template = mapping.template()
