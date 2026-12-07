@@ -19,6 +19,26 @@ merge it, and ask the user only at the gates:
 Decide everything else yourself, taking the recommended option, and list
 what you decided in the summary. Agents edit files; you don't.
 
+## Unattended mode
+
+When the user asks for an unattended run, there are no gates. At each gate,
+take the recommended option yourself and carry on through the stages, ticket
+after ticket and build step after build step, until the design's build
+order is finished.
+
+- Each gate decision goes in `meta/notes/unattended-run-log.md`, one entry
+  per ticket: what was approved, the decisions taken for the user (design
+  direction, questions a ticket reserves for the user, open questions), and
+  anything left open. Commit the log with each merge.
+- A decision that changes the design's direction is still taken, and is
+  marked `REVIEW` in the log so the user can reverse it.
+- Stop only when no safe way forward exists: round 3 of review still has
+  `critical` or `major` findings, `make check` fails on `master`, or the
+  stack can't be brought up. Leave the branch as it is, log why, and end
+  with the summary.
+- At the end, give one summary covering every ticket, the `REVIEW` items
+  first.
+
 ## Fixed values
 
 - Accelerator skills: `ACC=~/.claude/plugins/cache/atomic-innovation/accelerator/1.18.0`.
