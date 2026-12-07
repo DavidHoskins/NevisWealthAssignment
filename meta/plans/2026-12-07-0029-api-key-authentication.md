@@ -449,21 +449,21 @@ Tests, using a helper like 0028's `assert_problem`:
 
 #### Automated Verification
 
-- [ ] `make lint` passes on the new tests, apart from ruff's `I001` on the
+- [x] `make lint` passes on the new tests, apart from ruff's `I001` on the
       import of the missing `app.api.dependencies` (as in 0020 and
       0025-0028).
-- [ ] `make typecheck` fails only on the missing `app.api.dependencies`,
+- [x] `make typecheck` fails only on the missing `app.api.dependencies`,
       `Settings.api_keys` and `create_app`'s `routers` argument.
-- [ ] `make test-unit` stops at collection on
+- [x] `make test-unit` stops at collection on
       `tests/unit/test_dependencies.py`, exit 2.
-- [ ] With `--continue-on-collection-errors` (`make test-unit
+- [x] With `--continue-on-collection-errors` (`make test-unit
       TOOLS='docker compose run --rm -e
       PYTEST_ADDOPTS=--continue-on-collection-errors tools'`,
       as in 0025 and 0028): the same collection error; the new and changed
       tests in `test_config.py`, `test_asgi.py` and `test_redaction.py`
       fail; every other unit test passes, which shows the fixture rename
       kept them working.
-- [ ] `make test-component`, run the same way: every test in
+- [x] `make test-component`, run the same way: every test in
       `test_auth.py` errors (no `routers` argument) and
       `test_app.py::test_the_app_has_no_business_routes_yet` passes (it
       guards today's behaviour); every other component test passes.
@@ -557,9 +557,9 @@ As in Implementation Approach.
 
 #### Automated Verification
 
-- [ ] `make check` passes: lint, typecheck, unit and component tests, and
+- [x] `make check` passes: lint, typecheck, unit and component tests, and
       coverage at least 90% (expected 100%). (AC6)
-- [ ] `make test-integration` passes, with the key from
+- [x] `make test-integration` passes, with the key from
       `docker-compose.test.yml`. (AC6)
 
 ---
@@ -613,12 +613,12 @@ Each is run **before** (in Phase 1, with no change under `app/`, the
 
 #### Automated Verification
 
-- [ ] Each command above is recorded, before and after, with its output
+- [x] Each command above is recorded, before and after, with its output
       and `(exit N)`, in
       `meta/validations/2026-12-07-0029-api-key-authentication.md`, and
       gives the results stated. Any deviation is written up there and
       pointed to from this box.
-- [ ] After command 1, `.env` is the user's original file.
+- [x] After command 1, `.env` is the user's original file.
 
 #### Manual Verification
 
