@@ -1,0 +1,60 @@
+{
+  "settings": {
+    "index": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "knn": true,
+      "default_pipeline": "documents-ingest",
+      "search": {
+        "default_pipeline": "documents-hybrid"
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "_meta": {
+      "schema_version": 1
+    },
+    "properties": {
+      "id": {
+        "type": "keyword"
+      },
+      "client_id": {
+        "type": "keyword"
+      },
+      "title": {
+        "type": "text",
+        "analyzer": "english"
+      },
+      "content": {
+        "type": "text",
+        "analyzer": "english"
+      },
+      "summary": {
+        "type": "text",
+        "index": false
+      },
+      "created_at": {
+        "type": "date"
+      },
+      "embedding_chunks": {
+        "type": "text",
+        "index": false
+      },
+      "embedding_chunks_vector": {
+        "type": "nested",
+        "properties": {
+          "knn": {
+            "type": "knn_vector",
+            "dimension": 384,
+            "method": {
+              "name": "hnsw",
+              "engine": "lucene",
+              "space_type": "cosinesimil"
+            }
+          }
+        }
+      }
+    }
+  }
+}

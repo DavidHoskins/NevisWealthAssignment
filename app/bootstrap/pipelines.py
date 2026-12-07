@@ -1,19 +1,16 @@
-import json
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
-RESOURCES = Path(__file__).parent / "resources" / "pipelines"
+from app.bootstrap.versioned import VersionedResource
 
 
 @dataclass(frozen=True)
-class Pipeline:
-    name: str
+class Pipeline(VersionedResource):
+    folder: ClassVar[str] = "pipelines"
     kind: str
     processors: str
     processor: str
     field: str
-    version: int = 1
 
     @property
     def label(self) -> str:
@@ -22,14 +19,6 @@ class Pipeline:
     @property
     def path(self) -> str:
         return f"_{self.kind}/pipeline/{self.name}"
-
-    @property
-    def file(self) -> Path:
-        return RESOURCES / f"{self.name}.v{self.version}.json"
-
-    def template(self) -> dict[str, Any]:
-        template: dict[str, Any] = json.loads(self.file.read_text(encoding="utf-8"))
-        return template
 
     def definition(self, model_id: str) -> dict[str, Any]:
         body = self.template()
@@ -48,6 +37,7 @@ class Pipeline:
 
 INGEST_PIPELINE = Pipeline(
     name="documents-ingest",
+    version=1,
     kind="ingest",
     processors="processors",
     processor="text_embedding",
@@ -55,6 +45,7 @@ INGEST_PIPELINE = Pipeline(
 )
 SEARCH_PIPELINE = Pipeline(
     name="documents-hybrid",
+    version=1,
     kind="search",
     processors="request_processors",
     processor="neural_query_enricher",

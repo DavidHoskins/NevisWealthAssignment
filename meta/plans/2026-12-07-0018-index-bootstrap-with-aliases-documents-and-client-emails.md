@@ -974,12 +974,12 @@ Expected:
 
 #### Automated Verification:
 
-- [ ] The red runs above are recorded with their output and exit codes.
-- [ ] `git status --porcelain app/` is empty (no production code yet).
+- [x] The red runs above are recorded with their output and exit codes.
+- [x] `git status --porcelain app/` is empty (no production code yet).
 
 #### Before state for Phase 3 (agent runs, records)
 
-- [ ] Phase 3's "before" block, run now:
+- [x] Phase 3's "before" block, run now:
   - the api log has no index line and no auto-create line;
   - `_cluster/settings` has no `action.auto_create_index`;
   - `_cat/indices/documents-v1,client-emails-v1` answers 404;
@@ -1103,13 +1103,13 @@ the end summary under `/orchestrate`)
 
 #### Automated Verification:
 
-- [ ] `make test-unit` passes (exit 0).
-- [ ] `make check` passes: lint, strict mypy, unit and component tests,
+- [x] `make test-unit` passes (exit 0).
+- [x] `make check` passes: lint, strict mypy, unit and component tests,
       coverage at least 90% (exit 0).
-- [ ] `make test-integration` passes: the seven new tests and the eight
+- [x] `make test-integration` passes: the seven new tests and the eight
       existing ones (exit 0). AC1, AC2, AC4, AC5 and the stray-write
       check.
-- [ ] `git diff --stat -- app/` touches only the files in "Desired End
+- [x] `git diff --stat -- app/` touches only the files in "Desired End
       State".
 
 ---
@@ -1188,9 +1188,9 @@ git status --porcelain
 
 #### Automated Verification (agent runs, results recorded):
 
-- [ ] Before (Phase 1): no index or auto-create line, no
+- [x] Before (Phase 1): no index or auto-create line, no
       `action.auto_create_index` setting, `indices HTTP 404`, no aliases.
-- [ ] After, first `make up`:
+- [x] After, first `make up`:
   - the log shows `Set cluster setting action.auto_create_index to
     -client-emails*,-documents*,+*`, then `Created index client-emails-v1
     with alias client-emails at schema version 1`, then the same for
@@ -1205,24 +1205,24 @@ git status --porcelain
   - both indices are `green`, and the cluster is `green`;
   - the documents mapping shows `_meta.schema_version` 1 and `dynamic`
     `strict`.
-- [ ] After, second `make up`:
+- [x] After, second `make up`:
   - `Cluster setting action.auto_create_index is already
     -client-emails*,-documents*,+*`;
   - both `Found index … behind alias … at schema version 1` lines;
   - no `Created index`;
   - `uuids unchanged`.
-- [ ] With `client-emails-v1` at schema version 2:
+- [x] With `client-emails-v1` at schema version 2:
   - the api is `exited` with code 3;
   - the log shows a `StartupCheckError` naming `client-emails-v1`, `schema
     version 2`, `expected 1` and `make clean`, then `Application startup
     failed`.
-- [ ] After restoring `_meta` and running `make up`:
+- [x] After restoring `_meta` and running `make up`:
   - the api is `running`;
   - the log shows both `Found index …` lines;
   - `uuids unchanged after restore`.
 
   The dev stack is left this way.
-- [ ] `git status --porcelain` lists only the files in "Desired End State",
+- [x] `git status --porcelain` lists only the files in "Desired End State",
       this plan and the validation file.
 
 #### Manual Verification:

@@ -7,6 +7,12 @@ from typing import Any
 from opensearchpy import AsyncOpenSearch, NotFoundError, TransportError
 from opensearchpy import ConnectionError as OpenSearchConnectionError
 
+from app.bootstrap.indices import (
+    APP_AUTO_CREATE_FORM,
+    MAPPINGS,
+    IndexMapping,
+    auto_create_index_value,
+)
 from app.bootstrap.pipelines import INGEST_PIPELINE, SEARCH_PIPELINE, Pipeline
 from app.config import Settings
 
@@ -16,6 +22,12 @@ RETRY_DELAY_SECONDS = 0.5
 MAX_RETRY_DELAY_SECONDS = 5.0
 READY_STATUSES = frozenset({"yellow", "green"})
 ML_NODE_SETTING = "plugins.ml_commons.only_run_on_ml_node"
+AUTO_CREATE_SETTING = "action.auto_create_index"
+ALREADY_EXISTS = "resource_already_exists_exception"
+NO_MIGRATIONS = (
+    "There are no migrations yet (design 1.2): in development, run make clean, "
+    "which deletes all data."
+)
 MODEL_FORMAT = "TORCH_SCRIPT"
 SETTLING_STATES = frozenset({"REGISTERING", "DEPLOYING"})
 DEPLOYABLE_STATES = frozenset({"REGISTERED", "UNDEPLOYED"})
@@ -88,11 +100,15 @@ async def poll_until[T](
         ) from error
 
 
-async def request(action: str, call: Awaitable[Any], *, missing_ok: bool = False) -> Any:
+async def request(
+    action: str, call: Awaitable[Any], *, missing_ok: bool = False, exists_ok: bool = False
+) -> Any:
     try:
         return await call
     except TransportError as error:
         if missing_ok and isinstance(error, NotFoundError):
+            return None
+        if exists_ok and error.error == ALREADY_EXISTS:
             return None
         raise StartupCheckError(
             f"OpenSearch failed to {action}: HTTP {error.status_code}: {error}"
@@ -115,27 +131,54 @@ async def wait_for_cluster_health(context: StartupContext) -> None:
     logger.info("OpenSearch cluster is %s", status)
 
 
-async def ensure_ml_node_setting(context: StartupContext) -> None:
+async def ensure_cluster_setting(
+    context: StartupContext,
+    name: str,
+    expected: bool | str,
+    reason: str,
+    rewritable: Callable[[str], object] = lambda _: False,
+) -> None:
     cluster = context.opensearch.cluster
     settings = await request(
         "read the cluster settings", cluster.get_settings(params={"flat_settings": "true"})
     )
-    value = settings.get("transient", {}).get(
-        ML_NODE_SETTING, settings.get("persistent", {}).get(ML_NODE_SETTING)
-    )
+    scope = "transient" if name in settings.get("transient", {}) else "persistent"
+    value = settings.get(scope, {}).get(name)
+    wanted = str(expected).lower()
     if value is None:
-        await request(
-            f"set {ML_NODE_SETTING}",
-            cluster.put_settings(body={"persistent": {ML_NODE_SETTING: False}}),
-        )
-        logger.info("Set cluster setting %s to false", ML_NODE_SETTING)
-    elif str(value).lower() == "false":
-        logger.info("Cluster setting %s is already false", ML_NODE_SETTING)
+        await request(f"set {name}", cluster.put_settings(body={"persistent": {name: expected}}))
+        logger.info("Set cluster setting %s to %s", name, wanted)
+    elif str(value).lower() == wanted:
+        logger.info("Cluster setting %s is already %s", name, wanted)
+    elif rewritable(str(value)):
+        await request(f"update {name}", cluster.put_settings(body={scope: {name: expected}}))
+        logger.info("Rewrote cluster setting %s (%s) from %s to %s", name, scope, value, wanted)
     else:
         raise StartupCheckError(
-            f"Cluster setting {ML_NODE_SETTING} is {value}; this single-node cluster "
-            "needs false. Change or remove it."
+            f"Cluster setting {name} is {value}; expected {wanted}: {reason}. "
+            f"Set it to {wanted}, or remove it so the next start sets it, and restart."
         )
+
+
+async def ensure_ml_node_setting(context: StartupContext) -> None:
+    await ensure_cluster_setting(
+        context, ML_NODE_SETTING, False, "this single-node cluster has no dedicated ML node"
+    )
+
+
+async def ensure_auto_create_setting(context: StartupContext) -> None:
+    await ensure_cluster_setting(
+        context,
+        AUTO_CREATE_SETTING,
+        auto_create_index_value(MAPPINGS),
+        "a write to a missing alias must fail, not create an index in its place",
+        rewritable=APP_AUTO_CREATE_FORM.fullmatch,
+    )
+
+
+async def ensure_cluster_settings(context: StartupContext) -> None:
+    await ensure_ml_node_setting(context)
+    await ensure_auto_create_setting(context)
 
 
 async def ensure_embedding_model(context: StartupContext) -> None:
@@ -322,12 +365,56 @@ async def ensure_search_pipeline(context: StartupContext) -> None:
     await ensure_pipeline(context, SEARCH_PIPELINE, pipelines.get, pipelines.put)
 
 
+async def ensure_index(context: StartupContext, mapping: IndexMapping) -> None:
+    indices = context.opensearch.indices
+    alias, index, version = mapping.alias, mapping.index, mapping.version
+
+    async def read() -> Any:
+        return await request(f"read the alias {alias}", indices.get(index=alias), missing_ok=True)
+
+    found = await read()
+    if found is None:
+        created = await request(
+            f"create index {index}",
+            indices.create(index=index, body=mapping.definition()),
+            exists_ok=True,
+        )
+        if created is not None:
+            logger.info(
+                "Created index %s with alias %s at schema version %d", index, alias, version
+            )
+            return
+        logger.info("Index %s already exists (another start created it); reading it again", index)
+        found = await read()
+        if found is None:
+            raise StartupCheckError(
+                f"Index {index} exists without its alias {alias}. Add the alias with "
+                "POST _aliases, or in development run make clean, which deletes all data."
+            )
+    if list(found) != [index] or alias not in found[index]["aliases"]:
+        raise StartupCheckError(
+            f"{alias} resolves to {', '.join(found)}, expected the alias {alias} on {index} "
+            f"alone (schema version {version}). {NO_MIGRATIONS}"
+        )
+    schema_version = found[index]["mappings"].get("_meta", {}).get("schema_version")
+    if schema_version != version:
+        at = "no schema version" if schema_version is None else f"schema version {schema_version}"
+        raise StartupCheckError(f"Index {index} is at {at}, expected {version}. {NO_MIGRATIONS}")
+    logger.info("Found index %s behind alias %s at schema version %d", index, alias, version)
+
+
+async def ensure_indices(context: StartupContext) -> None:
+    for mapping in MAPPINGS:
+        await ensure_index(context, mapping)
+
+
 STEPS: tuple[Step, ...] = (
     wait_for_cluster_health,
-    ensure_ml_node_setting,
+    ensure_cluster_settings,
     ensure_embedding_model,
     ensure_ingest_pipeline,
     ensure_search_pipeline,
+    ensure_indices,
 )
 
 
