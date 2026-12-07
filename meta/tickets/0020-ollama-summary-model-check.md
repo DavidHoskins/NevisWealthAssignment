@@ -4,7 +4,7 @@ title: "Ollama Summary Model Check"
 date: "2026-12-06T17:07:55+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0011"
 tags: [bootstrap, ollama, summaries, testing]
@@ -13,7 +13,7 @@ tags: [bootstrap, ollama, summaries, testing]
 # 0020: Ollama Summary Model Check
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -48,16 +48,16 @@ have no fallback (ADR-0006, ADR-0008). Without a cache, every
 
 ## Acceptance Criteria
 
-- [ ] Given the model is present, nothing is pulled (unit).
-- [ ] Given the model is missing, it's pulled and then listed (integration).
-- [ ] Given Ollama unreachable, a pull error or a timeout, startup fails with
+- [x] Given the model is present, nothing is pulled (unit).
+- [x] Given the model is missing, it's pulled and then listed (integration).
+- [x] Given Ollama unreachable, a pull error or a timeout, startup fails with
       a clear error (unit).
-- [ ] A second `make test-integration` doesn't download the model again, and
+- [x] A second `make test-integration` doesn't download the model again, and
       the test volume survives the teardown.
-- [ ] The dev stack's `nevis_ollama-models` volume is unchanged by a run.
-- [ ] `make up` reuses the model 0009 left in the dev stack.
-- [ ] The README says how to remove the test model volume.
-- [ ] `make check` and `make test-integration` pass.
+- [x] The dev stack's `nevis_ollama-models` volume is unchanged by a run.
+- [x] `make up` reuses the model 0009 left in the dev stack.
+- [x] The README says how to remove the test model volume.
+- [x] `make check` and `make test-integration` pass.
 
 ## Open Questions
 

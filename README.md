@@ -6,7 +6,8 @@ OpenSearch.
 ## Developer workflow
 
 Everything runs in Docker through `make`, on Linux (on Windows, inside WSL
-Ubuntu). The host needs only Docker with Compose v2 and GNU make.
+Ubuntu). The host needs only Docker with Compose 2.24.4 or later
+and GNU make.
 
 | Target | What it does |
 |---|---|

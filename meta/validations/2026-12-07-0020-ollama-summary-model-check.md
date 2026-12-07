@@ -16,7 +16,12 @@ and filtered with `grep`, shown in the command. Helpers (as in the plan):
   `Application startup failed`.
 - `devhash`: SHA-256 of the dev `ollama` container's listing of
   `/root/.ollama` (path, size, modification time).
-- `devmodels`: the same for `/root/.ollama/models` only (added, see below).
+- `devmodels`: SHA-256 of the dev `ollama` container's listing of
+  `/root/.ollama/models` only (path, size, modification time of every
+  file and directory under it, sorted), the part a run could change
+  (added, see below). It runs
+  `docker compose exec -T ollama sh -c 'find /root/.ollama/models -printf "%p %s %T@
+" | sort | sha256sum'`.
 - `blobs`: the listing of the test volume's blobs (name, size, modification
   time).
 
