@@ -456,3 +456,25 @@ As planned: the `500` is problem+json with the generic detail and an
 `x-request-id`; one `Unhandled error` line carries the same ID and the
 redacted traceback, before the `Request handled` line; uvicorn's `null`-ID
 line is gone.
+
+## Simplify
+
+`tests/component/test_errors.py` imports `PROBLEM_JSON` from
+`app.api.errors` instead of redefining the literal. The unit test still
+pins its value to `application/problem+json`. No production code changed.
+
+```
+$ make check
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+49 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 49 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+...
+TOTAL     719      0    166      0   100%
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 474 passed, 41 deselected in 20.30s ======================
+(exit 0)
+```

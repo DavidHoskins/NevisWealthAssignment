@@ -5,11 +5,11 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, EmailStr
 
+from app.api.errors import PROBLEM_JSON
 from tests.component.conftest import Lines
 
 pytestmark = pytest.mark.usefixtures("isolated_logging")
 
-PROBLEM_JSON = "application/problem+json"
 VALID_BODY = b'{"email": "jane.doe@neviswealth.com", "name": "Jane Roe"}'
 
 
