@@ -4,7 +4,7 @@ title: "Ingest and Search Pipelines"
 date: "2026-12-06T17:07:55+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0011"
 tags: [bootstrap, opensearch, pipelines, embeddings]
@@ -13,7 +13,7 @@ tags: [bootstrap, opensearch, pipelines, embeddings]
 # 0017: Ingest and Search Pipelines
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -49,12 +49,12 @@ definitions by hand.
 
 ## Acceptance Criteria
 
-- [ ] Given an empty cluster, both pipelines are created at version 1 with the
+- [x] Given an empty cluster, both pipelines are created at version 1 with the
       deployed model ID (integration).
-- [ ] A second run doesn't rewrite them; their definitions are the same
+- [x] A second run doesn't rewrite them; their definitions are the same
       before and after (integration).
-- [ ] Given a version or model ID mismatch, startup fails (unit).
-- [ ] `_simulate` of `documents-ingest` on a document of about 400 words gives
+- [x] Given a version or model ID mismatch, startup fails (unit).
+- [x] `_simulate` of `documents-ingest` on a document of about 400 words gives
       several chunks of at most 150 words, 384-dim vectors, and no
       `embedding_source` (integration).
 

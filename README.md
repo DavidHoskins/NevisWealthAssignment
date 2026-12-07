@@ -105,7 +105,9 @@ Both are versioned files in `app/bootstrap/resources/pipelines/`. A
 pipeline that exists is checked, not rewritten. If its version or its
 model ID differs, the api stops, and the error gives the `DELETE` that
 lets the next start recreate it. That happens, for example, after the
-embedding model was removed and registered again.
+embedding model was removed and registered again: the new model has a new
+ID, so both pipelines hold the old one. Delete both before restarting, so
+one restart recreates them.
 
 To change the embedding model, change `EMBEDDING_MODEL_NAME`,
 `EMBEDDING_MODEL_VERSION` and `EMBEDDING_MODEL_CONTENT_HASH` together (the

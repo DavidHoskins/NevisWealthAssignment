@@ -193,9 +193,12 @@ unexpected state stops startup with a clear error (exit non-zero).
   with several replicas; it leaves two models with the name, and the next
   start fails until one is deleted (decided in 0016). Pipelines have no
   create-only call: a race writes the same definition twice, with the same
-  result. The assignment runs one replica; for production,
-  the model and pipelines would be provisioned before deploying, and the
-  check would simply pass.
+  result, when both starts found the same model. If the model race (or an
+  interrupted first start, below) left two models, the last write wins;
+  the next start stops at step 3's two-model error, and once one model is
+  removed, a pipeline holding its ID is reported as a model-ID mismatch.
+  The assignment runs one replica; for production, the model and pipelines
+  would be provisioned before deploying, and the check would simply pass.
 - **Interrupted first start (0016):** the same happens with one replica if
   a start searches for the model before its document exists. ML Commons
   writes the model document about two seconds after the register call (it

@@ -3,7 +3,7 @@ date: "2026-12-07T15:00:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0017"
-status: approved
+status: complete
 ---
 
 # 0017: Ingest and Search Pipelines Implementation Plan
@@ -198,14 +198,12 @@ meta/research/2026-12-01-search-api-architecture.md   1.2 rows 4–5, Versioning
 
 ```python
 RESOURCES = Path(__file__).parent / "resources" / "pipelines"
-MODEL_ID_PLACEHOLDER = "<MODEL_ID>"
 
 
 @dataclass(frozen=True)
 class Pipeline:
     name: str
     kind: str
-    api: str
     processors: str
     processor: str
     field: str
@@ -217,7 +215,7 @@ class Pipeline:
 
     @property
     def path(self) -> str:
-        return f"{self.api}/pipeline/{self.name}"
+        return f"_{self.kind}/pipeline/{self.name}"
 
     @property
     def file(self) -> Path:
@@ -229,11 +227,18 @@ class Pipeline:
 
 
 INGEST_PIPELINE = Pipeline(
-    "documents-ingest", "ingest", "_ingest", "processors", "text_embedding", "model_id"
+    name="documents-ingest",
+    kind="ingest",
+    processors="processors",
+    processor="text_embedding",
+    field="model_id",
 )
 SEARCH_PIPELINE = Pipeline(
-    "documents-hybrid", "search", "_search", "request_processors",
-    "neural_query_enricher", "default_model_id",
+    name="documents-hybrid",
+    kind="search",
+    processors="request_processors",
+    processor="neural_query_enricher",
+    field="default_model_id",
 )
 ```
 
@@ -618,8 +623,7 @@ Implementation Approach. LF line endings (`.gitattributes`).
 #### 2. Resource module
 
 **File**: `app/bootstrap/pipelines.py`: `Pipeline`, `INGEST_PIPELINE`,
-`SEARCH_PIPELINE`, `MODEL_ID_PLACEHOLDER`, as in the Implementation
-Approach.
+`SEARCH_PIPELINE`, as in the Implementation Approach.
 
 #### 3. Steps
 
@@ -764,7 +768,7 @@ git status --porcelain
 
 #### Manual Verification:
 
-- [ ] The user sees the decisions and the design edits in the end-of-ticket
+- [x] The user sees the decisions and the design edits in the end-of-ticket
       summary.
 
 ---
