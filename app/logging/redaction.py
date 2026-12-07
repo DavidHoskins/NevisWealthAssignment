@@ -77,15 +77,22 @@ def scrub(text: str) -> str:
     return PHONE.sub(REDACTED, CARD.sub(card, IBAN.sub(REDACTED, text)))
 
 
+def is_dataclass_instance(value: Any) -> bool:
+    return dataclasses.is_dataclass(value) and not isinstance(value, type)
+
+
 def is_structured(value: Any) -> bool:
-    return isinstance(value, Mapping | list | tuple | Set | BaseModel) or (
-        dataclasses.is_dataclass(value) and not isinstance(value, type)
+    return isinstance(value, Mapping | list | tuple | Set | BaseModel) or is_dataclass_instance(
+        value
     )
 
 
-def is_header_pair(value: list[Any] | tuple[Any, ...]) -> bool:
+def is_header_pair(value: Any) -> bool:
     return (
-        len(value) == 2 and isinstance(value[0], str | bytes) and is_credential(text_of(value[0]))
+        isinstance(value, list | tuple)
+        and len(value) == 2
+        and isinstance(value[0], str | bytes)
+        and is_credential(text_of(value[0]))
     )
 
 
@@ -122,19 +129,17 @@ class RedactionFilter(logging.Filter):
         return clean
 
     def walk(self, value: Any) -> Any:
-        if isinstance(value, str):
-            return scrub(value)
+        if isinstance(value, str | bytes):
+            return scrub(text_of(value))
         if value is None or isinstance(value, bool | int | float | date | time):
             return value
-        if isinstance(value, bytes):
-            return scrub(text_of(value))
         if isinstance(value, Mapping):
             return dict(self.entry(key, item) for key, item in value.items())
         if isinstance(value, BaseModel):
             return self.walk(dict(value))
-        if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        if is_dataclass_instance(value):
             return self.walk({f.name: getattr(value, f.name) for f in dataclasses.fields(value)})
-        if isinstance(value, list | tuple) and is_header_pair(value):
+        if is_header_pair(value):
             return list(self.entry(*value))
         if isinstance(value, list | tuple | Set):
             return [self.walk(item) for item in value]
