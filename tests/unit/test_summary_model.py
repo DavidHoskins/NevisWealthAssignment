@@ -11,6 +11,7 @@ import respx
 
 from app.bootstrap import checks
 from app.bootstrap.checks import StartupCheckError, StartupContext, ensure_summary_model
+from app.bootstrap.ollama import PULL_PATH, TAGS_PATH
 from app.config import Settings
 from tests.unit.fakes import FakeClusterFactory
 
@@ -59,12 +60,12 @@ def ollama_mock() -> Iterator[respx.MockRouter]:
 
 @pytest.fixture
 def tags_route(ollama_mock: respx.MockRouter) -> respx.Route:
-    return ollama_mock.get("/api/tags")
+    return ollama_mock.get(TAGS_PATH)
 
 
 @pytest.fixture
 def pull_route(ollama_mock: respx.MockRouter) -> respx.Route:
-    return ollama_mock.post("/api/pull")
+    return ollama_mock.post(PULL_PATH)
 
 
 @pytest.fixture

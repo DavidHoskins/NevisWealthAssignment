@@ -505,11 +505,11 @@ async def pull_summary_model(
                         f"Ollama failed to pull {model}: {progress['error']}. Check SUMMARY_MODEL."
                     )
                 last = describe(progress)
-                now = time.monotonic()
-                if progress.get("status") != status or now - logged_at >= PULL_LOG_INTERVAL_SECONDS:
+                current, now = progress.get("status"), time.monotonic()
+                if current != status or now - logged_at >= PULL_LOG_INTERVAL_SECONDS:
                     logger.info("Pulling %s: %s", model, last)
-                    status, logged_at = progress.get("status"), now
-                if progress.get("status") == PULL_SUCCESS:
+                    status, logged_at = current, now
+                if current == PULL_SUCCESS:
                     return
     except TimeoutError as error:
         raise StartupCheckError(

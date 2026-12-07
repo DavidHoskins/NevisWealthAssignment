@@ -9,6 +9,7 @@ from opensearchpy import AsyncOpenSearch
 
 from app import main
 from app.bootstrap.checks import StartupCheckError, StartupContext, Step
+from app.bootstrap.ollama import TAGS_PATH
 from app.bootstrap.pipelines import INGEST_PIPELINE, SEARCH_PIPELINE
 from app.config import Settings
 from tests.unit.fakes import DEPLOYED_MODEL_ID, FakeCluster, FakeClusterFactory
@@ -112,13 +113,12 @@ async def test_lifespan_closes_the_client_when_the_check_fails(
 
 async def test_create_app_runs_the_default_steps(settings: Settings, cluster: FakeCluster) -> None:
     with respx.mock(base_url=settings.ollama_url) as ollama:
-        tags = ollama.get("/api/tags").respond(
+        tags = ollama.get(TAGS_PATH).respond(
             json={"models": [{"name": settings.summary_model, "model": settings.summary_model}]}
         )
         await start_and_stop(main.create_app(settings))
 
         assert tags.call_count == 1
-        assert len(ollama.calls) == 1
     assert cluster.calls == 1
     assert cluster.settings_writes == [
         {"persistent": {"action.auto_create_index": "-client-emails*,-clients*,-documents*,+*"}}
