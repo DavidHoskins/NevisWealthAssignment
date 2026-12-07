@@ -1,0 +1,28 @@
+import hmac
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Request, Security
+from fastapi.security import APIKeyHeader
+
+from app.config import Settings
+
+API_KEY_HEADER = APIKeyHeader(name="X-API-Key", scheme_name="ApiKey", auto_error=False)
+
+
+def get_settings(request: Request) -> Settings:
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+async def require_api_key(
+    api_key: Annotated[str | None, Security(API_KEY_HEADER)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    given = (api_key or "").encode("latin-1")
+    matches = [
+        hmac.compare_digest(given, key.get_secret_value().encode()) for key in settings.api_keys
+    ]
+    if not any(matches):
+        raise HTTPException(
+            401, "Missing or invalid API key", headers={"WWW-Authenticate": "ApiKey"}
+        )

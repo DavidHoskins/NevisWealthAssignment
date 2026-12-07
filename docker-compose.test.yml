@@ -4,6 +4,7 @@ services:
     environment:
       OPENSEARCH_URL: http://opensearch:9200
       OLLAMA_URL: http://ollama:11434
+      API_KEYS: integration-test-key
 
   opensearch:
     ports: !reset []

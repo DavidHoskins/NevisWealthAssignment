@@ -1,0 +1,59 @@
+import hmac
+
+import pytest
+from fastapi import HTTPException
+
+from app.api.dependencies import require_api_key
+from app.config import Settings
+
+KEYS = ("key-one-7f3a", "key-two-7f3a")
+
+
+@pytest.fixture
+def settings(environment: None, monkeypatch: pytest.MonkeyPatch) -> Settings:
+    monkeypatch.setenv("API_KEYS", ",".join(KEYS))
+    return Settings()
+
+
+@pytest.mark.parametrize("key", KEYS)
+async def test_a_configured_key_passes(settings: Settings, key: str) -> None:
+    await require_api_key(key, settings)
+
+
+@pytest.mark.parametrize(
+    "key",
+    [None, "", "wrong", f"{KEYS[0]}x", KEYS[0].upper()],
+    ids=["missing", "empty", "wrong", "longer", "upper-cased"],
+)
+async def test_a_missing_or_wrong_key_raises_401(settings: Settings, key: str | None) -> None:
+    with pytest.raises(HTTPException) as caught:
+        await require_api_key(key, settings)
+
+    assert caught.value.status_code == 401
+    assert caught.value.detail == "Missing or invalid API key"
+    assert caught.value.headers == {"WWW-Authenticate": "ApiKey"}
+
+
+async def test_every_key_is_compared_with_compare_digest(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[object, object]] = []
+    compare = hmac.compare_digest
+
+    def recorder(a: bytes, b: bytes) -> bool:
+        calls.append((a, b))
+        return compare(a, b)
+
+    monkeypatch.setattr("app.api.dependencies.hmac.compare_digest", recorder)
+
+    await require_api_key(KEYS[0], settings)
+
+    assert len(calls) == 2
+    assert all(isinstance(a, bytes) and isinstance(b, bytes) for a, b in calls)
+
+
+async def test_a_non_ascii_header_is_refused_without_error(settings: Settings) -> None:
+    with pytest.raises(HTTPException) as caught:
+        await require_api_key("kéy", settings)
+
+    assert caught.value.status_code == 401

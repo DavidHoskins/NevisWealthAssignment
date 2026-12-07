@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 from pythonjsonlogger.json import JsonFormatter
 
-pytestmark = pytest.mark.usefixtures("empty_environment", "isolated_logging")
+pytestmark = pytest.mark.usefixtures("environment", "isolated_logging")
 
 
 def test_module_builds_the_app_from_the_environment(
@@ -27,6 +27,17 @@ def test_module_stops_on_an_invalid_value(
 
     with pytest.raises(ValidationError):
         import_fresh("app.asgi")
+
+
+def test_module_stops_without_api_keys(
+    monkeypatch: pytest.MonkeyPatch, import_fresh: Callable[[str], ModuleType]
+) -> None:
+    monkeypatch.delenv("API_KEYS")
+
+    with pytest.raises(ValidationError) as caught:
+        import_fresh("app.asgi")
+
+    assert "api_keys" in str(caught.value)
 
 
 def test_module_configures_json_logging_at_the_configured_level(

@@ -10,6 +10,7 @@ import pytest
 from app.config import Settings
 
 TESTS_DIR = Path(__file__).parent
+TEST_API_KEY = "test-key-7f3a"
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -18,13 +19,14 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 @pytest.fixture
-def empty_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+def environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in Settings.model_fields:
         monkeypatch.delenv(name.upper(), raising=False)
+    monkeypatch.setenv("API_KEYS", TEST_API_KEY)
 
 
 @pytest.fixture
-def settings(empty_environment: None) -> Settings:
+def settings(environment: None) -> Settings:
     return Settings()
 
 

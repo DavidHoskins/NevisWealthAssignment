@@ -3,14 +3,17 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx
-from fastapi import FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 from opensearchpy import AsyncOpenSearch
 from starlette.types import ASGIApp
 
+from app.api.dependencies import require_api_key
 from app.api.errors import ERROR_HANDLERS, document_problems
 from app.api.middleware import RequestIdMiddleware
 from app.bootstrap.checks import STEPS, StartupContext, Step, run_startup_check
 from app.config import Settings
+
+BUSINESS_ROUTERS: tuple[APIRouter, ...] = ()
 
 
 class Api(FastAPI):
@@ -23,7 +26,11 @@ class Api(FastAPI):
         return self.openapi_schema
 
 
-def create_app(settings: Settings, steps: Sequence[Step] = STEPS) -> FastAPI:
+def create_app(
+    settings: Settings,
+    steps: Sequence[Step] = STEPS,
+    routers: Sequence[APIRouter] = BUSINESS_ROUTERS,
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         async with (
@@ -35,4 +42,8 @@ def create_app(settings: Settings, steps: Sequence[Step] = STEPS) -> FastAPI:
 
     app = Api(lifespan=lifespan, exception_handlers=ERROR_HANDLERS)
     app.state.settings = settings
+    business = APIRouter(dependencies=[Depends(require_api_key)])
+    for router in routers:
+        business.include_router(router)
+    app.include_router(business)
     return app
