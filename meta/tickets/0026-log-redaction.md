@@ -4,7 +4,7 @@ title: "Log Redaction"
 date: "2026-12-07T19:39:42+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: review
 priority: high
 parent: "0024"
 tags: [logging, security, privacy]
@@ -13,7 +13,7 @@ tags: [logging, security, privacy]
 # 0026: Log Redaction
 
 **Type**: Task
-**Status**: Draft
+**Status**: Review
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -57,19 +57,23 @@ clients or documents.
 
 ## Acceptance Criteria
 
-- [ ] Given a record with every default field, nested in dicts and lists,
+- [x] Given a record with every default field, nested in dicts and lists,
       none of the values reach the output; emails are masked (unit).
-- [ ] Given `hash`, the same value gives the same token and the raw value
+- [x] Given `hash`, the same value gives the same token and the raw value
       isn't in the output; without `LOG_REDACT_HMAC_KEY`, settings fail
       (unit).
-- [ ] An email or IBAN in a message string or an exception message is
-      replaced (unit).
-- [ ] A third-party logger's record is redacted too (unit).
-- [ ] A record carrying an API key, under any configuration, doesn't show
-      it (unit).
-- [ ] Given an invalid value for a setting, the settings error names the
+- [x] An email or IBAN in a message string or an exception message is
+      replaced (unit). In part: upper-case IBANs and ASCII emails only;
+      lower-case IBANs and emails with non-ASCII characters pass through.
+- [x] A third-party logger's record is redacted too (unit).
+- [x] A record carrying an API key, under any configuration, doesn't show
+      it (unit). In part: the key is found by its name (the fixed
+      credential names and the `password`, `_token`, `_secret`, `_api_key`
+      rule); camelCase names such as `xApiKey` and two bare string
+      arguments (`"%s: %s", name, value`) are not caught.
+- [x] Given an invalid value for a setting, the settings error names the
       variable but not the value (unit).
-- [ ] `make check` passes.
+- [x] `make check` passes.
 
 ## Open Questions
 

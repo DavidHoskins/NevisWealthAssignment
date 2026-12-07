@@ -17,3 +17,48 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
 - Open: the dev stack's containers stopped once during implementation,
   cause not found; `make up` restored it.
 - `hide_input_in_errors` was added to ticket 0026's requirements.
+
+## 0026: Log Redaction — REVIEW
+
+- **REVIEW, not merged:** review round 3 still has one major. A card
+  number followed by its expiry date or CVV is written in clear
+  (`Card 4111 1111 1111 1111 12/27`): the card pattern's optional digit
+  tail takes in the expiry or CVV, and Luhn then fails on the longer
+  string. The base is now `base/after-0026`, created from
+  `ticket/0026-log-redaction`; later tickets branch from it and merge into
+  it until the user decides. `master` stays at "Complete ticket 0025".
+  Suggested fix (review 3): allow the digit tail only with no separator,
+  and check Luhn on each 13-19 digit window. See
+  `meta/prs/0026-log-redaction.md`.
+- Plan approved by the orchestrator, unchanged.
+- Review history:
+  - Round 1: 9 majors, all fixed. Objects and context strings, default
+    fields, URL user info, `%40` emails, card length, docs, API keys and
+    headers, and fail-closed tests.
+  - Round 2: 3 majors, all fixed. Format args, the over-eager phone
+    pattern and the out-of-date plan.
+  - Round 3: 1 major, open (above). The plan's Key Discoveries note was
+    completed and the plan closed; the ticket is `review`, not `done`.
+- Decisions taken for the user:
+  - Phone and card rules: a phone needs `+`, `%2B` or a leading `0`; a
+    card is 13-19 digits starting 2-6 and must pass Luhn.
+  - A digit-only context string of 9 or more digits with a leading `0` is
+    redacted.
+  - A two-item list or tuple counts as a header pair only when its first
+    item is a credential name.
+  - The credential-name rule matches the fixed set, any name containing
+    `password`, and names ending in `_token`, `_secret` or `_api_key`.
+  - `apikey` was added to the always-redacted names.
+  - The default `LOG_REDACT_FIELDS` gained `full_name`, `embedding_chunks`,
+    `query` and `query_text` (design 6.7 updated).
+- Open minors worth knowing:
+  - Lower-case IBANs and non-ASCII emails pass through.
+  - Luhn false positives on runs of 4-digit groups
+    (`years 2023 2024 2025 2026` gives `years [REDACTED]`).
+  - Amex 4-6-5 grouping is not caught.
+  - Walking a mapping expands a Starlette `Request` into its whole scope,
+    `query_string` included; relevant for 0027.
+- **REVIEW, host setting:** the dev stack keeps stopping because the WSL
+  VM shuts down after 60 s idle (WSL's default `vmIdleTimeout`). The fix
+  is `C:\Users\David\.wslconfig` with `[wsl2]` and `vmIdleTimeout=-1`,
+  outside the repo; the user has to apply it.
