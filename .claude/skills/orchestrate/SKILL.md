@@ -34,10 +34,16 @@ order is finished.
   marked `REVIEW` in the log so the user can reverse it.
 - Work on best assumptions; issues can be fixed later. Anything the user
   should look at goes in the log as `REVIEW`, and the run carries on:
-  - Round 3 of review still has `critical` or `major` findings: log them
-    and merge.
-  - `make check` fails on `master`: an agent fixes it before the next
+  - Round 3 of review still has `critical` or `major` findings: don't
+    merge. Commit the PR doc on the ticket branch, then create
+    `base/after-<number>` from it. That branch is the new base: later
+    tickets branch from it and merge into it, and `make check` runs on
+    it, until the user deals with it. `master` stays where it was. Log the
+    findings, the new base, and each ticket merged into it since.
+  - `make check` fails on the base: an agent fixes it before the next
     ticket.
+- Wherever the stages below say `master`, read the current base. A
+  ticket's diffs and reviews are against the base it branched from.
 - Stop only when no way forward exists, such as a stack that can't be
   brought up after an agent has tried to fix it. Log why and end with the
   summary.
