@@ -82,10 +82,13 @@ one, set it in `.env` and run `make up`. An invalid value stops the api;
 
 The api logs JSON lines to stdout (`make logs`), one per record, uvicorn's
 included. Each line has `timestamp` (UTC, ISO 8601), `level`, `logger`,
-`event` (the message), `request_id` and any context fields, and a traceback
-goes in `exception`. `LOG_LEVEL` is one of `DEBUG`, `INFO`, `WARNING`,
-`ERROR` or `CRITICAL` (default `INFO`). OpenSearch's and httpx's own loggers
-stay at `WARNING` or above at any level, because they write request bodies.
+`event` (the message), `request_id` and any context fields. A record logged
+with an exception carries its traceback in `exception`; a failed startup is
+logged by uvicorn with its traceback as text in `event`. `LOG_LEVEL` is one
+of `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` (default `INFO`).
+OpenSearch's and httpx's own loggers stay at `WARNING` or above at any
+level, because they write request bodies. An invalid setting stops the api
+before logging is set up, so that error is plain text.
 
 ## Startup check
 

@@ -64,7 +64,7 @@ def test_an_exception_is_a_field_of_the_same_line(capsys: pytest.CaptureFixture[
     configure_logging("INFO")
 
     try:
-        1 / 0  # noqa: B018
+        raise ZeroDivisionError("division by zero")
     except ZeroDivisionError:
         logging.getLogger("app.example").exception("Division failed")
 
@@ -97,6 +97,7 @@ def test_the_body_loggers_are_capped_at_warning(
     logging.getLogger("app.example").debug("Kept")
 
     assert [(line["logger"], line["event"]) for line in lines(capsys)] == [("app.example", "Kept")]
+    assert logger.getEffectiveLevel() == logging.WARNING
 
 
 def test_a_warning_from_a_body_logger_is_kept(capsys: pytest.CaptureFixture[str]) -> None:

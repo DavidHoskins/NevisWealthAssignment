@@ -850,7 +850,7 @@ Rate limiting on creates would slow down anyone probing emails.
 ├── README.md
 ├── app/
 │   ├── main.py                 # create_app(); lifespan hook → bootstrap
-│   ├── asgi.py                 # configure_logging, then app = create_app(Settings()), run by uvicorn
+│   ├── asgi.py                 # Settings(), configure_logging(log_level), then create_app(settings); run by uvicorn
 │   ├── config.py               # Settings (pydantic-settings)
 │   ├── logging/                # JSON logging, request IDs, redaction (6.5)
 │   ├── api/
@@ -973,7 +973,9 @@ needed.
 **Structured JSON lines to stdout** (standard `logging` with
 `python-json-logger`). Each line has `timestamp`, `level`, `logger`,
 `event`, `request_id`, plus context fields. Timestamps are UTC ISO 8601,
-and a traceback goes in an `exception` field of the same line. Context that
+and a record logged with an exception carries its traceback in an
+`exception` field of the same line. A failed startup differs:
+uvicorn logs Starlette's formatted traceback as text in `event`. Context that
 can carry request data goes in **structured fields, never mixed into
 message strings**, so redaction can work by key. The startup check's messages hold only resource
 names and states, so they keep their values in the message.
