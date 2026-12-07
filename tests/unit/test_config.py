@@ -18,6 +18,7 @@ DEFAULTS = {
     "ollama_url": "http://ollama:11434",
     "summary_model": "qwen2.5:1.5b",
     "summary_model_pull_timeout_seconds": 900,
+    "log_level": "INFO",
 }
 
 pytestmark = pytest.mark.usefixtures("empty_environment")
@@ -122,6 +123,26 @@ def test_a_content_hash_is_stripped_and_lower_cased(monkeypatch: pytest.MonkeyPa
     monkeypatch.setenv("EMBEDDING_MODEL_CONTENT_HASH", f" {CONTENT_HASH.upper()} ")
 
     assert Settings().embedding_model_content_hash == CONTENT_HASH
+
+
+@pytest.mark.parametrize("value", ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
+def test_log_level_accepts_each_standard_name(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("LOG_LEVEL", value)
+
+    assert Settings().log_level == value
+
+
+def test_log_level_is_trimmed_and_upper_cased(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOG_LEVEL", " debug ")
+
+    assert Settings().log_level == "DEBUG"
+
+
+@pytest.mark.parametrize("value", ["VERBOSE", "", "NOTSET", "WARN", "10"])
+def test_rejects_an_invalid_log_level(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("LOG_LEVEL", value)
+
+    assert_rejected("LOG_LEVEL")
 
 
 def test_env_example_lists_every_setting_with_its_default(

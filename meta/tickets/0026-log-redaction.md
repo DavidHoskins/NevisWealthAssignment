@@ -47,6 +47,9 @@ clients or documents.
   text and in exception messages.
 - The API key header and `api_keys` are always redacted, whatever
   `LOG_REDACT_FIELDS` says.
+- `Settings` uses `hide_input_in_errors=True` (pydantic-settings), so a
+  settings error never echoes a value: it happens before logging is set up,
+  so the filter can't catch it (0025 review).
 - The filter is on the root handler, so uvicorn's, opensearch-py's and
   httpx's records pass through it.
 - `.env.example` and the README list both variables and the format.
@@ -64,6 +67,8 @@ clients or documents.
 - [ ] A third-party logger's record is redacted too (unit).
 - [ ] A record carrying an API key, under any configuration, doesn't show
       it (unit).
+- [ ] Given an invalid value for a setting, the settings error names the
+      variable but not the value (unit).
 - [ ] `make check` passes.
 
 ## Open Questions
