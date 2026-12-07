@@ -1,8 +1,9 @@
 import asyncio
+import copy
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from opensearchpy import AsyncOpenSearch
+from opensearchpy import AsyncOpenSearch, NotFoundError
 
 from app.bootstrap.checks import ML_NODE_SETTING
 
@@ -43,8 +44,18 @@ def model(
     }
 
 
-class FakeMLCommons:
-    def __init__(self) -> None:
+class FakeApi:
+    def __init__(self, errors: dict[str, BaseException]) -> None:
+        self.errors = errors
+
+    def fail_if_set(self, method: str) -> None:
+        if method in self.errors:
+            raise self.errors[method]
+
+
+class FakeMLCommons(FakeApi):
+    def __init__(self, errors: dict[str, BaseException]) -> None:
+        super().__init__(errors)
         self.models: dict[str, dict[str, str]] = {DEPLOYED_MODEL_ID: model("DEPLOYED")}
         self.registered: list[dict[str, Any]] = []
         self.deployed: list[str] = []
@@ -52,14 +63,9 @@ class FakeMLCommons:
         self.task_replies: dict[str, Sequence[object]] = {}
         self.model_states: Sequence[object] = ()
         self.registered_hash = CONTENT_HASH
-        self.errors: dict[str, BaseException] = {}
         self.tasks: dict[str, dict[str, str]] = {}
         self.scripts: dict[str, Script] = {}
         self.model_script: Script | None = None
-
-    def fail_if_scripted(self, method: str) -> None:
-        if method in self.errors:
-            raise self.errors[method]
 
     def new_task(self, task_type: str, model_id: str = "") -> dict[str, str]:
         task_id = f"task-{len(self.tasks) + 1}"
@@ -67,22 +73,23 @@ class FakeMLCommons:
         return {"task_id": task_id, "status": "CREATED"}
 
     async def search_models(self, *, body: dict[str, Any], **_: object) -> dict[str, Any]:
-        self.fail_if_scripted("search_models")
+        self.fail_if_set("plugins.ml.search_models")
         self.searches.append(body)
         hits = [{"_id": key, "_source": dict(value)} for key, value in self.models.items()]
         return {"hits": {"total": {"value": len(hits)}, "hits": hits}}
 
     async def register_model(self, *, body: dict[str, Any], **_: object) -> dict[str, str]:
-        self.fail_if_scripted("register_model")
+        self.fail_if_set("plugins.ml.register_model")
         self.registered.append(body)
         return self.new_task("REGISTER_MODEL")
 
     async def deploy_model(self, *, model_id: str, **_: object) -> dict[str, str]:
-        self.fail_if_scripted("deploy_model")
+        self.fail_if_set("plugins.ml.deploy_model")
         self.deployed.append(model_id)
         return self.new_task("DEPLOY_MODEL", model_id)
 
     async def get_task(self, *, task_id: str, **_: object) -> dict[str, Any]:
+        self.fail_if_set("plugins.ml.get_task")
         task = self.tasks[task_id]
         task_type = task["task_type"]
         script = self.scripts.setdefault(
@@ -106,6 +113,7 @@ class FakeMLCommons:
             self.models[task["model_id"]]["model_state"] = "DEPLOYED"
 
     async def get_model(self, *, model_id: str, **_: object) -> dict[str, str]:
+        self.fail_if_set("plugins.ml.get_model")
         if self.model_states:
             if self.model_script is None:
                 self.model_script = Script(self.model_states)
@@ -114,8 +122,32 @@ class FakeMLCommons:
         return dict(self.models[model_id])
 
 
-class FakeCluster:
+class FakePipelines(FakeApi):
+    def __init__(self, errors: dict[str, BaseException], get_method: str, put_method: str) -> None:
+        super().__init__(errors)
+        self.get_method = get_method
+        self.put_method = put_method
+        self.pipelines: dict[str, dict[str, Any]] = {}
+        self.reads: list[str] = []
+        self.writes: list[tuple[str, dict[str, Any]]] = []
+
+    async def get(self, *, id: str, **_: object) -> dict[str, Any]:
+        self.fail_if_set(self.get_method)
+        self.reads.append(id)
+        if id not in self.pipelines:
+            raise NotFoundError(404, "resource_not_found_exception", {})
+        return {id: copy.deepcopy(self.pipelines[id])}
+
+    async def put(self, *, id: str, body: dict[str, Any], **_: object) -> dict[str, object]:
+        self.fail_if_set(self.put_method)
+        self.writes.append((id, copy.deepcopy(body)))
+        self.pipelines[id] = copy.deepcopy(body)
+        return {"acknowledged": True}
+
+
+class FakeCluster(FakeApi):
     def __init__(self, client: AsyncOpenSearch, replies: Sequence[object]) -> None:
+        super().__init__({})
         self.client = client
         self.health_script = Script(replies)
         self.closed = False
@@ -124,22 +156,26 @@ class FakeCluster:
             "transient": {},
         }
         self.settings_writes: list[dict[str, Any]] = []
-        self.settings_error: BaseException | None = None
-        self.ml = FakeMLCommons()
+        self.ml = FakeMLCommons(self.errors)
+        self.ingest = FakePipelines(self.errors, "ingest.get_pipeline", "ingest.put_pipeline")
+        self.search_pipeline = FakePipelines(
+            self.errors, "search_pipeline.get", "search_pipeline.put"
+        )
 
     @property
     def calls(self) -> int:
         return self.health_script.calls
 
     async def health(self, **_: object) -> dict[str, str]:
+        self.fail_if_set("cluster.health")
         return {"status": str(await answer(self.health_script.next()))}
 
     async def get_settings(self, **_: object) -> dict[str, dict[str, str]]:
-        if self.settings_error is not None:
-            raise self.settings_error
+        self.fail_if_set("cluster.get_settings")
         return {scope: dict(values) for scope, values in self.settings.items()}
 
     async def put_settings(self, *, body: dict[str, Any], **_: object) -> dict[str, object]:
+        self.fail_if_set("cluster.put_settings")
         self.settings_writes.append(body)
         for scope, values in body.items():
             for name, value in values.items():
@@ -147,6 +183,7 @@ class FakeCluster:
         return {"acknowledged": True}
 
     async def close(self) -> None:
+        self.fail_if_set("close")
         self.closed = True
 
 

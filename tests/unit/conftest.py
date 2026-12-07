@@ -14,6 +14,10 @@ def fake_cluster(monkeypatch: pytest.MonkeyPatch) -> FakeClusterFactory:
         monkeypatch.setattr(client.cluster, "put_settings", cluster.put_settings)
         for method in ("search_models", "register_model", "deploy_model", "get_task", "get_model"):
             monkeypatch.setattr(client.plugins.ml, method, getattr(cluster.ml, method))
+        monkeypatch.setattr(client.ingest, "get_pipeline", cluster.ingest.get)
+        monkeypatch.setattr(client.ingest, "put_pipeline", cluster.ingest.put)
+        monkeypatch.setattr(client.search_pipeline, "get", cluster.search_pipeline.get)
+        monkeypatch.setattr(client.search_pipeline, "put", cluster.search_pipeline.put)
         monkeypatch.setattr(client, "close", cluster.close)
         return cluster
 

@@ -1,5 +1,4 @@
 import logging
-from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
@@ -12,13 +11,9 @@ LOGGER = "app.bootstrap.checks"
 
 
 @pytest.fixture
-async def opensearch() -> AsyncIterator[AsyncOpenSearch]:
-    async with AsyncOpenSearch(hosts=[Settings().opensearch_url]) as client:
-        yield client
-
-
-@pytest.fixture
-async def without_the_embedding_model(opensearch: AsyncOpenSearch) -> None:
+async def without_the_embedding_model(
+    opensearch: AsyncOpenSearch, without_the_pipelines: None
+) -> None:
     for model_id in await configured_models(opensearch):
         await opensearch.plugins.ml.undeploy_model(model_id=model_id)
         await opensearch.plugins.ml.delete_model(model_id=model_id)

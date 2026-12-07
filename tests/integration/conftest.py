@@ -1,4 +1,8 @@
+import contextlib
+from collections.abc import AsyncIterator
+
 import pytest
+from opensearchpy import AsyncOpenSearch, NotFoundError
 
 from app.config import Settings
 
@@ -11,3 +15,19 @@ def opensearch_url() -> str:
 @pytest.fixture
 def ollama_url() -> str:
     return Settings().ollama_url
+
+
+@pytest.fixture
+async def opensearch(opensearch_url: str) -> AsyncIterator[AsyncOpenSearch]:
+    async with AsyncOpenSearch(hosts=[opensearch_url]) as client:
+        yield client
+
+
+@pytest.fixture
+async def without_the_pipelines(opensearch: AsyncOpenSearch) -> None:
+    for delete, name in (
+        (opensearch.ingest.delete_pipeline, "documents-ingest"),
+        (opensearch.search_pipeline.delete, "documents-hybrid"),
+    ):
+        with contextlib.suppress(NotFoundError):
+            await delete(id=name)
