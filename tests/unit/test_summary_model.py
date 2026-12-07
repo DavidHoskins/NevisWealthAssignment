@@ -76,7 +76,7 @@ async def ollama() -> AsyncIterator[httpx.AsyncClient]:
 
 @pytest.fixture
 def context(
-    empty_environment: None, fake_cluster: FakeClusterFactory, ollama: httpx.AsyncClient
+    environment: None, fake_cluster: FakeClusterFactory, ollama: httpx.AsyncClient
 ) -> StartupContext:
     return StartupContext(
         Settings(ollama_url=OLLAMA_URL), fake_cluster("green").client, ollama=ollama
@@ -349,7 +349,7 @@ async def test_a_pulled_model_that_is_still_not_listed_stops_startup(
 
 
 async def test_the_step_needs_the_ollama_client(
-    empty_environment: None, fake_cluster: FakeClusterFactory
+    environment: None, fake_cluster: FakeClusterFactory
 ) -> None:
     context = StartupContext(Settings(), fake_cluster("green").client)
 

@@ -23,3 +23,10 @@ async def test_unknown_path_returns_404(client: httpx.AsyncClient) -> None:
 
     assert response.status_code == 404
     assert response.headers["content-type"] == "application/problem+json"
+
+
+async def test_the_app_has_no_business_routes_yet(client: httpx.AsyncClient) -> None:
+    document = (await client.get("/openapi.json")).json()
+
+    assert document["paths"] == {}
+    assert "securitySchemes" not in document.get("components", {})

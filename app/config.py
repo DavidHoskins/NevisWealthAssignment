@@ -15,6 +15,8 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.logging.redaction import STRATEGIES, Strategy, field_key
 
+API_KEY = re.compile(r"[!-~]+")
+
 
 def _require_http_url(value: str) -> str:
     parts = urlsplit(value)
@@ -51,6 +53,15 @@ def _parse_redact_fields(value: object) -> object:
     return _redact_fields(value) if isinstance(value, str) else value
 
 
+def _parse_api_keys(value: object) -> object:
+    if not isinstance(value, str):
+        return value
+    keys = tuple(key.strip() for key in value.split(","))
+    if not all(API_KEY.fullmatch(key) for key in keys):
+        raise ValueError("must be one or more comma-separated keys of visible ASCII characters")
+    return keys
+
+
 def _blank_as_none(value: object) -> object:
     return None if isinstance(value, str) and not value.strip() else value
 
@@ -70,6 +81,7 @@ LogLevel = Annotated[
 ]
 
 
+ApiKeys = Annotated[tuple[SecretStr, ...], NoDecode, BeforeValidator(_parse_api_keys)]
 RedactFields = Annotated[dict[str, Strategy], NoDecode, BeforeValidator(_parse_redact_fields)]
 DEFAULT_REDACT_FIELDS = _redact_fields(
     "email:mask,first_name,last_name,full_name,description,social_links,title,content,summary,"
@@ -80,6 +92,7 @@ DEFAULT_REDACT_FIELDS = _redact_fields(
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(hide_input_in_errors=True)
 
+    api_keys: ApiKeys
     opensearch_url: HttpUrlText = "http://opensearch:9200"
     opensearch_startup_timeout_seconds: Timeout = 120
     embedding_model_name: Name = "huggingface/sentence-transformers/all-MiniLM-L6-v2"

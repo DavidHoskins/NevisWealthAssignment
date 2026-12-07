@@ -4,7 +4,7 @@ title: "API Key Authentication"
 date: "2026-12-07T19:39:42+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0024"
 tags: [security, fastapi, config]
@@ -13,7 +13,7 @@ tags: [security, fastapi, config]
 # 0029: API Key Authentication
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -49,15 +49,15 @@ router that step 3's routes join.
 
 ## Acceptance Criteria
 
-- [ ] Given no, an empty or a wrong key, a business test route returns
+- [x] Given no, an empty or a wrong key, a business test route returns
       `401` with `WWW-Authenticate: ApiKey` (component).
-- [ ] Given either of two configured keys, it returns `200` (component).
-- [ ] `/docs`, `/openapi.json` and an open route work without a key; the
+- [x] Given either of two configured keys, it returns `200` (component).
+- [x] `/docs`, `/openapi.json` and an open route work without a key; the
       OpenAPI document has the security scheme (component).
-- [ ] Given no `API_KEYS`, settings fail naming the variable, and no key
+- [x] Given no `API_KEYS`, settings fail naming the variable, and no key
       value is in the error (unit).
-- [ ] The key never appears in log output (unit, with 0026's filter).
-- [ ] `make check` and `make test-integration` pass.
+- [x] The key never appears in log output (unit, with 0026's filter).
+- [x] `make check` and `make test-integration` pass.
 
 ## Open Questions
 

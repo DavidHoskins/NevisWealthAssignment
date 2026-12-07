@@ -1,14 +1,16 @@
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from app.config import Settings
+from tests.conftest import TEST_API_KEY
 
 ENV_EXAMPLE = Path(__file__).parents[2] / ".env.example"
 CONTENT_HASH = "25e2858993cd477936f24e412a508b005aa6b59a308301cc69690e4b90cab439"
 
 DEFAULTS = {
+    "api_keys": (SecretStr(TEST_API_KEY),),
     "opensearch_url": "http://opensearch:9200",
     "opensearch_startup_timeout_seconds": 120,
     "embedding_model_name": "huggingface/sentence-transformers/all-MiniLM-L6-v2",
@@ -37,7 +39,7 @@ DEFAULTS = {
     "log_redact_hmac_key": None,
 }
 
-pytestmark = pytest.mark.usefixtures("empty_environment")
+pytestmark = pytest.mark.usefixtures("environment")
 
 
 def assert_rejected(variable: str) -> None:
@@ -212,6 +214,46 @@ def test_the_hmac_key_is_never_shown(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "secret-7f3a" not in str(settings.model_dump())
 
 
+def test_api_keys_are_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("API_KEYS")
+
+    assert_rejected("API_KEYS")
+
+
+def test_api_keys_are_read_as_trimmed_comma_separated_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("API_KEYS", " key-1 , key-2 ")
+
+    keys = Settings().api_keys
+
+    assert [key.get_secret_value() for key in keys] == ["key-1", "key-2"]
+
+
+def test_api_keys_can_be_passed_directly() -> None:
+    keys = Settings(api_keys=(SecretStr("key-1"),)).api_keys
+
+    assert [key.get_secret_value() for key in keys] == ["key-1"]
+
+
+@pytest.mark.parametrize("value", ["", " ", "key-1,,key-2", "key-1,", "kéy-1", "two words"])
+def test_rejects_invalid_api_keys(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("API_KEYS", value)
+
+    assert_rejected("API_KEYS")
+
+
+def test_the_api_keys_are_never_shown(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("API_KEYS", "marker-7f3a,other-7f3a")
+
+    settings = Settings()
+
+    assert len(settings.api_keys) == 2
+    for key in ("marker-7f3a", "other-7f3a"):
+        assert key not in repr(settings)
+        assert key not in str(settings.model_dump())
+
+
 @pytest.mark.parametrize(
     ("variable", "value"),
     [
@@ -219,6 +261,8 @@ def test_the_hmac_key_is_never_shown(monkeypatch: pytest.MonkeyPatch) -> None:
         ("LOG_LEVEL", "marker-7f3a"),
         ("EMBEDDING_MODEL_CONTENT_HASH", "marker-7f3a"),
         ("LOG_REDACT_FIELDS", "email:marker-7f3a"),
+        ("API_KEYS", "marker-7f3a,"),
+        ("API_KEYS", "marker-7f3a x"),
     ],
 )
 def test_a_settings_error_names_the_variable_but_not_the_value(
@@ -238,9 +282,9 @@ def test_env_example_lists_every_setting_with_its_default(
 ) -> None:
     lines = ENV_EXAMPLE.read_text().splitlines()
     variables = {name: value for name, _, value in (line.partition("=") for line in lines)}
-    del variables["API_KEYS"]
 
     assert {name.lower() for name in variables} == set(Settings.model_fields)
     for name, value in variables.items():
         monkeypatch.setenv(name, value)
-    assert Settings().model_dump() == DEFAULTS
+    placeholder = (SecretStr("replace-with-a-random-key"),)
+    assert Settings().model_dump() == DEFAULTS | {"api_keys": placeholder}

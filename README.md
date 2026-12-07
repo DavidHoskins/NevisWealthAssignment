@@ -14,7 +14,7 @@ and GNU make.
 | `make` / `make help` | List the targets |
 | `make build` | Build the `dev` and `runtime` images |
 | `make env` | Create `.env` with a random API key (never overwrites) |
-| `make up` | Build the `api` image and start the stack, waiting until OpenSearch and Ollama are healthy (see [Startup check](#startup-check)) |
+| `make up` | Create `.env` if it is missing (as `make env`), build the `api` image and start the stack, waiting until OpenSearch and Ollama are healthy (see [Startup check](#startup-check)) |
 | `make down` | Stop the stack, keeping data |
 | `make clean` | Stop the stack and delete all data and models |
 | `make logs` | Follow the service logs |
@@ -52,13 +52,15 @@ The stack is three services:
 | `opensearch` | http://127.0.0.1:9200 | Data store and search engine |
 | `ollama` | http://127.0.0.1:11434 | Local LLM for document summaries |
 
-    make env    # once: creates .env with a random API key
-    make up     # builds the api image, starts the stack, waits for opensearch and ollama
+    make up     # creates .env with a random API key if missing, builds the api image,
+                # starts the stack, waits for opensearch and ollama
     make ps     # status
     make logs   # follow the logs
     make down   # stop; data is kept
     make clean  # stop and delete all data and models
 
+`make env` creates `.env` without starting the stack; neither it nor
+`make up` overwrites an existing `.env`.
 `make up` recreates the api container, so code changes take effect.
 The first `make up` downloads about 4.5 GB of images (about 7 GB on disk).
 The stack needs about 6 GB of Docker memory.
@@ -160,6 +162,36 @@ into the message is text, and goes through the patterns like any other.
 A line that can't be redacted is replaced by
 `Log record could not be redacted`.
 
+## Authentication
+
+Business endpoints need the header `X-API-Key: <key>`. `/docs` and
+`/openapi.json` don't, and neither will `/health`.
+
+`API_KEYS` is a comma-separated list of keys, so a key can be rotated with
+an overlap. Each key is trimmed and must be visible ASCII characters (no
+spaces). An unset, empty or malformed value, such as a blank entry, stops
+the api with an error naming `api_keys`, never the value. The `.env` that
+`make env` or `make up` creates holds one random key; read it with
+`grep API_KEYS .env`:
+
+    curl -H "X-API-Key: <key>" http://127.0.0.1:8000/...
+
+A missing or wrong key gets `401` with `WWW-Authenticate: ApiKey` and a
+problem+json body. The header is compared with every key in constant time.
+
+FastAPI reads the body before it checks the key, so a body it can't read
+or parse (malformed JSON, invalid UTF-8) gets `400` even without a key, and
+an unknown path or a wrong method gets `404` or `405`. Any other request to
+a business endpoint without a valid key gets `401` before it is validated.
+
+The `.env.example` placeholder, `replace-with-a-random-key`, is accepted as
+a real key. Don't copy `.env.example` by hand: use `make env`, or set a
+random key.
+
+`/docs` has an **Authorize** button for the key once a business endpoint
+exists. Keys are never logged: the header and the setting are always
+redacted (see [Configuration](#configuration)).
+
 ## Errors
 
 Every error is returned as `application/problem+json` (RFC 9457), with
@@ -175,6 +207,7 @@ The status for each kind of error:
 | Situation | Status |
 |---|---|
 | The body isn't valid JSON | `400` |
+| A missing or wrong `X-API-Key` on a business endpoint | `401` with `WWW-Authenticate: ApiKey` (see [Authentication](#authentication)) |
 | The body's `Content-Type` is missing or isn't `application/json` (or `application/*+json`) | `415` |
 | Valid JSON, or a request parameter, that fails validation | `422`, with `errors: [{"loc": [...], "msg": "..."}]` |
 | An unknown path; a wrong method | `404`; `405` with `Allow` |
@@ -192,8 +225,9 @@ An unexpected error is logged once, as `Unhandled error`, with its traceback in
 `exception` and the request's `request_id`. The response's `X-Request-ID`
 header finds that line.
 
-`/docs` shows the `422` of each route that takes input, and the `400` and
-`415` of each route with a JSON body.
+`/docs` shows the `422` of each route that takes input, the `400` and
+`415` of each route with a JSON body, and the `401` of each business
+endpoint.
 
 ## Startup check
 

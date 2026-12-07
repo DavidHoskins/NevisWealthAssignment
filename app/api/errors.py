@@ -93,6 +93,8 @@ def document_problems(schema: dict[str, Any]) -> dict[str, Any]:
             if "requestBody" in operation:
                 responses["400"] = documented("Malformed JSON", "Problem")
                 responses["415"] = documented("Content-Type isn't application/json", "Problem")
+            if "security" in operation:
+                responses["401"] = documented("Missing or invalid API key", "Problem")
     return schema
 
 

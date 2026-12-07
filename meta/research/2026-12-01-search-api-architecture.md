@@ -765,13 +765,19 @@ follow standard HTTP meaning, and **the README documents it**:
 | A dependency can't be reached / returns an error / times out | — | `503` / `502` / `504` |
 | Unexpected error | `500` | `500`; no internal details in the body, full details in the logs |
 
-FastAPI 0.165 itself returns `422` for both: a `json_invalid` error for
-malformed JSON, and, for a body that isn't JSON, a model error that echoes
-the raw body in `input` (or `missing`, echoing nothing, for an empty body).
-Neither is a validation failure of a JSON body, so the handlers in
-`app/api/errors.py` map them to `400` and `415`, and `415` takes precedence.
-The `415` detail and its OpenAPI description name only `application/json`,
-though `application/*+json` is accepted too.
+For the table's first two rows, FastAPI 0.165 itself returns `422`: a
+`json_invalid` error for malformed JSON, and, for a body that isn't JSON, a
+model error that echoes the raw body in `input` (or `missing`, echoing
+nothing, for an empty body). Neither is a validation failure of a JSON
+body, so the handlers in `app/api/errors.py` map them to `400` and `415`,
+and `415` takes precedence. The `415` detail and its OpenAPI description
+name only `application/json`, though `application/*+json` is accepted too.
+
+A business route reads and decodes the body before it checks the key, so a
+body FastAPI can't read or parse (malformed JSON, invalid UTF-8) gets `400`
+without a key, and routing answers an unknown path or a wrong method with
+`404` or `405` first. A request that reaches a business route without a
+valid key gets `401` before validation.
 
 ### 5.4 Error format: RFC 9457 problem details
 
@@ -874,7 +880,7 @@ Rate limiting on creates would slow down anyone probing emails.
 │   │   ├── routes/             # clients.py, documents.py, search.py, health.py
 │   │   ├── errors.py           # problem+json handlers and helper; 400/415 overrides; OpenAPI error responses
 │   │   ├── middleware.py       # X-Request-ID
-│   │   └── dependencies.py     # FastAPI Depends → services
+│   │   └── dependencies.py     # FastAPI Depends: settings, the API key check; later the services
 │   ├── schemas/                # Pydantic request/response models (5.2)
 │   ├── services/
 │   │   ├── clients.py          # reserve email → save → compensate (3.1)
@@ -1122,7 +1128,7 @@ which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
 | `make certs` | **Deployment:** create the CA plus node and admin TLS certificates in `certs/`, with openssl in a container (won't overwrite) |
 | `make deploy-env` | **Deployment:** generate OpenSearch passwords and `internal_users.yml` with bcrypt hashes (won't overwrite) |
 | `make test-deploy-smoke` | Bring up the deployment configuration (security on) locally and run the security checks (8.5) |
-| `make up` / `make down` | Build `api`, recreate its container and start the stack (opensearch, ollama, api), waiting until opensearch and ollama are healthy / stop it |
+| `make up` / `make down` | Create `.env` if missing (as `make env`), then build `api`, recreate its container and start the stack (opensearch, ollama, api), waiting until opensearch and ollama are healthy / stop it |
 | `make clean` | `docker compose down -v`: **wipes all data and models** (the development reset, section 1.2) |
 | `make logs`, `make ps` | Follow logs; show service status |
 | `make test-unit` | Unit tests (`tools` container, no services needed) |
@@ -1185,7 +1191,7 @@ All runtime settings are environment variables, loaded and validated by
 | `LOG_LEVEL` | `INFO` | One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` (any case); `DEBUG` logs scores and matched clauses |
 | `LOG_REDACT_FIELDS` | `email:mask,first_name,last_name,full_name,description,social_links,title,content,summary,embedding_chunks,q,query,query_text` | Sensitive log fields and their strategy (`mask`/`redact`/`hash`; default `redact`). Names are case-insensitive, `-` read as `_`, a dotted key matched by its first part; blank names, unknown strategies and duplicates stop startup |
 | `LOG_REDACT_HMAC_KEY` | _(unset)_ | Secret for the `hash` strategy, held as a secret; startup fails if `hash` is used without it. A blank value counts as unset |
-| `API_KEYS` | _(required)_ | Comma-separated API keys; startup fails if empty. `make env` writes a random development key into `.env` (8.4) |
+| `API_KEYS` | _(required)_ | Comma-separated API keys, held as secrets; each key is trimmed and must be visible ASCII. Startup fails if it is unset or empty or has a blank entry. `make env` (and `make up`, if `.env` is missing) writes a random development key into `.env` (8.4) |
 
 **Validation:** if `OPENSEARCH_URL` is `https://`, then username, password and
 CA certificate are **required** and certificate verification is always on;
@@ -1411,20 +1417,37 @@ locally too. That keeps local runs close to production (the same principle as
 7.3).
 
 - **Header:** `X-API-Key: <key>`. Swagger shows it as an `apiKey` security
-  scheme, so the **Authorize** button works in `/docs`.
+  scheme named `ApiKey`, so the **Authorize** button works in `/docs`. Each
+  business operation documents its `401` as `Problem`. FastAPI adds the
+  scheme with the first secured route, so it appears with the first
+  business route (step 3).
 - **Keys:** `API_KEYS`, a comma-separated list, so keys can be rotated with an
-  overlap. **Startup fails if it's empty** (ADR-0008). `.env.example` has a
-  placeholder; `make env` writes a random development key into `.env`.
-- **Checking:** constant-time comparison (`hmac.compare_digest`) against
-  every configured key. Keys are never logged; the header is always
-  redacted, whatever `LOG_REDACT_FIELDS` says (6.5).
+  overlap. Each key is trimmed and must be visible ASCII; they're held as
+  secrets. **Startup fails if it's unset, empty or has a blank entry**
+  (ADR-0008). `.env.example` has a placeholder; `make env` writes a random
+  development key into `.env`, and `make up` does the same first if `.env`
+  is missing.
+- **Checking:** `require_api_key` in `app/api/dependencies.py` compares the
+  header, as bytes, with every configured key in constant time
+  (`hmac.compare_digest`), without stopping at a match. Keys are never
+  logged; the header and the setting are always redacted, whatever
+  `LOG_REDACT_FIELDS` says (6.5).
 - **Responses:** a missing or invalid key → **`401 Unauthorized`** with
   `WWW-Authenticate: ApiKey` and a problem+json body. The endpoints are
   public in the docs anyway, so `401` reveals nothing (principle 6).
-- **Which routes need a key:** all three business endpoints. **Open:**
-  `/docs` and `/openapi.json` (reviewers need them), and `/health` (used by
-  the compose health check). `/health` returns only up/down per dependency:
-  no versions, hosts or errors.
+  FastAPI reads and decodes the body before it checks the key, so a body it
+  can't read or parse (malformed JSON, invalid UTF-8) gets `400` without a
+  key, and an unknown path or a wrong method gets `404`/`405` (5.3). A
+  request that reaches a business route without a valid key gets `401`
+  before validation.
+- **Which routes need a key:** all three business endpoints. `create_app`
+  builds one business router that carries the dependency; step 3's routers
+  join it. Business routers are registered only through `BUSINESS_ROUTERS`
+  in `app/main.py`; a router added with `app.include_router` is public.
+  **Open:** routes on the app itself: `/docs` and `/openapi.json`
+  (reviewers need them), and `/health` (used by the compose health check).
+  `/health` returns only up/down per dependency: no versions, hosts or
+  errors.
 - **Future work:** per-key identity mapped to a tenant (5.6), rate limiting,
   and moving to OAuth2/OIDC for real users.
 

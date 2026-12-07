@@ -62,7 +62,7 @@ def short_delays(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def short_timeout(empty_environment: None) -> Settings:
+def short_timeout(environment: None) -> Settings:
     return Settings(
         opensearch_startup_timeout_seconds=0.2, embedding_model_deploy_timeout_seconds=0.2
     )

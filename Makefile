@@ -10,7 +10,7 @@ help:
 		'make help              List the targets' \
 		'make build             Build the dev and runtime images' \
 		'make env               Create .env with a random API key (never overwrites)' \
-		'make up                Build the api image and start the stack, waiting until opensearch and ollama are healthy' \
+		'make up                Create .env if missing, build the api image and start the stack, waiting until opensearch and ollama are healthy' \
 		'make down              Stop the stack, keeping data' \
 		'make clean             Stop the stack and delete all data and models' \
 		'make logs              Follow the service logs' \
@@ -34,7 +34,7 @@ env: .env
 	key=$$(docker compose run --rm -T tools python -c 'import secrets; print(secrets.token_hex(32))') && \
 		sed "s/^API_KEYS=.*/API_KEYS=$$key/" .env.example > .env
 
-up:
+up: .env
 	docker compose build api
 	docker compose up -d --wait --force-recreate api
 	docker compose up -d --wait
