@@ -196,18 +196,25 @@ unexpected state stops startup with a clear error (exit non-zero).
   the model and pipelines would be provisioned before deploying, and the
   check would simply pass.
 - **Interrupted first start (0016):** the same happens with one replica if
-  the api stops, or its register task times out, in the first seconds
-  after it asks to register the model. ML Commons only writes the model
-  document about two seconds after the register call (it fetches the
-  pretrained config first), so the next start finds no model and registers
-  again. Its in-flight `REGISTER_MODEL` task can't be used instead: until
-  it completes, the task holds only its type, state, `TEXT_EMBEDDING` and
+  a start searches for the model before its document exists. ML Commons
+  writes the model document about two seconds after the register call (it
+  fetches the pretrained config first). The likely trigger is re-running
+  `make up` during the first start, which force-recreates the api; the new
+  start finds no model and registers again. A register task that times out
+  doesn't cause it: by then the document exists, and the next start waits
+  on it. The in-flight `REGISTER_MODEL` task can't be used instead: until
+  it completes, it holds only its type, state, `TEXT_EMBEDDING` and
   timestamps, with no model name, group or ID, and a task stays `CREATED`
-  after its node restarts, so it can't be told from a live one. Once both finish, startup stops with
-  "Found 2 models"; the error lists their IDs and the fix: keep one, and
-  for each extra `POST _plugins/_ml/models/<id>/_undeploy`, then
+  after its node restarts, so it can't be told from a live one. The model
+  group (created about 0.5 s after the call) was ruled out too: it
+  survives a model delete. The start after the one that registered again
+  stops with "Found 2 models"; the error lists their IDs and the fix: keep
+  one, and for each extra `POST _plugins/_ml/models/<id>/_undeploy`, then
   `DELETE _plugins/_ml/models/<id>`. `make clean` also clears it, but
-  deletes all data.
+  deletes all data. Separately, if OpenSearch restarts mid-register, the
+  model stays `REGISTERING` for good; later starts time out after
+  `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS`, and the fix is the same
+  undeploy and delete of that model.
 - **The model ID stays internal.** The ingest pipeline refers to the model,
   and the search pipeline's `neural_query_enricher` sets the default model
   for `neural` queries. The API only sends plain text and never handles
@@ -1410,10 +1417,14 @@ test-deploy-smoke` passing before deployment.
 - For a few seconds after OpenSearch restarts, ML Commons reports the model
   `DEPLOYED` before it redeploys it; the startup check accepts it, and an
   embedding request in that window fails with `503`.
-- Stopping the api in the first seconds of its first start, or a register
-  task that times out, can register the embedding model twice; the next
-  start then stops, naming both models
-  and the calls that remove the extra one (1.2, "Interrupted first start").
+- A start that searches for the embedding model in the ~2 s after the
+  register call, before its document exists (most likely `make up` re-run
+  during the first start), registers it twice; the start after that stops,
+  naming both models and the calls that remove the extra one (1.2,
+  "Interrupted first start"). An OpenSearch restart mid-register leaves the
+  model `REGISTERING` for good: later starts time out after
+  `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` until that model is undeployed
+  and deleted.
 - A stray email reservation needs a manual fix (3.4).
 - Python 3.12, held back by opensearch-py (6.3).
 

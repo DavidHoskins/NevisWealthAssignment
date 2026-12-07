@@ -3,7 +3,7 @@ date: "2026-12-07T11:00:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0016"
-status: approved
+status: complete
 ---
 
 # 0016: Cluster Settings and Embedding Model Implementation Plan
@@ -880,7 +880,7 @@ changed to `1.0.1` with its hash, against a cluster that holds 1.0.2.
 
 #### Manual Verification:
 
-- [ ] The user sees the decisions on the two open questions and the design
+- [x] The user sees the decisions on the two open questions and the design
       edits in the end-of-ticket summary.
 
 ---

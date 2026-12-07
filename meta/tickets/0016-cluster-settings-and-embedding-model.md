@@ -4,7 +4,7 @@ title: "Cluster Settings and Embedding Model"
 date: "2026-12-06T17:07:55+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0011"
 tags: [bootstrap, opensearch, ml-commons, embeddings, security]
@@ -13,7 +13,7 @@ tags: [bootstrap, opensearch, ml-commons, embeddings, security]
 # 0016: Cluster Settings and Embedding Model
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -46,18 +46,18 @@ Commons (ADR-0004). 0009 showed that `all-MiniLM-L6-v2` `1.0.2`
 
 ## Acceptance Criteria
 
-- [ ] Given an empty cluster, the setting is set and the model registered
+- [x] Given an empty cluster, the setting is set and the model registered
       and deployed (integration).
-- [ ] Given a deployed model, a second run registers and deploys nothing; the
+- [x] Given a deployed model, a second run registers and deploys nothing; the
       model ID and model count are unchanged (integration).
-- [ ] Given a registered but undeployed model, it's deployed, not registered
+- [x] Given a registered but undeployed model, it's deployed, not registered
       again (unit).
-- [ ] Given a `FAILED` task or a timeout, startup fails with a clear error
+- [x] Given a `FAILED` task or a timeout, startup fails with a clear error
       (unit).
-- [ ] Given the setting already at its expected value, it isn't written again
+- [x] Given the setting already at its expected value, it isn't written again
       (unit).
-- [ ] `make up` reuses the model 0009 left in the dev stack.
-- [ ] Design 1.2, row 3 states how the configured pretrained version is
+- [x] `make up` reuses the model 0009 left in the dev stack.
+- [x] Design 1.2, row 3 states how the configured pretrained version is
       confirmed, and the note that the plan decides it is removed.
 
 ## Open Questions

@@ -91,7 +91,8 @@ Before it serves, the api checks the services it depends on, in order:
    each register or deploy task, and for a model that is already
    registering or deploying to settle), a model in another state (such as
    `DEPLOY_FAILED`), a wrong hash or format, or two models with the name.
-   Each error says how to fix it. After an OpenSearch restart, ML Commons
+   The errors for two models and for another state give the fix; a failed
+   task or a timeout reports what failed. After an OpenSearch restart, ML Commons
    redeploys the model by itself and the api waits for it.
 
 To change the embedding model, change `EMBEDDING_MODEL_NAME`,
@@ -102,7 +103,8 @@ list), then run `make clean`.
 `make up` waits for `opensearch` and `ollama` to be healthy, but the `api`
 has no health check yet, so it returns once the `api` container is running,
 before the check finishes. On first start, watch `make logs` for `Startup
-check passed`.
+check passed`, and don't run `make up` again until it appears: a restart
+while the model is registering can register it twice.
 
 ## Agent workflow
 
