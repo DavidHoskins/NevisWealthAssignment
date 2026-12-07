@@ -7,6 +7,7 @@ from opensearchpy import AsyncOpenSearch
 
 from app import main
 from app.bootstrap.checks import StartupCheckError, StartupContext
+from app.bootstrap.pipelines import INGEST_PIPELINE, SEARCH_PIPELINE
 from app.config import Settings
 from tests.unit.fakes import DEPLOYED_MODEL_ID, FakeCluster, FakeClusterFactory
 
@@ -104,17 +105,9 @@ async def test_create_app_runs_the_default_steps(settings: Settings, cluster: Fa
     assert cluster.settings_writes == []
     assert cluster.ml.registered == []
     assert cluster.ml.deployed == []
-    [(ingest_name, ingest)] = cluster.ingest.writes
-    assert ingest_name == "documents-ingest"
-    assert [
-        entry["text_embedding"]["model_id"]
-        for entry in ingest["processors"]
-        if "text_embedding" in entry
-    ] == [DEPLOYED_MODEL_ID]
-    [(search_name, search)] = cluster.search_pipeline.writes
-    assert search_name == "documents-hybrid"
-    assert [
-        entry["neural_query_enricher"]["default_model_id"]
-        for entry in search["request_processors"]
-        if "neural_query_enricher" in entry
-    ] == [DEPLOYED_MODEL_ID]
+    assert cluster.ingest.writes == [
+        (INGEST_PIPELINE.name, INGEST_PIPELINE.definition(DEPLOYED_MODEL_ID))
+    ]
+    assert cluster.search_pipeline.writes == [
+        (SEARCH_PIPELINE.name, SEARCH_PIPELINE.definition(DEPLOYED_MODEL_ID))
+    ]
