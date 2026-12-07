@@ -64,8 +64,9 @@ Every command and its output, with `(exit N)`, goes in
   the exception reaches uvicorn after the variable has been reset.
 - **Error bodies today** (probe, below): `404` and `405` are
   `application/json` `{"detail": "..."}`. A `500` is `text/plain`
-  `Internal Server Error`. A body error is always a `422` that echoes the
-  submitted value in `input`, a malformed or non-JSON body included.
+  `Internal Server Error`. A body error is always a `422`. A non-JSON body
+  echoes the raw body in `input`; malformed JSON is `json_invalid` and an
+  empty body `missing`, and neither echoes anything.
 - **Tests:**
   - `tests/component/test_request_id.py` holds the `output` and `logs`
     fixtures (configure logging, read the JSON lines). Its `500` test uses
@@ -418,7 +419,8 @@ Routine decisions in these sketches:
   `tests/component/conftest.py`, with the `Lines` alias. `logs` requests
   `isolated_logging` itself. `test_request_id.py` imports `Lines` and is
   otherwise unchanged. (In the end its `request_lines` helper also changed;
-  see the validation record's Phase 2 deviation.)
+  see the validation record's Phase 2 deviation. Review round 1 moved its
+  `500` test to the shared `client` fixture; see "Review round 1 fixes".)
 
 The sketches fix the behaviour. Names, wording and code may change if the
 tests stay as planned.
@@ -652,9 +654,12 @@ The "Configuration" paragraph on request IDs is unchanged.
 
 - **5.3:** the `415` row reads: "`Content-Type` missing or not JSON
   (`application/json`, or `application/*+json`, which FastAPI also parses)".
-  After the table, one line: FastAPI 0.165 itself returns `422` with the
-  body echoed in `input` for both `400` cases and `415`. The handlers in
-  `app/api/errors.py` map them, and `415` takes precedence.
+  After the table, one line: FastAPI 0.165 itself returns `422` for both: a
+  `json_invalid` error for malformed JSON, and, for a body that isn't JSON,
+  a model error that echoes the raw body in `input` (or `missing`, echoing
+  nothing, for an empty body). The handlers in `app/api/errors.py` map them
+  to `400` and `415`, and `415` takes precedence. (FastAPI's own
+  `HTTPException(400)` for body read errors is already a `400`.)
 - **5.4:**
   - `title` is the RFC 9110 status phrase.
   - The `errors` items hold only `loc` and `msg`, never `input` or `ctx`.
@@ -800,7 +805,7 @@ Each is run **before** (in Phase 1, with no change under `app/`) and
 | AC4: `make check` passes | Phase 2 success criteria |
 | Requirement: `HTTPException` headers kept; one helper for later errors | `test_errors.py::test_an_http_exception_keeps_its_status_detail_and_headers`; `tests/unit/test_errors.py` |
 | Requirement: the overridden codes are in the OpenAPI schema and the README | `test_errors.py::test_the_openapi_schema_documents_the_problem_responses`; Phase 2 README change |
-| 0027 follow-up: the `500` still carries `X-Request-ID`, and uvicorn's `null`-ID line is gone | `assert_problem` in every `test_errors.py` case; `test_request_id.py::test_an_unhandled_error_still_gets_the_id_and_a_request_line` (unchanged); Phase 3 command 3 |
+| 0027 follow-up: the `500` still carries `X-Request-ID`, and uvicorn's `null`-ID line is gone | `assert_problem` in every `test_errors.py` case; `test_request_id.py::test_an_unhandled_error_still_gets_the_id_and_a_request_line` (moved to the shared `client` fixture in review round 1); Phase 3 command 3 |
 | Tests written first | Phase 1 red runs in the validation file |
 
 ## Performance Considerations

@@ -499,3 +499,18 @@ Required test coverage of 90.0% reached. Total coverage: 100.00%
 ===================== 474 passed, 41 deselected in 23.35s ======================
 (exit 0)
 ```
+
+## Review round 2 fixes
+
+Documentation only: the plan, README, design 5.3 and 6.5. No code changed.
+
+```
+$ make check 2>&1 | grep -E 'All checks|formatted|Success|Found|TOTAL|Required|passed|failed|Error|^FAILED'
+All checks passed!
+49 files already formatted
+Success: no issues found in 49 source files
+TOTAL     719      0    166      0   100%
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 474 passed, 41 deselected in 22.09s ======================
+(exit 0)
+```

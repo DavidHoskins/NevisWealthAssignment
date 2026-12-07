@@ -765,10 +765,11 @@ follow standard HTTP meaning, and **the README documents it**:
 
 FastAPI 0.165 itself returns `422` for both: a `json_invalid` error for
 malformed JSON, and, for a body that isn't JSON, a model error that echoes
-the raw body in `input`. Neither is a validation failure of a JSON body, so
-the handlers in `app/api/errors.py` map them to `400` and `415`, and `415`
-takes precedence. The `415` detail and its OpenAPI description name only
-`application/json`, though `application/*+json` is accepted too.
+the raw body in `input` (or `missing`, echoing nothing, for an empty body).
+Neither is a validation failure of a JSON body, so the handlers in
+`app/api/errors.py` map them to `400` and `415`, and `415` takes precedence.
+The `415` detail and its OpenAPI description name only `application/json`,
+though `application/*+json` is accepted too.
 
 ### 5.4 Error format: RFC 9457 problem details
 
@@ -1089,6 +1090,11 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
   `Unhandled error`, with its traceback and the request ID, and isn't
   re-raised, so uvicorn writes no `Exception in ASGI application` line. If
   nothing was sent, it isn't logged there and propagates to the server.
+  So an exception raised after a response has started, in a stream or a
+  background task included, stops at this middleware, and an
+  error-reporting (APM) wrapper added around the app later wouldn't see
+  it: the middleware must stay the outermost layer, and error reporting
+  hooks in there or in `server_error`.
 - **Request log line:** uvicorn's access log is off, because it writes the
   query string (`?q=…`), and names in it don't match any pattern.
   `configure_logging` turns it off as uvicorn's `--no-access-log` does (no
