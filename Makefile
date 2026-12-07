@@ -34,7 +34,9 @@ env: .env
 		sed "s/^API_KEYS=.*/API_KEYS=$$key/" .env.example > .env
 
 up:
-	docker compose up -d --build --wait
+	docker compose build api
+	docker compose up -d --wait --force-recreate api
+	docker compose up -d --wait
 
 down:
 	docker compose down

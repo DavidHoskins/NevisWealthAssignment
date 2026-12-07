@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 from itertools import islice
 
@@ -14,14 +15,27 @@ from opensearchpy import ConnectionError as OpenSearchConnectionError
 
 from app.bootstrap import checks
 from app.bootstrap.checks import (
+    ML_NODE_SETTING,
+    NotReady,
     StartupCheckError,
     StartupContext,
+    ensure_embedding_model,
+    ensure_ml_node_setting,
+    poll_until,
     retry_delays,
     run_startup_check,
     wait_for_cluster_health,
 )
 from app.config import Settings
-from tests.unit.conftest import HANG, FakeClusterFactory
+from tests.unit.fakes import (
+    CONTENT_HASH,
+    DEPLOYED_MODEL_ID,
+    HANG,
+    MODEL_NAME,
+    FakeCluster,
+    FakeClusterFactory,
+    model,
+)
 
 LOGGER = "app.bootstrap.checks"
 
@@ -34,7 +48,9 @@ def short_delays(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def short_timeout(empty_environment: None) -> Settings:
-    return Settings(opensearch_startup_timeout_seconds=0.2)
+    return Settings(
+        opensearch_startup_timeout_seconds=0.2, embedding_model_deploy_timeout_seconds=0.2
+    )
 
 
 @pytest.fixture
@@ -221,5 +237,395 @@ async def test_run_startup_check_stops_at_the_first_failing_step(
     assert "Startup check passed" not in records(logs, logging.INFO)
 
 
-def test_cluster_health_is_the_first_step() -> None:
-    assert checks.STEPS[0] is checks.wait_for_cluster_health
+def test_the_steps_follow_the_design_order() -> None:
+    assert (wait_for_cluster_health, ensure_ml_node_setting, ensure_embedding_model) == checks.STEPS
+
+
+def test_the_context_has_no_model_id_until_step_3_sets_it(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    assert StartupContext(short_timeout, fake_cluster("green").client).embedding_model_id is None
+
+
+async def test_poll_until_returns_the_value_once_ready_logging_each_retry_at_the_given_level(
+    logs: pytest.LogCaptureFixture,
+) -> None:
+    replies: list[int | NotReady] = [NotReady("RUNNING"), NotReady("RUNNING"), 42]
+
+    async def check() -> int:
+        reply = replies.pop(0)
+        if isinstance(reply, NotReady):
+            raise reply
+        return reply
+
+    value = await poll_until(
+        check, subject="Register task", goal="complete", within=0.2, level=logging.INFO
+    )
+
+    assert value == 42
+    first, second = records(logs, logging.INFO)
+    assert "Register task" in first
+    assert "attempt 1" in first
+    assert "RUNNING" in first
+    assert "attempt 2" in second
+    assert records(logs, logging.WARNING) == []
+
+
+OLD_VERSION_HASH = "c15f0d2e62d872be5b5bc6c84d2e0f4921541e29fefbef51d59cc10a8ae30e0f"
+ONNX_HASH = "89b6737ca1745a89eafdf37cc7de2a3aae05aca9aac32ac50a3349add67206bb"
+FOUND_ID = "minilm-1"
+
+
+async def set_ml_node(cluster: FakeCluster, settings: Settings) -> None:
+    await ensure_ml_node_setting(StartupContext(settings, cluster.client))
+
+
+async def ensure_model(cluster: FakeCluster, settings: Settings) -> StartupContext:
+    context = StartupContext(settings, cluster.client)
+    await ensure_embedding_model(context)
+    return context
+
+
+async def test_the_ml_setting_is_set_when_missing(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings, logs: pytest.LogCaptureFixture
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.settings = {"persistent": {}, "transient": {}}
+
+    await set_ml_node(cluster, short_timeout)
+
+    assert cluster.settings_writes == [{"persistent": {ML_NODE_SETTING: False}}]
+    assert any(
+        ML_NODE_SETTING in message and message.startswith("Set")
+        for message in records(logs, logging.INFO)
+    )
+
+
+@pytest.mark.parametrize("scope", ["persistent", "transient"])
+async def test_the_ml_setting_already_false_is_not_written(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    logs: pytest.LogCaptureFixture,
+    scope: str,
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.settings = {"persistent": {}, "transient": {}}
+    cluster.settings[scope][ML_NODE_SETTING] = "false"
+
+    await set_ml_node(cluster, short_timeout)
+
+    assert cluster.settings_writes == []
+    assert any(
+        ML_NODE_SETTING in message and "already false" in message
+        for message in records(logs, logging.INFO)
+    )
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"persistent": {ML_NODE_SETTING: "true"}, "transient": {}},
+        {"persistent": {}, "transient": {ML_NODE_SETTING: "true"}},
+        {"persistent": {ML_NODE_SETTING: "false"}, "transient": {ML_NODE_SETTING: "true"}},
+    ],
+    ids=["persistent", "transient", "transient-over-persistent"],
+)
+async def test_the_ml_setting_set_to_true_stops_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings, settings: dict[str, dict[str, str]]
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.settings = settings
+
+    with pytest.raises(StartupCheckError, match=re.escape(ML_NODE_SETTING)):
+        await set_ml_node(cluster, short_timeout)
+
+    assert cluster.settings_writes == []
+
+
+async def test_an_opensearch_error_while_reading_the_setting_stops_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    error = TransportError(500, "internal_server_error", {})
+    cluster.settings_error = error
+
+    with pytest.raises(StartupCheckError, match=r"read the cluster settings.*500") as raised:
+        await set_ml_node(cluster, short_timeout)
+
+    assert raised.value.__cause__ is error
+
+
+async def test_a_deployed_model_is_used_as_it_is(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings, logs: pytest.LogCaptureFixture
+) -> None:
+    cluster = fake_cluster("green")
+
+    context = await ensure_model(cluster, short_timeout)
+
+    assert cluster.ml.registered == []
+    assert cluster.ml.deployed == []
+    assert context.embedding_model_id == DEPLOYED_MODEL_ID
+    assert any(DEPLOYED_MODEL_ID in message for message in records(logs, logging.INFO))
+
+
+@pytest.mark.parametrize("state", ["REGISTERED", "UNDEPLOYED"])
+async def test_a_registered_model_is_deployed_not_registered_again(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings, state: str
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {FOUND_ID: model(state)}
+    cluster.ml.task_replies = {"DEPLOY_MODEL": ["RUNNING", "COMPLETED"]}
+
+    context = await ensure_model(cluster, short_timeout)
+
+    assert cluster.ml.registered == []
+    assert cluster.ml.deployed == [FOUND_ID]
+    assert cluster.ml.scripts["DEPLOY_MODEL"].calls == 2
+    assert context.embedding_model_id == FOUND_ID
+
+
+async def test_a_missing_model_is_registered_then_deployed(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings, logs: pytest.LogCaptureFixture
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {}
+    cluster.ml.task_replies = {
+        "REGISTER_MODEL": ["RUNNING", "COMPLETED"],
+        "DEPLOY_MODEL": ["RUNNING", "COMPLETED"],
+    }
+
+    context = await ensure_model(cluster, short_timeout)
+
+    assert cluster.ml.registered == [
+        {"name": MODEL_NAME, "version": "1.0.2", "model_format": "TORCH_SCRIPT"}
+    ]
+    [model_id] = cluster.ml.models
+    assert cluster.ml.deployed == [model_id]
+    assert cluster.ml.scripts["REGISTER_MODEL"].calls == 2
+    assert cluster.ml.scripts["DEPLOY_MODEL"].calls == 2
+    assert cluster.ml.models[model_id]["model_state"] == "DEPLOYED"
+    assert context.embedding_model_id == model_id
+    info = [message.lower() for message in records(logs, logging.INFO)]
+    assert any("registering" in message for message in info)
+    assert any("deploying" in message and model_id in message for message in info)
+
+
+async def test_a_model_that_is_deploying_is_waited_for_not_deployed_again(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {FOUND_ID: model("DEPLOYING")}
+    cluster.ml.model_states = ["DEPLOYING", "DEPLOYING", "DEPLOYED"]
+
+    context = await ensure_model(cluster, short_timeout)
+
+    assert cluster.ml.registered == []
+    assert cluster.ml.deployed == []
+    assert context.embedding_model_id == FOUND_ID
+
+
+async def test_a_model_that_is_registering_is_waited_for_then_deployed(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {FOUND_ID: model("REGISTERING")}
+    cluster.ml.model_states = ["REGISTERING", "REGISTERED"]
+
+    context = await ensure_model(cluster, short_timeout)
+
+    assert cluster.ml.registered == []
+    assert cluster.ml.deployed == [FOUND_ID]
+    assert context.embedding_model_id == FOUND_ID
+
+
+TASK_CASES = pytest.mark.parametrize(
+    ("task_type", "models"),
+    [("REGISTER_MODEL", {}), ("DEPLOY_MODEL", {FOUND_ID: model("REGISTERED")})],
+    ids=["register", "deploy"],
+)
+
+
+@TASK_CASES
+async def test_a_failed_task_stops_startup(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    task_type: str,
+    models: dict[str, dict[str, str]],
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = dict(models)
+    cluster.ml.task_replies = {task_type: [{"state": "FAILED", "error": "out of memory"}]}
+
+    with pytest.raises(StartupCheckError) as raised:
+        await ensure_model(cluster, short_timeout)
+
+    message = str(raised.value)
+    assert task_type in message
+    assert "FAILED" in message
+    assert "out of memory" in message
+    if task_type == "REGISTER_MODEL":
+        assert cluster.ml.deployed == []
+
+
+@TASK_CASES
+async def test_a_task_that_never_completes_stops_startup_after_the_timeout(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    task_type: str,
+    models: dict[str, dict[str, str]],
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = dict(models)
+    cluster.ml.task_replies = {task_type: ["RUNNING"]}
+    started = time.monotonic()
+
+    with pytest.raises(StartupCheckError, match=r"0\.2 s"):
+        await ensure_model(cluster, short_timeout)
+
+    assert time.monotonic() - started < 1
+
+
+async def test_a_task_request_that_hangs_is_bounded_by_the_timeout(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {FOUND_ID: model("REGISTERED")}
+    cluster.ml.task_replies = {"DEPLOY_MODEL": [HANG]}
+    started = time.monotonic()
+
+    with pytest.raises(StartupCheckError, match=r"0\.2 s"):
+        await ensure_model(cluster, short_timeout)
+
+    assert time.monotonic() - started < 1
+
+
+async def test_task_polling_retries_a_server_error(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {FOUND_ID: model("REGISTERED")}
+    cluster.ml.task_replies = {
+        "DEPLOY_MODEL": [TransportError(503, "service_unavailable", {}), "COMPLETED"]
+    }
+
+    context = await ensure_model(cluster, short_timeout)
+
+    assert cluster.ml.scripts["DEPLOY_MODEL"].calls == 2
+    assert context.embedding_model_id == FOUND_ID
+
+
+async def test_a_model_that_never_settles_stops_startup_after_the_timeout(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {FOUND_ID: model("DEPLOYING")}
+    cluster.ml.model_states = ["DEPLOYING"]
+
+    with pytest.raises(StartupCheckError, match=FOUND_ID):
+        await ensure_model(cluster, short_timeout)
+
+    assert cluster.ml.deployed == []
+
+
+@pytest.mark.parametrize("state", ["DEPLOY_FAILED", "PARTIALLY_DEPLOYED"])
+async def test_a_model_in_another_state_stops_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings, state: str
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {FOUND_ID: model(state)}
+
+    with pytest.raises(
+        StartupCheckError, match=rf"{FOUND_ID}.*{state}|{state}.*{FOUND_ID}"
+    ) as raised:
+        await ensure_model(cluster, short_timeout)
+
+    message = str(raised.value)
+    redeploy = message.find(f"POST _plugins/_ml/models/{FOUND_ID}/_deploy")
+    assert 0 <= redeploy < message.find(f"DELETE _plugins/_ml/models/{FOUND_ID}")
+    assert cluster.ml.registered == []
+    assert cluster.ml.deployed == []
+
+
+@pytest.mark.parametrize(
+    "found",
+    [
+        model("REGISTERED", content_hash=OLD_VERSION_HASH),
+        model("REGISTERED", content_hash=ONNX_HASH, model_format="ONNX"),
+    ],
+    ids=["1.0.1-torchscript", "1.0.2-onnx"],
+)
+async def test_a_found_model_of_another_version_or_format_stops_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings, found: dict[str, str]
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {FOUND_ID: dict(found)}
+
+    with pytest.raises(StartupCheckError) as raised:
+        await ensure_model(cluster, short_timeout)
+
+    message = str(raised.value)
+    assert FOUND_ID in message
+    assert found["model_content_hash_value"] in message
+    assert CONTENT_HASH in message
+    assert "EMBEDDING_MODEL_CONTENT_HASH" in message
+    assert cluster.ml.deployed == []
+
+
+async def test_a_newly_registered_model_with_another_hash_stops_startup_before_deploying(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {}
+    cluster.ml.registered_hash = OLD_VERSION_HASH
+
+    with pytest.raises(StartupCheckError, match=OLD_VERSION_HASH):
+        await ensure_model(cluster, short_timeout)
+
+    assert len(cluster.ml.registered) == 1
+    assert cluster.ml.deployed == []
+
+
+async def test_two_models_with_the_configured_name_stop_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {"minilm-1": model("DEPLOYED"), "minilm-2": model("REGISTERED")}
+
+    with pytest.raises(StartupCheckError) as raised:
+        await ensure_model(cluster, short_timeout)
+
+    message = str(raised.value)
+    assert "minilm-1" in message
+    assert "minilm-2" in message
+    undeploy = message.find("POST _plugins/_ml/models/<id>/_undeploy")
+    delete = message.find("DELETE _plugins/_ml/models/<id>")
+    assert 0 <= undeploy < delete < message.find("make clean")
+    assert cluster.ml.registered == []
+    assert cluster.ml.deployed == []
+
+
+async def test_the_model_is_looked_up_by_exact_name_without_chunks(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+
+    await ensure_model(cluster, short_timeout)
+
+    [body] = cluster.ml.searches
+    query = body["query"]["bool"]
+    assert query["filter"] == [{"term": {"name.keyword": MODEL_NAME}}]
+    assert query["must_not"] == [{"exists": {"field": "chunk_number"}}]
+
+
+async def test_an_opensearch_error_while_registering_stops_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {}
+    error = RequestError(400, "illegal_argument_exception", {})
+    cluster.ml.errors["register_model"] = error
+
+    with pytest.raises(StartupCheckError, match=r"register.*400") as raised:
+        await ensure_model(cluster, short_timeout)
+
+    assert raised.value.__cause__ is error
