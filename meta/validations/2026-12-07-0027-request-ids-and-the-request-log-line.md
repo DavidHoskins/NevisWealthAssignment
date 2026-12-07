@@ -505,3 +505,29 @@ startup line is there once, and every line before the first request has
   (above), and the red run repeated.
 - Two 0026 tests in `test_redaction.py` relied on the access log and were
   changed (above).
+
+## Simplify
+
+`tests/component/test_request_id.py` only; no production code changed.
+
+- `headers_for` was used by one test. It is removed, and its expression is
+  written inline in
+  `test_a_missing_or_invalid_request_id_is_replaced_by_a_new_uuid`.
+- The same test parsed the returned ID twice. It now parses it once into
+  `parsed`.
+
+```
+$ make check
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+46 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 46 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+...
+TOTAL     652      0    150      0   100%
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 436 passed, 41 deselected in 24.89s ======================
+(exit 0)
+```

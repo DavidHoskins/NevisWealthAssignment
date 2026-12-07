@@ -68,10 +68,6 @@ def request_lines(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [line for line in lines if line["logger"] == REQUEST_LOGGER]
 
 
-def headers_for(value: str | None) -> dict[str, str]:
-    return {} if value is None else {"X-Request-ID": value}
-
-
 @pytest.mark.parametrize("request_id", VALID_IDS)
 async def test_a_valid_request_id_is_returned_and_logged(
     client: httpx.AsyncClient, logs: Lines, log_route: str, request_id: str
@@ -97,11 +93,12 @@ async def test_a_missing_or_invalid_request_id_is_replaced_by_a_new_uuid(
     log_route: str,
     sent: str | None,
 ) -> None:
-    response = await client.get(log_route, headers=headers_for(sent))
+    response = await client.get(log_route, headers={} if sent is None else {"X-Request-ID": sent})
 
     returned = response.headers["X-Request-ID"]
-    assert uuid.UUID(returned).version == 4
-    assert str(uuid.UUID(returned)) == returned
+    parsed = uuid.UUID(returned)
+    assert parsed.version == 4
+    assert str(parsed) == returned
     lines = logs()
     [inside] = [line for line in lines if line["event"] == "Inside"]
     [handled] = request_lines(lines)
