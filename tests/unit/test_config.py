@@ -19,6 +19,18 @@ DEFAULTS = {
     "summary_model": "qwen2.5:1.5b",
     "summary_model_pull_timeout_seconds": 900,
     "log_level": "INFO",
+    "log_redact_fields": {
+        "email": "mask",
+        "first_name": "redact",
+        "last_name": "redact",
+        "description": "redact",
+        "social_links": "redact",
+        "title": "redact",
+        "content": "redact",
+        "summary": "redact",
+        "q": "redact",
+    },
+    "log_redact_hmac_key": None,
 }
 
 pytestmark = pytest.mark.usefixtures("empty_environment")
@@ -143,6 +155,78 @@ def test_rejects_an_invalid_log_level(monkeypatch: pytest.MonkeyPatch, value: st
     monkeypatch.setenv("LOG_LEVEL", value)
 
     assert_rejected("LOG_LEVEL")
+
+
+def test_log_redact_fields_reads_names_and_strategies(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOG_REDACT_FIELDS", " email:MASK, q ,Title:hash ")
+    monkeypatch.setenv("LOG_REDACT_HMAC_KEY", "k")
+
+    assert Settings().log_redact_fields == {"email": "mask", "q": "redact", "title": "hash"}
+
+
+@pytest.mark.parametrize(
+    "value", ["", " ", "email,,q", ":mask", "email:", "email:bogus", "email:mask:x", "email,EMAIL"]
+)
+def test_rejects_invalid_log_redact_fields(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("LOG_REDACT_FIELDS", value)
+
+    assert_rejected("LOG_REDACT_FIELDS")
+
+
+@pytest.mark.parametrize("key", [None, "", "  "], ids=["unset", "empty", "blank"])
+def test_hash_needs_an_hmac_key(monkeypatch: pytest.MonkeyPatch, key: str | None) -> None:
+    monkeypatch.setenv("LOG_REDACT_FIELDS", "email:hash")
+    if key is not None:
+        monkeypatch.setenv("LOG_REDACT_HMAC_KEY", key)
+
+    assert_rejected("LOG_REDACT_HMAC_KEY")
+
+
+def test_hash_with_an_hmac_key_is_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOG_REDACT_FIELDS", "email:hash")
+    monkeypatch.setenv("LOG_REDACT_HMAC_KEY", "secret-7f3a")
+
+    key = Settings().log_redact_hmac_key
+
+    assert key is not None
+    assert key.get_secret_value() == "secret-7f3a"
+
+
+def test_a_blank_hmac_key_counts_as_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOG_REDACT_HMAC_KEY", "  ")
+
+    assert Settings().log_redact_hmac_key is None
+
+
+def test_the_hmac_key_is_never_shown(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOG_REDACT_HMAC_KEY", "secret-7f3a")
+
+    settings = Settings()
+
+    assert settings.log_redact_hmac_key is not None
+    assert "secret-7f3a" not in repr(settings)
+    assert "secret-7f3a" not in str(settings.model_dump())
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("OPENSEARCH_URL", "ftp://marker-7f3a"),
+        ("LOG_LEVEL", "marker-7f3a"),
+        ("EMBEDDING_MODEL_CONTENT_HASH", "marker-7f3a"),
+        ("LOG_REDACT_FIELDS", "email:marker-7f3a"),
+    ],
+)
+def test_a_settings_error_names_the_variable_but_not_the_value(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    monkeypatch.setenv(variable, value)
+
+    with pytest.raises(ValidationError) as caught:
+        Settings()
+
+    assert variable.lower() in str(caught.value)
+    assert "marker-7f3a" not in str(caught.value).lower()
 
 
 def test_env_example_lists_every_setting_with_its_default(

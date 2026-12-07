@@ -2,8 +2,18 @@ import re
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, BeforeValidator, Field, StringConstraints
-from pydantic_settings import BaseSettings
+from pydantic import (
+    AfterValidator,
+    BeforeValidator,
+    Field,
+    SecretStr,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+)
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from app.logging.redaction import STRATEGIES, Strategy, field_key
 
 
 def _require_http_url(value: str) -> str:
@@ -21,6 +31,29 @@ def _require_sha256(value: str) -> str:
     return value
 
 
+def _redact_fields(value: str) -> dict[str, Strategy]:
+    fields: dict[str, Strategy] = {}
+    for entry in value.split(","):
+        name, colon, strategy = entry.partition(":")
+        key, strategy = field_key(name), strategy.strip().lower() if colon else "redact"
+        if not key:
+            raise ValueError("every entry needs a name")
+        if strategy not in STRATEGIES:
+            raise ValueError("a strategy must be mask, redact or hash")
+        if key in fields:
+            raise ValueError("each name may appear once")
+        fields[key] = strategy
+    return fields
+
+
+def _parse_redact_fields(value: object) -> object:
+    return _redact_fields(value) if isinstance(value, str) else value
+
+
+def _blank_as_none(value: object) -> object:
+    return None if isinstance(value, str) and not value.strip() else value
+
+
 HttpUrlText = Annotated[
     str, StringConstraints(strip_whitespace=True), AfterValidator(_require_http_url)
 ]
@@ -36,7 +69,15 @@ LogLevel = Annotated[
 ]
 
 
+RedactFields = Annotated[dict[str, Strategy], NoDecode, BeforeValidator(_parse_redact_fields)]
+DEFAULT_REDACT_FIELDS = _redact_fields(
+    "email:mask,first_name,last_name,description,social_links,title,content,summary,q"
+)
+
+
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(hide_input_in_errors=True)
+
     opensearch_url: HttpUrlText = "http://opensearch:9200"
     opensearch_startup_timeout_seconds: Timeout = 120
     embedding_model_name: Name = "huggingface/sentence-transformers/all-MiniLM-L6-v2"
@@ -49,3 +90,14 @@ class Settings(BaseSettings):
     summary_model: Name = "qwen2.5:1.5b"
     summary_model_pull_timeout_seconds: Timeout = 900
     log_level: LogLevel = "INFO"
+    log_redact_fields: RedactFields = DEFAULT_REDACT_FIELDS
+    log_redact_hmac_key: Annotated[SecretStr | None, BeforeValidator(_blank_as_none)] = Field(
+        default=None, validate_default=True
+    )
+
+    @field_validator("log_redact_hmac_key")
+    @classmethod
+    def _key_for_hash(cls, value: SecretStr | None, info: ValidationInfo) -> SecretStr | None:
+        if value is None and "hash" in info.data.get("log_redact_fields", {}).values():
+            raise ValueError("is required when LOG_REDACT_FIELDS uses hash")
+        return value
