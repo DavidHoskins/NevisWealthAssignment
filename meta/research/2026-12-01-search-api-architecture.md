@@ -755,13 +755,18 @@ follow standard HTTP meaning, and **the README documents it**:
 | Situation | FastAPI default | **This API** |
 |---|---|---|
 | Body isn't valid JSON | `422` | **`400 Bad Request`** |
-| `Content-Type` isn't `application/json` | `422` | **`415 Unsupported Media Type`** |
+| `Content-Type` missing or not JSON (`application/json`, or `application/*+json`, which FastAPI also parses) | `422` | **`415 Unsupported Media Type`** |
 | Valid JSON that fails validation | `422` | `422 Unprocessable Content` |
 | Missing or invalid `X-API-Key` | — | `401 Unauthorized` + `WWW-Authenticate: ApiKey` (8.4) |
 | Unknown or non-UUID resource ID | — | `404 Not Found` (5.5) |
 | Wrong HTTP method | `405` | `405` (problem details body) |
 | A dependency can't be reached / returns an error / times out | — | `503` / `502` / `504` |
 | Unexpected error | `500` | `500`; no internal details in the body, full details in the logs |
+
+FastAPI 0.165 itself returns `422`, with the body echoed in `input`, for
+malformed JSON and for a body that isn't JSON. The handlers in
+`app/api/errors.py` map them to `400` and `415`, and `415` takes
+precedence.
 
 ### 5.4 Error format: RFC 9457 problem details
 
@@ -773,9 +778,16 @@ Every error, including FastAPI's own `404`/`405`/`500`, is returned as
  "detail": "Client not found"}
 ```
 
-Validation errors add an `errors` array (`[{"loc": [...], "msg": "..."}]`).
-Error bodies never include stack traces, personal data or the IDs of other
-records (principle 6).
+`title` is the RFC 9110 status phrase. Validation errors add an `errors`
+array (`[{"loc": [...], "msg": "..."}]`). Its items hold only `loc` and
+`msg`, never pydantic's `input` or `ctx`; `loc` holds field names, an
+unknown field's as it was sent. Error bodies never include stack traces,
+personal data or the IDs of other records (principle 6).
+
+Every body is built by one helper, `problem_response`, which later errors
+use too (`401`, `409`, `502`/`503`/`504`, and the `/health` `503` with its
+`dependencies` member). The OpenAPI schema documents the `400`, `415` and
+`422` responses as `Problem` and `ValidationProblem`.
 
 ### 5.5 IDs and not-found handling
 
@@ -855,7 +867,7 @@ Rate limiting on creates would slow down anyone probing emails.
 │   ├── logging/                # JSON logging, request IDs, redaction (6.5)
 │   ├── api/
 │   │   ├── routes/             # clients.py, documents.py, search.py, health.py
-│   │   ├── errors.py           # problem+json handlers; 400/415 overrides
+│   │   ├── errors.py           # problem+json handlers and helper; 400/415 overrides; OpenAPI error responses
 │   │   ├── middleware.py       # X-Request-ID
 │   │   └── dependencies.py     # FastAPI Depends → services
 │   ├── schemas/                # Pydantic request/response models (5.2)
@@ -1070,7 +1082,11 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
   Starlette's `ServerErrorMiddleware`. It is held in a `contextvars`
   variable, `REQUEST_ID`, and a handler filter that runs before redaction
   copies it into each record as `request_id`, so it goes through the
-  patterns like any context string.
+  patterns like any context string. An unhandled exception is logged by
+  the middleware, at `ERROR` as `Unhandled error`, with its traceback and
+  the request ID. Once the `500` has been sent, it isn't re-raised, so
+  uvicorn writes no `Exception in ASGI application` line. If no response
+  was sent, it propagates to the server.
 - **Request log line:** uvicorn's access log is off, because it writes the
   query string (`?q=…`), and names in it don't match any pattern.
   `configure_logging` turns it off as uvicorn's `--no-access-log` does (no

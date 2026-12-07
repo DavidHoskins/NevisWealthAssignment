@@ -577,18 +577,18 @@ The tests:
 
 #### Automated Verification
 
-- [ ] `make lint` passes on the new tests, apart from ruff's `I001` on the
+- [x] `make lint` passes on the new tests, apart from ruff's `I001` on the
       import of the missing `app.api.errors` (as in 0020 and 0025-0027).
-- [ ] `make typecheck` fails only on the missing `app.api.errors`.
-- [ ] `make test-unit` stops at collection on `tests/unit/test_errors.py`
+- [x] `make typecheck` fails only on the missing `app.api.errors`.
+- [x] `make test-unit` stops at collection on `tests/unit/test_errors.py`
       (`ModuleNotFoundError: No module named 'app.api.errors'`), exit 2.
-- [ ] With `--continue-on-collection-errors` (through `make test-unit
+- [x] With `--continue-on-collection-errors` (through `make test-unit
       TOOLS='docker compose run --rm -e
       PYTEST_ADDOPTS=--continue-on-collection-errors tools'`, as in 0025):
       the same collection error;
       `test_an_error_after_the_response_started_is_logged_and_not_raised`
       fails; every other unit test passes.
-- [ ] `make test-component`, run the same way (`-m component` also
+- [x] `make test-component`, run the same way (`-m component` also
       collects the unit files):
   - every test in `test_errors.py` fails, except the three
     `test_json_media_types_are_accepted` cases, which guard today's
@@ -675,9 +675,9 @@ The "Configuration" paragraph on request IDs is unchanged.
 
 #### Automated Verification
 
-- [ ] `make check` passes: lint, typecheck, unit and component tests, and
+- [x] `make check` passes: lint, typecheck, unit and component tests, and
       coverage at least 90% (expected 100%). (AC4)
-- [ ] `make test-integration` passes. Nothing there should change.
+- [x] `make test-integration` passes. Nothing there should change.
 
 ---
 
@@ -751,7 +751,7 @@ Each is run **before** (in Phase 1, with no change under `app/`) and
 
 #### Automated Verification
 
-- [ ] Each command above is recorded, before and after, with its output
+- [x] Each command above is recorded, before and after, with its output
       and `(exit N)`, in
       `meta/validations/2026-12-07-0028-problem-details-errors.md`, and
       gives the results stated. Any deviation is written up there and

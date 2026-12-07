@@ -160,6 +160,36 @@ into the message is text, and goes through the patterns like any other.
 A line that can't be redacted is replaced by
 `Log record could not be redacted`.
 
+## Errors
+
+Every error is returned as `application/problem+json` (RFC 9457), with
+`type` (always `about:blank`), `title` (the status phrase), `status` and
+`detail`:
+
+```json
+{"type": "about:blank", "title": "Not Found", "status": 404, "detail": "Not Found"}
+```
+
+Some status codes differ from FastAPI's defaults:
+
+| Situation | Status |
+|---|---|
+| The body isn't valid JSON | `400` |
+| The body's `Content-Type` is missing or isn't `application/json` (or `application/*+json`) | `415` |
+| Valid JSON that fails validation | `422`, with `errors: [{"loc": [...], "msg": "..."}]` |
+| An unknown path; a wrong method | `404`; `405` with `Allow` |
+| An unexpected error | `500`, with a generic detail |
+
+Error bodies never echo submitted values, exception text or stack traces.
+A `422`'s `loc` names the field, and an unknown field by the name it was
+sent with.
+
+A `500` is logged once, as `Unhandled error`, with its traceback in
+`exception` and the request's `request_id`. The response's `X-Request-ID`
+header finds that line.
+
+`/docs` shows the `400`, `415` and `422` responses of each route.
+
 ## Startup check
 
 Before it serves, the api checks the services it depends on, in order:
