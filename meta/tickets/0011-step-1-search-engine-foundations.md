@@ -4,7 +4,7 @@ title: "Step 1: Search Engine Foundations"
 date: "2026-12-06T17:07:55+00:00"
 author: DavidHoskins
 type: epic
-status: draft
+status: done
 priority: high
 parent: ""
 tags: [opensearch, ollama, bootstrap, search]
@@ -13,7 +13,7 @@ tags: [opensearch, ollama, bootstrap, search]
 # 0011: Step 1: Search Engine Foundations
 
 **Type**: Epic
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -53,14 +53,16 @@ to a later step.
 
 ## Acceptance Criteria
 
-- [ ] Tickets 0012–0022 are done.
-- [ ] After `make clean` and `make up`, the api creates every resource in 1.2
+- [x] Tickets 0012–0022 are done.
+- [x] After `make clean` and `make up`, the api creates every resource in 1.2
       and keeps running. A second `make up` creates and republishes nothing,
-      and the logs show each resource as found.
-- [ ] Given a resource in an unexpected state (version mismatch, model
+      and the logs show each resource as found. Verified on a throwaway
+      Compose project to keep the dev data:
+      `meta/validations/2026-12-07-0011-step-1-search-engine-foundations.md`.
+- [x] Given a resource in an unexpected state (version mismatch, model
       `FAILED`), the api exits non-zero with a clear error.
-- [ ] `make check` and `make test-integration` pass.
-- [ ] Open questions 1 and 3 are marked resolved in the design, and it
+- [x] `make check` and `make test-integration` pass.
+- [x] Open questions 1 and 3 are marked resolved in the design, and it
       records the choice for the brief's "address proof" example (0022).
 
 ## Open Questions
