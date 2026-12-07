@@ -4,6 +4,8 @@ from collections.abc import AsyncIterator
 import pytest
 from opensearchpy import AsyncOpenSearch, NotFoundError
 
+from app.bootstrap.checks import AUTO_CREATE_SETTING
+from app.bootstrap.indices import MAPPINGS
 from app.config import Settings
 
 
@@ -35,16 +37,16 @@ async def without_the_pipelines(opensearch: AsyncOpenSearch) -> None:
 
 @pytest.fixture
 async def without_the_indices(opensearch: AsyncOpenSearch) -> None:
-    for index in ("documents-v1", "client-emails-v1"):
+    for mapping in MAPPINGS:
         with contextlib.suppress(NotFoundError):
-            await opensearch.indices.delete(index=index)
+            await opensearch.indices.delete(index=mapping.index)
 
 
 @pytest.fixture
 async def without_the_auto_create_setting(opensearch: AsyncOpenSearch) -> None:
     await opensearch.cluster.put_settings(
         body={
-            "persistent": {"action.auto_create_index": None},
-            "transient": {"action.auto_create_index": None},
+            "persistent": {AUTO_CREATE_SETTING: None},
+            "transient": {AUTO_CREATE_SETTING: None},
         }
     )

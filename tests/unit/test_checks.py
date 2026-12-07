@@ -1,7 +1,6 @@
 import logging
 import re
 import time
-from collections.abc import Awaitable
 from itertools import islice
 from typing import Any
 
@@ -48,6 +47,7 @@ from tests.unit.fakes import (
     FakeCluster,
     FakeClusterFactory,
     FakePipelines,
+    answer,
     model,
 )
 
@@ -963,13 +963,9 @@ async def test_the_cluster_settings_step_sets_both_settings_when_missing(
     ]
 
 
-async def raising(error: BaseException) -> None:
-    raise error
-
-
 @pytest.mark.parametrize("missing_ok", [False, True])
 async def test_request_fails_on_a_404_unless_missing_ok(missing_ok: bool) -> None:
-    call: Awaitable[Any] = raising(NotFoundError(404, "index_not_found_exception", {}))
+    call = answer(NotFoundError(404, "index_not_found_exception", {}))
 
     if missing_ok:
         assert await request("read it", call, missing_ok=True) is None
@@ -980,7 +976,7 @@ async def test_request_fails_on_a_404_unless_missing_ok(missing_ok: bool) -> Non
 
 @pytest.mark.parametrize("exists_ok", [False, True])
 async def test_request_fails_on_already_exists_unless_exists_ok(exists_ok: bool) -> None:
-    call: Awaitable[Any] = raising(RequestError(400, "resource_already_exists_exception", {}))
+    call = answer(RequestError(400, "resource_already_exists_exception", {}))
 
     if exists_ok:
         assert await request("create it", call, exists_ok=True) is None
