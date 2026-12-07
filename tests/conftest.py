@@ -1,6 +1,7 @@
 import importlib
+import logging
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import ModuleType
 
@@ -37,3 +38,32 @@ def import_fresh(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], ModuleType]
         return importlib.import_module(name)
 
     return load
+
+
+@pytest.fixture
+def isolated_logging() -> Iterator[None]:
+    root = logging.getLogger()
+    root_handlers, root_level = list(root.handlers), root.level
+    saved = {
+        name: (list(logger.handlers), logger.level, logger.propagate, logger.disabled)
+        for name, logger in logging.root.manager.loggerDict.items()
+        if isinstance(logger, logging.Logger)
+    }
+    yield
+    root.handlers = [
+        *(handler for handler in root_handlers if not is_pytest_handler(handler)),
+        *(handler for handler in root.handlers if is_pytest_handler(handler)),
+    ]
+    root.setLevel(root_level)
+    for name, logger in logging.root.manager.loggerDict.items():
+        if not isinstance(logger, logging.Logger):
+            continue
+        handlers, level, propagate, disabled = saved.get(name, ([], logging.NOTSET, True, False))
+        logger.handlers = handlers
+        logger.setLevel(level)
+        logger.propagate = propagate
+        logger.disabled = disabled
+
+
+def is_pytest_handler(handler: logging.Handler) -> bool:
+    return type(handler).__module__ == "_pytest.logging"
