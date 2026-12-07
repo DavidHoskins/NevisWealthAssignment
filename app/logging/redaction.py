@@ -67,8 +67,8 @@ class RedactionFilter(logging.Filter):
 
     def redacted(self, record: logging.LogRecord) -> logging.LogRecord:
         clean = without_context(record)
-        message = str(record.msg if isinstance(record.msg, str) else self.walk(record.msg))
-        clean.msg, clean.args = scrub(message % record.args if record.args else message), ()
+        clean.msg = record.msg if isinstance(record.msg, str) else self.walk(record.msg)
+        clean.msg, clean.args = scrub(clean.getMessage()), ()
         if record.exc_info:
             clean.exc_text = scrub(TRACEBACKS.formatException(record.exc_info))
         elif record.exc_text:
