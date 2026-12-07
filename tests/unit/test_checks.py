@@ -2,6 +2,7 @@ import logging
 import re
 import time
 from itertools import islice
+from typing import Any
 
 import pytest
 from opensearchpy import (
@@ -19,13 +20,17 @@ from app.bootstrap.checks import (
     NotReady,
     StartupCheckError,
     StartupContext,
+    Step,
     ensure_embedding_model,
+    ensure_ingest_pipeline,
     ensure_ml_node_setting,
+    ensure_search_pipeline,
     poll_until,
     retry_delays,
     run_startup_check,
     wait_for_cluster_health,
 )
+from app.bootstrap.pipelines import INGEST_PIPELINE, SEARCH_PIPELINE, Pipeline
 from app.config import Settings
 from tests.unit.fakes import (
     CONTENT_HASH,
@@ -34,6 +39,7 @@ from tests.unit.fakes import (
     MODEL_NAME,
     FakeCluster,
     FakeClusterFactory,
+    FakePipelines,
     model,
 )
 
@@ -238,7 +244,13 @@ async def test_run_startup_check_stops_at_the_first_failing_step(
 
 
 def test_the_steps_follow_the_design_order() -> None:
-    assert (wait_for_cluster_health, ensure_ml_node_setting, ensure_embedding_model) == checks.STEPS
+    assert (
+        wait_for_cluster_health,
+        ensure_ml_node_setting,
+        ensure_embedding_model,
+        ensure_ingest_pipeline,
+        ensure_search_pipeline,
+    ) == checks.STEPS
 
 
 def test_the_context_has_no_model_id_until_step_3_sets_it(
@@ -347,7 +359,7 @@ async def test_an_opensearch_error_while_reading_the_setting_stops_startup(
 ) -> None:
     cluster = fake_cluster("green")
     error = TransportError(500, "internal_server_error", {})
-    cluster.settings_error = error
+    cluster.errors["cluster.get_settings"] = error
 
     with pytest.raises(StartupCheckError, match=r"read the cluster settings.*500") as raised:
         await set_ml_node(cluster, short_timeout)
@@ -623,9 +635,191 @@ async def test_an_opensearch_error_while_registering_stops_startup(
     cluster = fake_cluster("green")
     cluster.ml.models = {}
     error = RequestError(400, "illegal_argument_exception", {})
-    cluster.ml.errors["register_model"] = error
+    cluster.errors["plugins.ml.register_model"] = error
 
     with pytest.raises(StartupCheckError, match=r"register.*400") as raised:
         await ensure_model(cluster, short_timeout)
+
+    assert raised.value.__cause__ is error
+
+
+PIPELINE_CASES = pytest.mark.parametrize(
+    ("step", "pipeline", "kind"),
+    [
+        (ensure_ingest_pipeline, INGEST_PIPELINE, "ingest"),
+        (ensure_search_pipeline, SEARCH_PIPELINE, "search_pipeline"),
+    ],
+    ids=["ingest", "search"],
+)
+OTHER_KIND = {"ingest": "search_pipeline", "search_pipeline": "ingest"}
+
+
+def pipelines(cluster: FakeCluster, kind: str) -> FakePipelines:
+    fake: FakePipelines = getattr(cluster, kind)
+    return fake
+
+
+async def run_pipeline_step(
+    step: Step, cluster: FakeCluster, settings: Settings, model_id: str | None = DEPLOYED_MODEL_ID
+) -> None:
+    await step(StartupContext(settings, cluster.client, embedding_model_id=model_id))
+
+
+def without_model_processor(pipeline: Pipeline) -> dict[str, Any]:
+    body = pipeline.definition(DEPLOYED_MODEL_ID)
+    body[pipeline.processors] = [
+        entry for entry in body[pipeline.processors] if pipeline.processor not in entry
+    ]
+    return body
+
+
+@PIPELINE_CASES
+async def test_a_missing_pipeline_is_created_with_the_deployed_model_id(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    logs: pytest.LogCaptureFixture,
+    step: Step,
+    pipeline: Pipeline,
+    kind: str,
+) -> None:
+    cluster = fake_cluster("green")
+
+    await run_pipeline_step(step, cluster, short_timeout)
+
+    assert pipelines(cluster, kind).writes == [
+        (pipeline.name, pipeline.definition(DEPLOYED_MODEL_ID))
+    ]
+    assert (
+        f"Created {pipeline.kind} pipeline {pipeline.name} version 1 with model {DEPLOYED_MODEL_ID}"
+        in records(logs, logging.INFO)
+    )
+    assert pipelines(cluster, OTHER_KIND[kind]).writes == []
+
+
+@PIPELINE_CASES
+async def test_a_pipeline_at_version_1_with_the_deployed_model_is_left_untouched(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    logs: pytest.LogCaptureFixture,
+    step: Step,
+    pipeline: Pipeline,
+    kind: str,
+) -> None:
+    cluster = fake_cluster("green")
+    fake = pipelines(cluster, kind)
+    fake.pipelines[pipeline.name] = pipeline.definition(DEPLOYED_MODEL_ID)
+
+    await run_pipeline_step(step, cluster, short_timeout)
+
+    assert fake.reads == [pipeline.name]
+    assert fake.writes == []
+    assert (
+        f"Found {pipeline.kind} pipeline {pipeline.name} at version 1 with model "
+        f"{DEPLOYED_MODEL_ID}" in records(logs, logging.INFO)
+    )
+
+
+@PIPELINE_CASES
+@pytest.mark.parametrize("version", [2, None], ids=["version-2", "no-version"])
+async def test_a_pipeline_at_another_version_stops_startup(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    step: Step,
+    pipeline: Pipeline,
+    kind: str,
+    version: int | None,
+) -> None:
+    cluster = fake_cluster("green")
+    fake = pipelines(cluster, kind)
+    body = pipeline.definition(DEPLOYED_MODEL_ID)
+    del body["version"]
+    if version is not None:
+        body["version"] = version
+    fake.pipelines[pipeline.name] = body
+
+    with pytest.raises(StartupCheckError) as raised:
+        await run_pipeline_step(step, cluster, short_timeout)
+
+    message = str(raised.value)
+    assert pipeline.label in message
+    assert ("version 2" if version else "no version") in message
+    assert "expected 1" in message
+    assert f"DELETE {pipeline.path}" in message
+    assert fake.writes == []
+
+
+@PIPELINE_CASES
+@pytest.mark.parametrize("found_model", ["old-model", None], ids=["old-model", "no-model"])
+async def test_a_pipeline_with_another_model_id_stops_startup(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    step: Step,
+    pipeline: Pipeline,
+    kind: str,
+    found_model: str | None,
+) -> None:
+    cluster = fake_cluster("green")
+    fake = pipelines(cluster, kind)
+    fake.pipelines[pipeline.name] = (
+        pipeline.definition(found_model) if found_model else without_model_processor(pipeline)
+    )
+
+    with pytest.raises(StartupCheckError) as raised:
+        await run_pipeline_step(step, cluster, short_timeout)
+
+    message = str(raised.value)
+    assert pipeline.label in message
+    assert (found_model or "none") in message
+    assert DEPLOYED_MODEL_ID in message
+    assert f"DELETE {pipeline.path}" in message
+    assert fake.writes == []
+
+
+@PIPELINE_CASES
+async def test_a_pipeline_step_without_the_model_id_stops_startup(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    step: Step,
+    pipeline: Pipeline,
+    kind: str,
+) -> None:
+    cluster = fake_cluster("green")
+    fake = pipelines(cluster, kind)
+
+    with pytest.raises(StartupCheckError, match="step 3") as raised:
+        await run_pipeline_step(step, cluster, short_timeout, model_id=None)
+
+    assert pipeline.label in str(raised.value)
+    assert fake.reads == []
+    assert fake.writes == []
+
+
+@PIPELINE_CASES
+async def test_an_opensearch_error_while_reading_a_pipeline_stops_startup(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    step: Step,
+    pipeline: Pipeline,
+    kind: str,
+) -> None:
+    cluster = fake_cluster("green")
+    error = TransportError(500, "internal_server_error", {})
+    cluster.errors[pipelines(cluster, kind).get_method] = error
+
+    with pytest.raises(StartupCheckError, match=rf"read the {pipeline.label}.*500") as raised:
+        await run_pipeline_step(step, cluster, short_timeout)
+
+    assert raised.value.__cause__ is error
+
+
+async def test_an_opensearch_error_while_creating_a_pipeline_stops_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    error = RequestError(400, "illegal_argument_exception", {})
+    cluster.errors["ingest.put_pipeline"] = error
+
+    with pytest.raises(StartupCheckError, match=r"create the ingest pipeline.*400") as raised:
+        await run_pipeline_step(ensure_ingest_pipeline, cluster, short_timeout)
 
     assert raised.value.__cause__ is error

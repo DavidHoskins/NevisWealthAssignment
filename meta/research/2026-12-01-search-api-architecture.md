@@ -167,14 +167,14 @@ unexpected state stops startup with a clear error (exit non-zero).
 | 1 | OpenSearch reachable (in deployment: over TLS verified against our CA, with the app user), cluster `yellow`+ | bounded retry with backoff, then fail | continue | never becomes healthy; TLS or authentication failure (fails immediately, no retry) |
 | 2 | Cluster setting: ML Commons `only_run_on_ml_node=false` | set it | leave as-is | set to `true` (transient or persistent): fail, the app doesn't overwrite it |
 | 3 | Embedding model, looked up by exact name. It must be `TORCH_SCRIPT` with `model_content_hash_value` equal to `EMBEDDING_MODEL_CONTENT_HASH` (the hash in the pretrained model's `config.json` for `EMBEDDING_MODEL_VERSION`), since ML Commons' `model_version` is its own counter | register (name, version, `TORCH_SCRIPT`), confirm the hash, deploy, polling each task | `DEPLOYED` → use it; `REGISTERED` or `UNDEPLOYED` → deploy; `REGISTERING` or `DEPLOYING` (ML Commons redeploys by itself after a restart) → wait until it settles | register/deploy task `FAILED`, or a timeout; another hash or format; any other state; more than one model with the name |
-| 4 | Ingest pipeline `documents-ingest` | create | check the version tag | version mismatch |
-| 5 | Search pipeline `documents-hybrid` | create | check the version tag | version mismatch |
+| 4 | Ingest pipeline `documents-ingest` | create, with the deployed model ID filled in | check the version and the model ID; leave it untouched | another version, or another model ID (the model was registered again): fail; the error gives the DELETE that lets the next start recreate it |
+| 5 | Search pipeline `documents-hybrid` | create, with the deployed model ID filled in | check the version and the model ID; leave it untouched | another version, or another model ID (the model was registered again): fail; the error gives the DELETE that lets the next start recreate it |
 | 6 | Indices `*-v1` and their aliases `clients`, `documents`, `client-emails` | create the index from its versioned mapping, then the alias | check that the alias points at the expected version and `_meta.schema_version` matches | version mismatch (needs a migration/reindex) |
 | 7 | Ollama reachable, summary model present | download it with `POST /api/pull`, with a bounded timeout and logged progress | continue | unreachable, or the download fails or times out |
 
 - **Versioning:** each pipeline and index carries a schema version: index
-  mappings in `_meta.schema_version`, pipelines in a version tag in their
-  `description` or `version` field. A mismatch means the code and the
+  mappings in `_meta.schema_version`, pipelines in their `version` field
+  (both kinds store and return it; checked in 0017). A mismatch means the code and the
   cluster disagree, so startup fails instead of overwriting.
   - **During development** everything stays at **version 1**. When a
     mapping or pipeline changes, the local cluster is wiped
@@ -191,10 +191,14 @@ unexpected state stops startup with a clear error (exit non-zero).
   responses are fine. An index-create race is resolved by re-reading and
   checking the version. Registering the model twice in a race is possible
   with several replicas; it leaves two models with the name, and the next
-  start fails until one is deleted (decided in 0016). The assignment runs
-  one replica; for production,
-  the model and pipelines would be provisioned before deploying, and the
-  check would simply pass.
+  start fails until one is deleted (decided in 0016). Pipelines have no
+  create-only call: a race writes the same definition twice, with the same
+  result, when both starts found the same model. If the model race (or an
+  interrupted first start, below) left two models, the last write wins;
+  the next start stops at step 3's two-model error, and once one model is
+  removed, a pipeline holding its ID is reported as a model-ID mismatch.
+  The assignment runs one replica; for production, the model and pipelines
+  would be provisioned before deploying, and the check would simply pass.
 - **Interrupted first start (0016):** the same happens with one replica if
   a start searches for the model before its document exists. ML Commons
   writes the model document about two seconds after the register call (it
@@ -832,6 +836,7 @@ Rate limiting on creates would slow down anyone probing emails.
 │   ├── summarizer/             # Summarizer protocol + OllamaSummarizer
 │   └── bootstrap/
 │       ├── checks.py           # check-then-initialise steps (1.2)
+│       ├── pipelines.py        # the pipeline files: fill in the model ID, read back version and model ID
 │       └── resources/          # versioned JSON: mappings/*.v1.json, pipelines/*.v1.json
 ├── docker-compose.deploy.yml   # deployment override: OpenSearch security on (8.5)
 ├── opensearch/security/        # security plugin config for deployment; internal_users.yml generated, git-ignored

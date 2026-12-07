@@ -94,6 +94,20 @@ Before it serves, the api checks the services it depends on, in order:
    The errors for two models and for another state give the fix; a failed
    task or a timeout reports what failed. After an OpenSearch restart, ML Commons
    redeploys the model by itself and the api waits for it.
+4. It creates the ingest pipeline `documents-ingest` (chunks of 150
+   words with 20% overlap, each embedded) if it's missing, with the
+   embedding model's ID filled in.
+5. It creates the search pipeline `documents-hybrid` (sets the model for
+   `neural` queries, then combines lexical and semantic scores 0.3 /
+   0.7) the same way.
+
+Both are versioned files in `app/bootstrap/resources/pipelines/`. A
+pipeline that exists is checked, not rewritten. If its version or its
+model ID differs, the api stops, and the error gives the `DELETE` that
+lets the next start recreate it. That happens, for example, after the
+embedding model was removed and registered again: the new model has a new
+ID, so both pipelines hold the old one. Delete both before restarting, so
+one restart recreates them.
 
 To change the embedding model, change `EMBEDDING_MODEL_NAME`,
 `EMBEDDING_MODEL_VERSION` and `EMBEDDING_MODEL_CONTENT_HASH` together (the
