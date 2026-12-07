@@ -1,0 +1,26 @@
+{
+  "description": "documents-hybrid v1",
+  "version": 1,
+  "request_processors": [
+    {
+      "neural_query_enricher": {
+        "default_model_id": "<MODEL_ID>"
+      }
+    }
+  ],
+  "phase_results_processors": [
+    {
+      "normalization-processor": {
+        "normalization": {
+          "technique": "min_max"
+        },
+        "combination": {
+          "technique": "arithmetic_mean",
+          "parameters": {
+            "weights": [0.3, 0.7]
+          }
+        }
+      }
+    }
+  ]
+}

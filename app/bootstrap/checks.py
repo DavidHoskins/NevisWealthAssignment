@@ -4,9 +4,10 @@ from collections.abc import Awaitable, Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from opensearchpy import AsyncOpenSearch, TransportError
+from opensearchpy import AsyncOpenSearch, NotFoundError, TransportError
 from opensearchpy import ConnectionError as OpenSearchConnectionError
 
+from app.bootstrap.pipelines import INGEST_PIPELINE, SEARCH_PIPELINE, Pipeline
 from app.config import Settings
 
 logger = logging.getLogger(__name__)
@@ -87,10 +88,12 @@ async def poll_until[T](
         ) from error
 
 
-async def request(action: str, call: Awaitable[Any]) -> Any:
+async def request(action: str, call: Awaitable[Any], *, missing_ok: bool = False) -> Any:
     try:
         return await call
     except TransportError as error:
+        if missing_ok and isinstance(error, NotFoundError):
+            return None
         raise StartupCheckError(
             f"OpenSearch failed to {action}: HTTP {error.status_code}: {error}"
         ) from error
@@ -274,7 +277,58 @@ async def deploy_model(context: StartupContext, model_id: str) -> None:
     await wait_for_task(context, str(response["task_id"]))
 
 
-STEPS: tuple[Step, ...] = (wait_for_cluster_health, ensure_ml_node_setting, ensure_embedding_model)
+async def ensure_pipeline(
+    context: StartupContext,
+    pipeline: Pipeline,
+    get: Callable[..., Awaitable[Any]],
+    put: Callable[..., Awaitable[Any]],
+) -> None:
+    label = pipeline.label
+    model_id = context.embedding_model_id
+    if model_id is None:
+        raise StartupCheckError(f"The {label} needs the embedding model ID, which step 3 sets")
+    found = await request(f"read the {label}", get(id=pipeline.name), missing_ok=True)
+    if found is None:
+        await request(
+            f"create the {label}", put(id=pipeline.name, body=pipeline.definition(model_id))
+        )
+        logger.info("Created %s version %d with model %s", label, pipeline.version, model_id)
+        return
+    body = found[pipeline.name]
+    version = body.get("version")
+    if version != pipeline.version:
+        raise StartupCheckError(
+            f"The {label} is at {'no version' if version is None else f'version {version}'}, "
+            f"expected {pipeline.version}. Delete it with DELETE {pipeline.path} and restart "
+            f"to create version {pipeline.version}."
+        )
+    model_ids = pipeline.model_ids(body)
+    if model_ids != [model_id]:
+        raise StartupCheckError(
+            f"The {label} uses model {', '.join(model_ids) or 'none'}, expected the deployed "
+            f"embedding model {model_id} (it was registered again). Delete it with "
+            f"DELETE {pipeline.path} and restart to recreate it."
+        )
+    logger.info("Found %s at version %d with model %s", label, pipeline.version, model_id)
+
+
+async def ensure_ingest_pipeline(context: StartupContext) -> None:
+    ingest = context.opensearch.ingest
+    await ensure_pipeline(context, INGEST_PIPELINE, ingest.get_pipeline, ingest.put_pipeline)
+
+
+async def ensure_search_pipeline(context: StartupContext) -> None:
+    pipelines = context.opensearch.search_pipeline
+    await ensure_pipeline(context, SEARCH_PIPELINE, pipelines.get, pipelines.put)
+
+
+STEPS: tuple[Step, ...] = (
+    wait_for_cluster_health,
+    ensure_ml_node_setting,
+    ensure_embedding_model,
+    ensure_ingest_pipeline,
+    ensure_search_pipeline,
+)
 
 
 async def run_startup_check(context: StartupContext, steps: Sequence[Step]) -> None:

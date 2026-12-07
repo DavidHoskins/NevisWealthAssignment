@@ -589,12 +589,12 @@ Expected:
 
 #### Automated Verification:
 
-- [ ] The red runs above are recorded with their output and exit codes.
-- [ ] `git status --porcelain app/` is empty (no production code yet).
+- [x] The red runs above are recorded with their output and exit codes.
+- [x] `git status --porcelain app/` is empty (no production code yet).
 
 #### Before state for Phase 3 (agent runs, records)
 
-- [ ] Phase 3's "before" block, run now:
+- [x] Phase 3's "before" block, run now:
   - the api log has no pipeline line;
   - both `GET`s answer 404.
 
@@ -672,12 +672,12 @@ the end summary under `/orchestrate`)
 
 #### Automated Verification:
 
-- [ ] `make test-unit` passes (exit 0).
-- [ ] `make check` passes: lint, strict mypy, unit and component tests,
+- [x] `make test-unit` passes (exit 0).
+- [x] `make check` passes: lint, strict mypy, unit and component tests,
       coverage at least 90% (exit 0).
-- [ ] `make test-integration` passes: the three new tests and the five
+- [x] `make test-integration` passes: the three new tests and the five
       existing ones (exit 0). AC1, AC2, AC4.
-- [ ] `grep -n "version tag" meta/research/2026-12-01-search-api-architecture.md`
+- [x] `grep -n "version tag" meta/research/2026-12-01-search-api-architecture.md`
       finds no row 4 or 5 line and no Versioning line.
 
 ---
@@ -743,23 +743,23 @@ git status --porcelain
 
 #### Automated Verification (agent runs, results recorded):
 
-- [ ] Before (Phase 1): no pipeline line, both `GET`s 404.
-- [ ] After, first `make up`: the log shows `Created ingest pipeline
+- [x] Before (Phase 1): no pipeline line, both `GET`s 404.
+- [x] After, first `make up`: the log shows `Created ingest pipeline
       documents-ingest version 1 with model s1MdTKIBsNrceW0Dntz3`, then the
       same for `search pipeline documents-hybrid`, then `Startup check
       passed`. Both `GET`s show `"version":1` and the model ID.
-- [ ] After, second `make up`: both `Found … at version 1 with model
+- [x] After, second `make up`: both `Found … at version 1 with model
       s1MdTKIBsNrceW0Dntz3` lines, no `Created`, and both definitions are
       unchanged (`diff` silent).
-- [ ] With the search pipeline at version 2: the api is `exited` with code
+- [x] With the search pipeline at version 2: the api is `exited` with code
       3, and the log shows a `StartupCheckError` naming `search pipeline
       documents-hybrid`, version 2, expected 1 and `DELETE
       _search/pipeline/documents-hybrid`, then `Application startup
       failed`.
-- [ ] After the `DELETE` and `make up`: the api is `running`, the log shows
+- [x] After the `DELETE` and `make up`: the api is `running`, the log shows
       `Created search pipeline documents-hybrid …`, and the definition
       equals the first one. The dev stack is left this way.
-- [ ] `git status --porcelain` lists only the files in "Desired End State",
+- [x] `git status --porcelain` lists only the files in "Desired End State",
       this plan and the validation file.
 
 #### Manual Verification:
