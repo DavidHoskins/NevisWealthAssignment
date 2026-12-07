@@ -87,10 +87,12 @@ Before it serves, the api checks the services it depends on, in order:
    and deploys it if needed (about 40 s and a 90 MB download on first
    start; `make logs` shows each task). It confirms the model is the
    configured version by `EMBEDDING_MODEL_CONTENT_HASH`. It stops on a
-   failed task, a timeout (`EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` per
-   task), a wrong hash or format, or two models with the name. After an
-   OpenSearch restart, ML Commons redeploys the model by itself and the api
-   waits for it.
+   failed task, a timeout (`EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` for
+   each register or deploy task, and for a model that is already
+   registering or deploying to settle), a model in another state (such as
+   `DEPLOY_FAILED`), a wrong hash or format, or two models with the name.
+   Each error says how to fix it. After an OpenSearch restart, ML Commons
+   redeploys the model by itself and the api waits for it.
 
 To change the embedding model, change `EMBEDDING_MODEL_NAME`,
 `EMBEDDING_MODEL_VERSION` and `EMBEDDING_MODEL_CONTENT_HASH` together (the

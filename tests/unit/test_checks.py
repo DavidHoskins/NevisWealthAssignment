@@ -534,9 +534,14 @@ async def test_a_model_in_another_state_stops_startup(
     cluster = fake_cluster("green")
     cluster.ml.models = {FOUND_ID: model(state)}
 
-    with pytest.raises(StartupCheckError, match=rf"{FOUND_ID}.*{state}|{state}.*{FOUND_ID}"):
+    with pytest.raises(
+        StartupCheckError, match=rf"{FOUND_ID}.*{state}|{state}.*{FOUND_ID}"
+    ) as raised:
         await ensure_model(cluster, short_timeout)
 
+    message = str(raised.value)
+    redeploy = message.find(f"POST _plugins/_ml/models/{FOUND_ID}/_deploy")
+    assert 0 <= redeploy < message.find(f"DELETE _plugins/_ml/models/{FOUND_ID}")
     assert cluster.ml.registered == []
     assert cluster.ml.deployed == []
 
@@ -589,8 +594,12 @@ async def test_two_models_with_the_configured_name_stop_startup(
     with pytest.raises(StartupCheckError) as raised:
         await ensure_model(cluster, short_timeout)
 
-    assert "minilm-1" in str(raised.value)
-    assert "minilm-2" in str(raised.value)
+    message = str(raised.value)
+    assert "minilm-1" in message
+    assert "minilm-2" in message
+    undeploy = message.find("POST _plugins/_ml/models/<id>/_undeploy")
+    delete = message.find("DELETE _plugins/_ml/models/<id>")
+    assert 0 <= undeploy < delete < message.find("make clean")
     assert cluster.ml.registered == []
     assert cluster.ml.deployed == []
 

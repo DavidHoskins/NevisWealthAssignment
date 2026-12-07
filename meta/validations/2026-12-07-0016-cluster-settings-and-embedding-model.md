@@ -280,8 +280,10 @@ pytest through `TEST_COMPOSE`. As in 0015, it was re-run with the option in
 a throwaway compose override in WSL's `/tmp`. The three existing
 integration tests pass; `test_embedding_model.py` errors on the import.
 `make lint` failed on a `SIM300` in the new STEPS-order test (ruff reads
-`checks.STEPS` as a constant), not on `I001`; the test was rewritten as
-`assert (...) == checks.STEPS` before Phase 3.
+`checks.STEPS` as a constant), not on `I001`. The `make lint` run below,
+from later in this phase, still fails with SIM300 (now at line 243): the
+test was rewritten as `assert (...) == checks.STEPS` after that run,
+before Phase 3, and lint passes in Phase 3's `make check`.
 
 ```
 $ make lint 2>&1 | grep -E '^[A-Z]+[0-9]+|-->|Found|already|fixable|Error'
@@ -625,3 +627,216 @@ running that way, with the override and the `/tmp` files removed. The task
 `Nmo9UKIB…` that appeared since the Phase 2 run is ML Commons' own redeploy
 after the stack restarted at the first `make up` (the `sleep 30` lets it
 finish before the snapshot).
+
+## Review round 1 fixes
+
+Fixes for review 1 (`meta/reviews/prs/0016-cluster-settings-and-embedding-model-review-1.md`):
+major 1 and minors 2, 3, 12, 13 and 14.
+
+### Probe: can an in-flight register task be tied to the model? (major 1)
+
+On a throwaway compose project, `nevis-probe16b` (the test override plus
+a scratch override publishing OpenSearch on `127.0.0.1:9201`), removed
+with `down -v` at the end of each block. `r1-probe.py register` sets
+`only_run_on_ml_node` to false, sends the register call, then every 0.2 s
+prints, whenever it changes: `GET _plugins/_ml/tasks/<task_id>`, a
+`_plugins/_ml/tasks/_search` for `task_type` `REGISTER_MODEL` in state
+`CREATED` or `RUNNING` (`running_register_tasks`), the step's model search
+by `name.keyword` (`models`) and `_plugins/_ml/model_groups/_search`
+(`groups`). `r1-probe.py state` prints the same searches once, plus every
+task's `_source`.
+
+```
+$ $P up -d --wait opensearch 2>&1 | tail -1
+ Container nevis-probe16b-opensearch-1  Healthy
+(exit 0)
+
+$ python3 $S/r1-probe.py register
+setting {'acknowledged': True, 'persistent': {'plugins': {'ml_commons': {'only_run_on_ml_node': 'false'}}}, 'transient': {}}
+t=0.00 register -> {'task_id': 'rZ5KUKIB8lDXUk2ZmKyO', 'status': 'CREATED'}
+t=0.55 {"groups": [["q55KUKIB8lDXUk2Zl6x8", {"latest_version": 1, "name": "huggingface/sentence-transformers/all-MiniLM-L6-v2"}]], "models": [], "running_register_tasks": [["rZ5KUKIB8lDXUk2ZmKyO", {"create_time": 1796643395531, "function_name": "TEXT_EMBEDDING", "is_async": true, "last_update_time": 1796643395531, "state": "CREATED", "task_type": "REGISTER_MODEL", "worker_node": ["KbGyWDizSgC_g90-QFXMbQ"]}]], "task": {"create_time": 1796643395531, "function_name": "TEXT_EMBEDDING", "is_async": true, "last_update_time": 1796643395531, "state": "CREATED", "task_type": "REGISTER_MODEL", "worker_node": ["KbGyWDizSgC_g90-QFXMbQ"]}}
+t=1.68 {"groups": [["q55KUKIB8lDXUk2Zl6x8", {"latest_version": 1, "name": "huggingface/sentence-transformers/all-MiniLM-L6-v2"}]], "models": [], "running_register_tasks": [["rZ5KUKIB8lDXUk2ZmKyO", {"create_time": 1796643395531, "function_name": "TEXT_EMBEDDING", "is_async": true, "last_update_time": 1796643396861, "state": "CREATED", "task_type": "REGISTER_MODEL", "worker_node": ["KbGyWDizSgC_g90-QFXMbQ"]}]], "task": {"create_time": 1796643395531, "function_name": "TEXT_EMBEDDING", "is_async": true, "last_update_time": 1796643396861, "state": "CREATED", "task_type": "REGISTER_MODEL", "worker_node": ["KbGyWDizSgC_g90-QFXMbQ"]}}
+t=2.20 {"groups": [["q55KUKIB8lDXUk2Zl6x8", {"latest_version": 1, "name": "huggingface/sentence-transformers/all-MiniLM-L6-v2"}]], "models": [["r55KUKIB8lDXUk2Znqwa", {"model_group_id": "q55KUKIB8lDXUk2Zl6x8", "model_state": "REGISTERING"}]], "running_register_tasks": [["rZ5KUKIB8lDXUk2ZmKyO", {"create_time": 1796643395531, "function_name": "TEXT_EMBEDDING", "is_async": true, "last_update_time": 1796643396861, "state": "CREATED", "task_type": "REGISTER_MODEL", "worker_node": ["KbGyWDizSgC_g90-QFXMbQ"]}]], "task": {"create_time": 1796643395531, "function_name": "TEXT_EMBEDDING", "is_async": true, "last_update_time": 1796643396861, "state": "CREATED", "task_type": "REGISTER_MODEL", "worker_node": ["KbGyWDizSgC_g90-QFXMbQ"]}}
+t=19.31 {"groups": [["q55KUKIB8lDXUk2Zl6x8", {"latest_version": 1, "name": "huggingface/sentence-transformers/all-MiniLM-L6-v2"}]], "models": [["r55KUKIB8lDXUk2Znqwa", {"model_group_id": "q55KUKIB8lDXUk2Zl6x8", "model_state": "REGISTERED"}]], "running_register_tasks": [["rZ5KUKIB8lDXUk2ZmKyO", {"create_time": 1796643395531, "function_name": "TEXT_EMBEDDING", "is_async": true, "last_update_time": 1796643396861, "state": "CREATED", "task_type": "REGISTER_MODEL", "worker_node": ["KbGyWDizSgC_g90-QFXMbQ"]}]], "task": {"create_time": 1796643395531, "function_name": "TEXT_EMBEDDING", "is_async": true, "last_update_time": 1796643414516, "model_id": "r55KUKIB8lDXUk2Znqwa", "state": "COMPLETED", "task_type": "REGISTER_MODEL", "worker_node": ["KbGyWDizSgC_g90-QFXMbQ"]}}
+(exit 0)
+
+$ python3 $S/r1-probe.py state
+running_register_tasks []
+models [["r55KUKIB8lDXUk2Znqwa", {"model_state": "REGISTERED", "model_group_id": "q55KUKIB8lDXUk2Zl6x8"}]]
+groups [["q55KUKIB8lDXUk2Zl6x8", {"latest_version": 1, "name": "huggingface/sentence-transformers/all-MiniLM-L6-v2"}]]
+task rZ5KUKIB8lDXUk2ZmKyO {"create_time": 1796643395531, "function_name": "TEXT_EMBEDDING", "is_async": true, "last_update_time": 1796643414516, "model_id": "r55KUKIB8lDXUk2Znqwa", "state": "COMPLETED", "task_type": "REGISTER_MODEL", "worker_node": ["KbGyWDizSgC_g90-QFXMbQ"]}
+(exit 0)
+
+== restart mid-register (kill node during download)
+$ python3 $S/r1-probe.py state >/dev/null; curl -s -XPOST localhost:9201/_plugins/_ml/models/_register -H Content-Type:application/json -d "{\"name\":\"other/probe\",\"version\":\"1\",\"model_format\":\"TORCH_SCRIPT\"}"; echo
+{"task_id":"sp5KUKIB8lDXUk2Z5Kyo","status":"CREATED"}
+(exit 0)
+
+$ $P down -v 2>&1 | tail -1
+ Network nevis-probe16b_search  Removed
+(exit 0)
+
+```
+
+The first block's last step, under a heading the script echoed, only sent
+a register call for a name that isn't a pretrained model, then took the
+cluster down without restarting it; the restart is in the second block.
+That block sends two register calls for different names, then restarts
+the node mid-register.
+
+```
+$ $P up -d --wait opensearch 2>&1 | tail -1
+ Container nevis-probe16b-opensearch-1  Healthy
+(exit 0)
+
+$ curl -s -XPUT localhost:9201/_cluster/settings $J -d "{\"persistent\":{\"plugins.ml_commons.only_run_on_ml_node\":false}}"; echo
+{"acknowledged":true,"persistent":{"plugins":{"ml_commons":{"only_run_on_ml_node":"false"}}},"transient":{}}
+(exit 0)
+
+$ curl -s -XPOST localhost:9201/_plugins/_ml/models/_register $J -d "{\"name\":\"huggingface/sentence-transformers/all-MiniLM-L6-v2\",\"version\":\"1.0.2\",\"model_format\":\"TORCH_SCRIPT\"}"; echo
+{"task_id":"1aBLUKIB8v5Cd5xIlpSC","status":"CREATED"}
+(exit 0)
+
+$ curl -s -XPOST localhost:9201/_plugins/_ml/models/_register $J -d "{\"name\":\"huggingface/sentence-transformers/all-distilroberta-v1\",\"version\":\"1.0.2\",\"model_format\":\"TORCH_SCRIPT\"}"; echo
+{"task_id":"16BLUKIB8v5Cd5xIl5Q3","status":"CREATED"}
+(exit 0)
+
+$ sleep 0.5; python3 $S/r1-probe.py state
+running_register_tasks [["1aBLUKIB8v5Cd5xIlpSC", {"last_update_time": 1796643461331, "create_time": 1796643460383, "is_async": true, "function_name": "TEXT_EMBEDDING", "worker_node": ["dQtfZh9xSGGnv3wCyo2cOw"], "state": "CREATED", "task_type": "REGISTER_MODEL"}], ["16BLUKIB8v5Cd5xIl5Q3", {"last_update_time": 1796643461593, "create_time": 1796643460917, "is_async": true, "function_name": "TEXT_EMBEDDING", "worker_node": ["dQtfZh9xSGGnv3wCyo2cOw"], "state": "CREATED", "task_type": "REGISTER_MODEL"}]]
+models [["2qBLUKIB8v5Cd5xImZTh", {"model_state": "REGISTERING", "model_group_id": "06BLUKIB8v5Cd5xIlJTT"}]]
+groups [["06BLUKIB8v5Cd5xIlJTT", {"latest_version": 1, "name": "huggingface/sentence-transformers/all-MiniLM-L6-v2"}], ["1qBLUKIB8v5Cd5xIl5QH", {"latest_version": 1, "name": "huggingface/sentence-transformers/all-distilroberta-v1"}]]
+task 1aBLUKIB8v5Cd5xIlpSC {"create_time": 1796643460383, "function_name": "TEXT_EMBEDDING", "is_async": true, "last_update_time": 1796643461331, "state": "CREATED", "task_type": "REGISTER_MODEL", "worker_node": ["dQtfZh9xSGGnv3wCyo2cOw"]}
+task 16BLUKIB8v5Cd5xIl5Q3 {"create_time": 1796643460917, "function_name": "TEXT_EMBEDDING", "is_async": true, "last_update_time": 1796643461593, "state": "CREATED", "task_type": "REGISTER_MODEL", "worker_node": ["dQtfZh9xSGGnv3wCyo2cOw"]}
+(exit 0)
+
+$ $P restart opensearch 2>&1 | tail -1
+ Container nevis-probe16b-opensearch-1  Started
+(exit 0)
+
+$ $P up -d --wait opensearch 2>&1 | tail -1
+ Container nevis-probe16b-opensearch-1  Healthy
+(exit 0)
+
+$ sleep 60; python3 $S/r1-probe.py state
+running_register_tasks [["1aBLUKIB8v5Cd5xIlpSC", {"last_update_time": 1796643461331, "create_time": 1796643460383, "is_async": true, "function_name": "TEXT_EMBEDDING", "worker_node": ["dQtfZh9xSGGnv3wCyo2cOw"], "state": "CREATED", "task_type": "REGISTER_MODEL"}], ["16BLUKIB8v5Cd5xIl5Q3", {"last_update_time": 1796643461593, "create_time": 1796643460917, "is_async": true, "function_name": "TEXT_EMBEDDING", "worker_node": ["dQtfZh9xSGGnv3wCyo2cOw"], "state": "CREATED", "task_type": "REGISTER_MODEL"}]]
+models [["2qBLUKIB8v5Cd5xImZTh", {"model_state": "REGISTERING", "model_group_id": "06BLUKIB8v5Cd5xIlJTT"}]]
+groups [["06BLUKIB8v5Cd5xIlJTT", {"latest_version": 1, "name": "huggingface/sentence-transformers/all-MiniLM-L6-v2"}], ["1qBLUKIB8v5Cd5xIl5QH", {"latest_version": 1, "name": "huggingface/sentence-transformers/all-distilroberta-v1"}]]
+task 1aBLUKIB8v5Cd5xIlpSC {"create_time": 1796643460383, "function_name": "TEXT_EMBEDDING", "is_async": true, "last_update_time": 1796643461331, "state": "CREATED", "task_type": "REGISTER_MODEL", "worker_node": ["dQtfZh9xSGGnv3wCyo2cOw"]}
+task 16BLUKIB8v5Cd5xIl5Q3 {"create_time": 1796643460917, "function_name": "TEXT_EMBEDDING", "is_async": true, "last_update_time": 1796643461593, "state": "CREATED", "task_type": "REGISTER_MODEL", "worker_node": ["dQtfZh9xSGGnv3wCyo2cOw"]}
+(exit 0)
+
+$ $P down -v 2>&1 | tail -1
+ Network nevis-probe16b_search  Removed
+(exit 0)
+
+```
+
+Until it completes, a `REGISTER_MODEL` task holds only `task_type`,
+`state`, `function_name` (`TEXT_EMBEDDING`), `worker_node` and timestamps:
+no model name, group or ID. The tasks for MiniLM and for distilroberta
+can't be told apart. The model document appears about 2.2 s after the
+register call (the model group at once), and from then the step's name
+search finds it `REGISTERING` and waits on it; the gap is those first
+seconds. After a node restart both tasks stay `CREATED` (and the model
+`REGISTERING`), so a `CREATED` task can't be told from a live one either.
+An in-flight register task can't be reliably tied to the configured model,
+so no code waits on it: the gap is written down in design 1.2
+("Interrupted first start") and 8.7, and the two-models error now gives
+the targeted fix.
+
+### Failing tests (minors 2 and 3)
+
+`test_two_models_with_the_configured_name_stop_startup` now checks that
+the error gives `POST _plugins/_ml/models/<id>/_undeploy`, then
+`DELETE _plugins/_ml/models/<id>`, and only after them `make clean`.
+`test_a_model_in_another_state_stops_startup` checks that the error gives
+`POST _plugins/_ml/models/<id>/_deploy` before the `DELETE`. Run before
+any change under `app/`:
+
+```
+$ git status --porcelain app/
+(exit 0)
+
+$ make format 2>&1 | tail -1
+1 file reformatted, 23 files left unchanged
+(exit 0)
+
+$ make test-unit 2>&1 | grep -E '^(FAILED|ERROR)|passed|failed'
+FAILED tests/unit/test_checks.py::test_a_model_in_another_state_stops_startup[DEPLOY_FAILED]
+FAILED tests/unit/test_checks.py::test_a_model_in_another_state_stops_startup[PARTIALLY_DEPLOYED]
+FAILED tests/unit/test_checks.py::test_two_models_with_the_configured_name_stop_startup
+================== 3 failed, 97 passed, 8 deselected in 6.63s ==================
+(exit 2)
+
+```
+
+`make format` rewrapped one line of the changed test. The three changed
+tests fail on the old messages; every other unit test passes.
+
+### After the change
+
+The two messages in `ensure_embedding_model` changed; the README's step 3
+failure list and design 6.7 now say the deploy timeout also bounds the
+wait for a model to settle, and the README lists a model in another
+state. The README was reworded once more after this run (text only).
+
+```
+$ make up 2>&1 | tail -3
+ Container nevis-opensearch-1  Healthy
+ Container nevis-api-1  Healthy
+ Container nevis-ollama-1  Healthy
+(exit 0)
+
+$ make format 2>&1 | tail -1
+24 files left unchanged
+(exit 0)
+
+$ make check 2>&1 | grep -E 'Found|All checks|already formatted|Success|error:|TOTAL|Required|FAILED|passed|failed'
+All checks passed!
+24 files already formatted
+Success: no issues found in 24 source files
+TOTAL     194      0     36      0   100%
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+====================== 103 passed, 5 deselected in 9.11s =======================
+(exit 0)
+
+$ make test-integration 2>&1 | grep -E '^(FAILED|ERROR)|^E  |PASSED|passed|failed|error'
+====================== 5 passed, 103 deselected in 44.51s ======================
+(exit 0)
+
+$ make up 2>&1 | tail -3
+ Container nevis-ollama-1  Healthy
+ Container nevis-opensearch-1  Healthy
+ Container nevis-api-1  Healthy
+(exit 0)
+
+$ timeout 300 bash -c "until curl -s \$OS/_plugins/_ml/models/s1MdTKIBsNrceW0Dntz3 | grep -q \"\\\"model_state\\\":\\\"DEPLOYED\\\"\"; do sleep 2; done"; echo deployed
+deployed
+(exit 0)
+
+$ sleep 10; docker compose ps api --format '{{.Service}} {{.State}}'
+api running
+(exit 0)
+
+$ docker compose logs api 2>&1 | grep -E 'app.bootstrap|Application startup'
+api-1  | INFO:     app.bootstrap.checks: Waiting up to 120.0 s for OpenSearch to report yellow or green
+api-1  | INFO:     app.bootstrap.checks: OpenSearch cluster is green
+api-1  | INFO:     app.bootstrap.checks: Cluster setting plugins.ml_commons.only_run_on_ml_node is already false
+api-1  | INFO:     app.bootstrap.checks: Embedding model s1MdTKIBsNrceW0Dntz3 is deployed
+api-1  | INFO:     app.bootstrap.checks: Startup check passed
+api-1  | INFO:     Application startup complete.
+(exit 0)
+
+$ git status --porcelain
+ M README.md
+ M app/bootstrap/checks.py
+ M meta/research/2026-12-01-search-api-architecture.md
+ M meta/validations/2026-12-07-0016-cluster-settings-and-embedding-model.md
+ M tests/unit/test_checks.py
+?? meta/reviews/prs/0016-cluster-settings-and-embedding-model-review-1.md
+(exit 0)
+
+```
+
+`make check` and `make test-integration` pass. The dev stack is running
+with the startup check passed and MiniLM `s1MdTKIBsNrceW0Dntz3` deployed.

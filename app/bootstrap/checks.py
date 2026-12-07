@@ -162,8 +162,10 @@ async def ensure_embedding_model(context: StartupContext) -> None:
             for hit in hits
         )
         raise StartupCheckError(
-            f"Found {len(hits)} models named {name}: {listed}. Expected one: delete the "
-            "extras, or reset the stack with make clean."
+            f"Found {len(hits)} models named {name}: {listed}. Expected one: keep one and "
+            "remove each extra by ID with POST _plugins/_ml/models/<id>/_undeploy, then "
+            "DELETE _plugins/_ml/models/<id>, and restart. Only as a last resort, make clean "
+            "resets the stack, deleting all OpenSearch and Ollama data."
         )
     if hits:
         model_id = str(hits[0]["_id"])
@@ -180,7 +182,10 @@ async def ensure_embedding_model(context: StartupContext) -> None:
     elif state != "DEPLOYED":
         raise StartupCheckError(
             f"Embedding model {model_id} is {state}; expected DEPLOYED, REGISTERED or "
-            "UNDEPLOYED. Check it in ML Commons, or remove it and restart."
+            f"UNDEPLOYED. Redeploy it with POST _plugins/_ml/models/{model_id}/_deploy and "
+            "restart. If it still fails, remove it with POST "
+            f"_plugins/_ml/models/{model_id}/_undeploy, then DELETE "
+            f"_plugins/_ml/models/{model_id}, and restart."
         )
     context.embedding_model_id = model_id
     logger.info("Embedding model %s is deployed", model_id)

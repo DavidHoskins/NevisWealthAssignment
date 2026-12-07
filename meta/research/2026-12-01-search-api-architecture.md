@@ -195,6 +195,19 @@ unexpected state stops startup with a clear error (exit non-zero).
   one replica; for production,
   the model and pipelines would be provisioned before deploying, and the
   check would simply pass.
+- **Interrupted first start (0016):** the same happens with one replica if
+  the api stops, or its register task times out, in the first seconds
+  after it asks to register the model. ML Commons only writes the model
+  document about two seconds after the register call (it fetches the
+  pretrained config first), so the next start finds no model and registers
+  again. Its in-flight `REGISTER_MODEL` task can't be used instead: until
+  it completes, the task holds only its type, state, `TEXT_EMBEDDING` and
+  timestamps, with no model name, group or ID, and a task stays `CREATED`
+  after its node restarts, so it can't be told from a live one. Once both finish, startup stops with
+  "Found 2 models"; the error lists their IDs and the fix: keep one, and
+  for each extra `POST _plugins/_ml/models/<id>/_undeploy`, then
+  `DELETE _plugins/_ml/models/<id>`. `make clean` also clears it, but
+  deletes all data.
 - **The model ID stays internal.** The ingest pipeline refers to the model,
   and the search pipeline's `neural_query_enricher` sets the default model
   for `neural` queries. The API only sends plain text and never handles
@@ -1003,7 +1016,7 @@ All runtime settings are environment variables, loaded and validated by
 | `EMBEDDING_MODEL_NAME` | `huggingface/sentence-transformers/all-MiniLM-L6-v2` | Pretrained model registered in ML Commons |
 | `EMBEDDING_MODEL_VERSION` | `1.0.2` | Version in the pretrained list (registered as `TORCH_SCRIPT`) |
 | `EMBEDDING_MODEL_CONTENT_HASH` | `25e2858993cd477936f24e412a508b005aa6b59a308301cc69690e4b90cab439` | SHA-256 of the pretrained model for `EMBEDDING_MODEL_VERSION` (`TORCH_SCRIPT`), from its `config.json`; confirms a found model is that version |
-| `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` | `300` | Longest wait for each model register/deploy task |
+| `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` | `300` | Longest wait for each model register/deploy task, and for a model that is already registering or deploying to settle |
 | `OLLAMA_URL` | `http://ollama:11434` | Ollama endpoint |
 | `SUMMARY_MODEL` | `qwen2.5:1.5b` | Ollama model for summaries |
 | `SUMMARY_MODEL_PULL_TIMEOUT_SECONDS` | `900` | Longest wait for the model download at startup |
@@ -1397,6 +1410,10 @@ test-deploy-smoke` passing before deployment.
 - For a few seconds after OpenSearch restarts, ML Commons reports the model
   `DEPLOYED` before it redeploys it; the startup check accepts it, and an
   embedding request in that window fails with `503`.
+- Stopping the api in the first seconds of its first start, or a register
+  task that times out, can register the embedding model twice; the next
+  start then stops, naming both models
+  and the calls that remove the extra one (1.2, "Interrupted first start").
 - A stray email reservation needs a manual fix (3.4).
 - Python 3.12, held back by opensearch-py (6.3).
 
