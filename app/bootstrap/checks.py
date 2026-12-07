@@ -166,13 +166,30 @@ async def ensure_ml_node_setting(context: StartupContext) -> None:
     )
 
 
+def auto_create_rewritable(value: str) -> bool:
+    if not APP_AUTO_CREATE_FORM.fullmatch(value):
+        return False
+    expected = auto_create_index_value(MAPPINGS)
+    unknown = sorted(set(value.split(",")) - set(expected.split(",")))
+    if unknown:
+        raise StartupCheckError(
+            f"Cluster setting {AUTO_CREATE_SETTING} is {value}; it denies "
+            f"{', '.join(unknown)}, which this build has no mapping for (a newer build "
+            f"probably wrote it). Rewriting it to {expected} would let a write to those "
+            "names create an index in place of their alias. Start a build that has those "
+            f"mappings, or, if they are no longer used, set it to {expected}, or remove it "
+            "so the next start sets it, and restart."
+        )
+    return True
+
+
 async def ensure_auto_create_setting(context: StartupContext) -> None:
     await ensure_cluster_setting(
         context,
         AUTO_CREATE_SETTING,
         auto_create_index_value(MAPPINGS),
         "a write to a missing alias must fail, not create an index in its place",
-        rewritable=APP_AUTO_CREATE_FORM.fullmatch,
+        rewritable=auto_create_rewritable,
     )
 
 

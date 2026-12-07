@@ -487,20 +487,20 @@ auto-create a plain index.
 
 #### Automated Verification
 
-- [ ] `git status --porcelain app/` is empty before the runs.
-- [ ] `make test-unit` fails, exit non-zero, with exactly these failing:
+- [x] `git status --porcelain app/` is empty before the runs.
+- [x] `make test-unit` fails, exit non-zero, with exactly these failing:
       the four `test_indices.py` items above, the auto-create items in
       `test_checks.py` (set, already expected, older list, other value,
       both settings, the new unknown-entries cases), the untouched-indices
       item, and `test_create_app_runs_the_default_steps`. Every other unit
       test passes.
-- [ ] `make test-integration` fails, exit non-zero: every new or changed
+- [x] `make test-integration` fails, exit non-zero: every new or changed
       item in `test_indices.py` and every item in
       `test_client_mapping.py` fails; the other integration tests pass.
-- [ ] `make lint` and `make typecheck` pass on the tests (fix at once if
+- [x] `make lint` and `make typecheck` pass on the tests (fix at once if
       not).
-- [ ] Phase 3's "before" commands are run and recorded.
-- [ ] All outputs are in the validation file.
+- [x] Phase 3's "before" commands are run and recorded.
+- [x] All outputs are in the validation file.
 
 ---
 
@@ -574,10 +574,10 @@ examples exactly.
 
 #### Automated Verification
 
-- [ ] `make check` passes (lint, strict mypy, unit and component tests,
+- [x] `make check` passes (lint, strict mypy, unit and component tests,
       coverage at least 90%; today 100%).
-- [ ] `make test-integration` passes, including every Phase 1 item.
-- [ ] Every Phase 1 test that failed now passes, with no test changed
+- [x] `make test-integration` passes, including every Phase 1 item.
+- [x] Every Phase 1 test that failed now passes, with no test changed
       after Phase 1 other than lint fixes (any change is recorded with
       its reason).
 
@@ -634,7 +634,7 @@ opensearch curl -s http://localhost:9200/…`.
 
 #### Automated Verification
 
-- [ ] Each command above is recorded with its output and `(exit N)` in
+- [x] Each command above is recorded with its output and `(exit N)` in
       the validation file, with the results as stated.
 
 #### Manual Verification
