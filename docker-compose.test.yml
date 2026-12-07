@@ -10,3 +10,10 @@ services:
 
   ollama:
     ports: !reset []
+    volumes: !override
+      - test-ollama-models:/root/.ollama
+
+volumes:
+  test-ollama-models:
+    external: true
+    name: nevis-test-ollama-models

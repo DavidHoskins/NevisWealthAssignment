@@ -30,6 +30,7 @@ from app.bootstrap.checks import (
     ensure_ingest_pipeline,
     ensure_ml_node_setting,
     ensure_search_pipeline,
+    ensure_summary_model,
     poll_until,
     request,
     retry_delays,
@@ -259,6 +260,7 @@ def test_the_steps_follow_the_design_order() -> None:
         ensure_ingest_pipeline,
         ensure_search_pipeline,
         ensure_indices,
+        ensure_summary_model,
     ) == checks.STEPS
 
 

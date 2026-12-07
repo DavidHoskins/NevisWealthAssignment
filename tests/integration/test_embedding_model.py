@@ -1,6 +1,7 @@
 import logging
 from typing import Any
 
+import httpx
 import pytest
 from opensearchpy import AsyncOpenSearch
 
@@ -49,8 +50,8 @@ async def task_ids(opensearch: AsyncOpenSearch) -> set[str]:
     return {hit["_id"] for hit in response["hits"]["hits"]}
 
 
-async def run_steps(opensearch: AsyncOpenSearch) -> StartupContext:
-    context = StartupContext(Settings(), opensearch)
+async def run_steps(opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient) -> StartupContext:
+    context = StartupContext(Settings(), opensearch, ollama=ollama)
     await run_startup_check(context, STEPS)
     return context
 
@@ -61,11 +62,11 @@ def messages(caplog: pytest.LogCaptureFixture) -> list[str]:
 
 @pytest.mark.usefixtures("without_the_embedding_model")
 async def test_an_empty_cluster_gets_the_setting_and_a_deployed_model(
-    opensearch: AsyncOpenSearch, caplog: pytest.LogCaptureFixture
+    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO, logger=LOGGER)
 
-    context = await run_steps(opensearch)
+    context = await run_steps(opensearch, ollama)
     logged = [message.lower() for message in messages(caplog)]
 
     settings = await opensearch.cluster.get_settings(params={"flat_settings": "true"})
@@ -82,15 +83,15 @@ async def test_an_empty_cluster_gets_the_setting_and_a_deployed_model(
 
 
 async def test_a_second_run_registers_and_deploys_nothing(
-    opensearch: AsyncOpenSearch, caplog: pytest.LogCaptureFixture
+    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
-    first = await run_steps(opensearch)
+    first = await run_steps(opensearch, ollama)
     models_before = set(await configured_models(opensearch))
     tasks_before = await task_ids(opensearch)
     caplog.set_level(logging.INFO, logger=LOGGER)
     caplog.clear()
 
-    second = await run_steps(opensearch)
+    second = await run_steps(opensearch, ollama)
 
     assert set(await configured_models(opensearch)) == models_before
     assert len(models_before) == 1

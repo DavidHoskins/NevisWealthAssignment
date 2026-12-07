@@ -1,5 +1,6 @@
 TOOLS := docker compose run --rm tools
 TEST_COMPOSE := docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml
+TEST_OLLAMA_VOLUME := nevis-test-ollama-models
 
 .DEFAULT_GOAL := help
 .PHONY: help build env up down clean logs ps shell lint format typecheck test-unit test-component test-integration check lock
@@ -20,7 +21,7 @@ help:
 		'make typecheck         mypy in strict mode' \
 		'make test-unit         Unit tests' \
 		'make test-component    Component tests' \
-		'make test-integration  Integration tests against a separate, temporary stack' \
+		'make test-integration  Integration tests against a separate stack; Ollama models are kept in nevis-test-ollama-models' \
 		'make check             lint, typecheck, unit and component tests, 90% coverage minimum' \
 		'make lock              Regenerate uv.lock after changing pyproject.toml'
 
@@ -70,6 +71,7 @@ test-component:
 	$(TOOLS) pytest -m component
 
 test-integration:
+	docker volume create $(TEST_OLLAMA_VOLUME) >/dev/null
 	$(TEST_COMPOSE) up -d --wait opensearch ollama && \
 		$(TEST_COMPOSE) run --rm tools pytest -m integration; \
 		status=$$?; $(TEST_COMPOSE) down -v; exit $$status

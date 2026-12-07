@@ -1,6 +1,7 @@
 import contextlib
 from collections.abc import AsyncIterator
 
+import httpx
 import pytest
 from opensearchpy import AsyncOpenSearch, NotFoundError
 
@@ -56,3 +57,9 @@ async def without_the_auto_create_setting(opensearch: AsyncOpenSearch) -> AsyncI
     await clear_the_auto_create_setting(opensearch)
     yield
     await clear_the_auto_create_setting(opensearch)
+
+
+@pytest.fixture
+async def ollama(ollama_url: str) -> AsyncIterator[httpx.AsyncClient]:
+    async with httpx.AsyncClient(base_url=ollama_url) as client:
+        yield client

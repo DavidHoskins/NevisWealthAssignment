@@ -1,14 +1,15 @@
 import re
 from typing import Any
 
+import httpx
 import pytest
 from opensearchpy import AsyncOpenSearch
 
 from tests.integration.test_indices import alias_targets, client, run_steps
 
 
-async def clients_alias(opensearch: AsyncOpenSearch) -> None:
-    await run_steps(opensearch)
+async def clients_alias(opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient) -> None:
+    await run_steps(opensearch, ollama)
     assert await alias_targets(opensearch, "clients") == ["clients-v1"]
 
 
@@ -95,15 +96,21 @@ async def hit_ids(opensearch: AsyncOpenSearch, query: dict[str, Any], client_id:
     ],
 )
 async def test_each_analyzer_gives_the_design_example(
-    opensearch: AsyncOpenSearch, analyzer: str, text: str, tokens: list[str]
+    opensearch: AsyncOpenSearch,
+    ollama: httpx.AsyncClient,
+    analyzer: str,
+    text: str,
+    tokens: list[str],
 ) -> None:
-    await clients_alias(opensearch)
+    await clients_alias(opensearch, ollama)
 
     assert await analyze(opensearch, analyzer, text) == tokens
 
 
-async def test_trigram_fragments_stay_inside_words(opensearch: AsyncOpenSearch) -> None:
-    await clients_alias(opensearch)
+async def test_trigram_fragments_stay_inside_words(
+    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient
+) -> None:
+    await clients_alias(opensearch, ollama)
 
     tokens = await analyze(opensearch, "trigram", "Mary-Jane O'Brien")
 
@@ -137,9 +144,9 @@ async def test_trigram_fragments_stay_inside_words(opensearch: AsyncOpenSearch) 
     ],
 )
 async def test_a_saved_client_is_found_through_each_field(
-    opensearch: AsyncOpenSearch, query: dict[str, Any]
+    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, query: dict[str, Any]
 ) -> None:
-    await clients_alias(opensearch)
+    await clients_alias(opensearch, ollama)
     body = await save_client(opensearch)
 
     assert await hit_ids(opensearch, query, body["id"]) == [body["id"]]
@@ -150,9 +157,9 @@ async def test_a_saved_client_is_found_through_each_field(
     [("email.prefix", "nevisxyz"), ("full_name.prefix", "joxyz")],
 )
 async def test_a_prefix_field_is_searched_with_the_plain_analyzer(
-    opensearch: AsyncOpenSearch, field: str, text: str
+    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, field: str, text: str
 ) -> None:
-    await clients_alias(opensearch)
+    await clients_alias(opensearch, ollama)
     body = await save_client(opensearch)
 
     assert await hit_ids(opensearch, {"match": {field: text}}, body["id"]) == []
