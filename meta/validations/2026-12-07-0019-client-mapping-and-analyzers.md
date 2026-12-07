@@ -260,15 +260,24 @@ the model document read straight after still says `DEPLOYING`. Cause:
 model is already deployed when this test's fixture undeploys and deletes
 it; the step then registers and deploys it again, and ML Commons updates
 the model document's state a moment after the deploy task completes. Before
-0019 this test ran first, on a cluster with no model. The step is right
-(its done signal is the completed task); the test read the document too
-early.
+0019 this test ran first, on a cluster with no model. The step took the
+completed task as its done signal, so it logged `is deployed` before the
+model document read `DEPLOYED`.
 
-Fix (test only, not a Phase 1 test): the test waits up to 10 s, with the
-app's own `poll_until` and `NotReady`, for the model to leave `DEPLOYING`
-before reading it (`wait_until_deployed`, retries logged at `DEBUG` so they
-can't satisfy the test's `deploying` log assertion). A first version used a
-`while … asyncio.sleep` loop, which `ruff` rejects (`ASYNC110`):
+What the code does now (review round 1, see "Review round 1 fixes"):
+`deploy_model` ends by waiting, with `wait_for_model`, for the model
+document to settle, within `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS`, and
+stops startup unless it reads `DEPLOYED`. The test has no wait of its own:
+it reads the model straight after the steps.
+
+History, kept because the runs below were made with it: the first fix was
+in the test only. It waited up to 10 s for the model to leave `DEPLOYING`,
+with a test-local `wait_until_deployed` built on the app's `poll_until` and
+`NotReady`, retries logged at `DEBUG` so they couldn't satisfy the test's
+`deploying` log assertion. Simplify (commit 5a78652) then replaced that
+helper with the app's `wait_for_model`, called after the test had read the
+log. A first version of the helper used a `while … asyncio.sleep` loop,
+which `ruff` rejects (`ASYNC110`):
 
 ```
 $ make check > $S/p2c-check.out 2>&1; s=$?; grep -E '^(FAILED|ERROR)|All checks passed|already formatted|would reformat|Found|Success:|error:|^TOTAL|Required test coverage|passed|failed' $S/p2c-check.out; (exit $s)
@@ -583,3 +592,143 @@ opensearch running
 
 Result: `make check` passes (198 passed, 100% coverage); the dev stack is
 running.
+
+## Review round 1 fixes
+
+Review 1 (minor, decided by the orchestrator): `deploy_model` returned when
+the deploy task read `COMPLETED`, while the model document could still read
+`DEPLOYING` for a moment. It now ends with `wait_for_model`, within
+`EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS`, and stops startup unless the model
+reads `DEPLOYED` (the error gives the redeploy and removal steps, shared with
+the found-in-another-state error as `redeploy_steps`). So `Embedding model …
+is deployed` is true when logged, and a model that never settles fails with
+the timeout `wait_for_model` already gives.
+
+Tests, written first:
+
+- `test_a_deployed_task_is_followed_by_a_wait_until_the_model_reads_deployed`:
+  the task completes, the model reads `DEPLOYING` twice and then `DEPLOYED`;
+  the step reads the model three times and logs `is deployed` last.
+- `test_a_model_that_never_settles_after_its_deploy_task_stops_startup`:
+  the model stays `DEPLOYING`; startup stops after the 0.2 s timeout,
+  naming the model.
+- `test_a_model_left_in_another_state_after_its_deploy_task_stops_startup`:
+  the model reads `DEPLOY_FAILED`; the error names it and gives the redeploy
+  before the removal.
+- `test_a_model_that_is_registering_is_waited_for_then_deployed` adjusted:
+  its scripted model states now end in `DEPLOYED`, since the step reads the
+  model again after deploying.
+- `tests/integration/test_embedding_model.py`: the test's own
+  `wait_for_model` call is removed, so it checks the model is `DEPLOYED`
+  straight after the steps. Its log checks now require messages starting
+  `registering embedding model` and `deploying embedding model`: the
+  waiting step logs `… not ready (attempt N, model DEPLOYING) …` at INFO,
+  which would have satisfied the old `"deploying" in message` check without
+  the step ever deploying.
+
+### Red run
+
+```
+$ make test-unit > $S/r1-unit-red.out 2>&1; s=$?; grep -E '^(FAILED|ERROR)|passed|failed' $S/r1-unit-red.out; (exit $s)
+FAILED tests/unit/test_checks.py::test_a_deployed_task_is_followed_by_a_wait_until_the_model_reads_deployed
+FAILED tests/unit/test_checks.py::test_a_model_that_never_settles_after_its_deploy_task_stops_startup
+FAILED tests/unit/test_checks.py::test_a_model_left_in_another_state_after_its_deploy_task_stops_startup
+================= 3 failed, 194 passed, 40 deselected in 9.00s =================
+(exit 2)
+
+
+```
+
+Three failures, the three new tests; nothing else.
+
+### Green runs
+
+One script, one `wsl` call, after the change to `checks.py`. `make up`
+rebuilds the api with it. The api log is read just after `make up`, while
+the step was still waiting; it is read again after the runs below.
+
+```
+$ make up 2>&1 | tail -3
+ Container nevis-opensearch-1  Healthy
+ Container nevis-ollama-1  Healthy
+ Container nevis-api-1  Healthy
+(exit 0)
+
+$ docker compose logs api --no-log-prefix 2>&1 | grep -E 'Embedding model|Startup check|startup failed' | tail -3
+INFO:     app.bootstrap.checks: Embedding model s1MdTKIBsNrceW0Dntz3 not ready (attempt 1, model DEPLOYING); retrying in 0.5 s
+(exit 0)
+
+$ make check > $S/r1-check.out 2>&1; s=$?; grep -E '^(FAILED|ERROR)|All checks passed|already formatted|would reformat|Found|Success:|error:|^TOTAL|Required test coverage|passed|failed' $S/r1-check.out; (exit $s)
+All checks passed!
+32 files already formatted
+Success: no issues found in 32 source files
+TOTAL     352      0     76      0   100%
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 200 passed, 37 deselected in 14.71s ======================
+(exit 0)
+
+$ make test-integration > $S/r1-int1.out 2>&1; s=$?; grep -E 'tests/integration/.*\[|^(FAILED|ERROR)|passed|failed' $S/r1-int1.out; (exit $s)
+tests/integration/test_client_mapping.py ...................             [ 51%]
+tests/integration/test_embedding_model.py ..                             [ 56%]
+tests/integration/test_indices.py ..........                             [ 83%]
+tests/integration/test_pipelines.py ...                                  [ 91%]
+tests/integration/test_stack.py ..                                       [ 97%]
+tests/integration/test_startup_check.py .                                [100%]
+================ 37 passed, 200 deselected in 73.40s (0:01:13) =================
+(exit 0)
+
+$ make test-integration > $S/r1-int2.out 2>&1; s=$?; grep -E 'tests/integration/.*\[|^(FAILED|ERROR)|passed|failed' $S/r1-int2.out; (exit $s)
+tests/integration/test_client_mapping.py ...................             [ 51%]
+tests/integration/test_embedding_model.py ..                             [ 56%]
+tests/integration/test_indices.py ..........                             [ 83%]
+tests/integration/test_pipelines.py ...                                  [ 91%]
+tests/integration/test_stack.py ..                                       [ 97%]
+tests/integration/test_startup_check.py .                                [100%]
+================ 37 passed, 200 deselected in 79.14s (0:01:19) =================
+(exit 0)
+
+$ make test-integration > $S/r1-int3.out 2>&1; s=$?; grep -E 'tests/integration/.*\[|^(FAILED|ERROR)|passed|failed' $S/r1-int3.out; (exit $s)
+tests/integration/test_client_mapping.py ...................             [ 51%]
+tests/integration/test_embedding_model.py ..                             [ 56%]
+tests/integration/test_indices.py ..........                             [ 83%]
+tests/integration/test_pipelines.py ...                                  [ 91%]
+tests/integration/test_stack.py ..                                       [ 97%]
+tests/integration/test_startup_check.py .                                [100%]
+================ 37 passed, 200 deselected in 79.81s (0:01:19) =================
+(exit 0)
+
+$ docker compose ps --format '{{.Service}} {{.State}}'
+api running
+ollama running
+opensearch running
+(exit 0)
+
+
+```
+
+```
+$ docker compose logs api --no-log-prefix 2>&1 | grep -E 'Embedding model|Startup check|startup failed|Application startup'
+INFO:     app.bootstrap.checks: Embedding model s1MdTKIBsNrceW0Dntz3 not ready (attempt 1, model DEPLOYING); retrying in 0.5 s
+INFO:     app.bootstrap.checks: Embedding model s1MdTKIBsNrceW0Dntz3 not ready (attempt 2, model DEPLOYING); retrying in 1.0 s
+INFO:     app.bootstrap.checks: Embedding model s1MdTKIBsNrceW0Dntz3 not ready (attempt 3, model DEPLOYING); retrying in 2.0 s
+INFO:     app.bootstrap.checks: Embedding model s1MdTKIBsNrceW0Dntz3 not ready (attempt 4, model DEPLOYING); retrying in 4.0 s
+INFO:     app.bootstrap.checks: Embedding model s1MdTKIBsNrceW0Dntz3 is deployed
+INFO:     app.bootstrap.checks: Startup check passed
+INFO:     Application startup complete.
+(exit 0)
+
+$ docker compose ps --format '{{.Service}} {{.State}}'
+api running
+ollama running
+opensearch running
+(exit 0)
+
+
+```
+
+Result: `make check` passes (200 passed, 100% coverage), and
+`make test-integration` passed three times in a row (37 passed each) with
+the test reading the model straight after the steps. On the dev stack the
+model was found `DEPLOYING` at this start (ML Commons redeploying it), the
+step waited for it, logged `is deployed` and `Startup check passed`; all
+three services are running.

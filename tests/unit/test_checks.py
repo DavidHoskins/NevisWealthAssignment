@@ -450,13 +450,59 @@ async def test_a_model_that_is_registering_is_waited_for_then_deployed(
 ) -> None:
     cluster = fake_cluster("green")
     cluster.ml.models = {FOUND_ID: model("REGISTERING")}
-    cluster.ml.model_states = ["REGISTERING", "REGISTERED"]
+    cluster.ml.model_states = ["REGISTERING", "REGISTERED", "DEPLOYED"]
 
     context = await ensure_model(cluster, short_timeout)
 
     assert cluster.ml.registered == []
     assert cluster.ml.deployed == [FOUND_ID]
     assert context.embedding_model_id == FOUND_ID
+
+
+async def test_a_deployed_task_is_followed_by_a_wait_until_the_model_reads_deployed(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings, logs: pytest.LogCaptureFixture
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {FOUND_ID: model("REGISTERED")}
+    cluster.ml.model_states = ["DEPLOYING", "DEPLOYING", "DEPLOYED"]
+
+    context = await ensure_model(cluster, short_timeout)
+
+    assert cluster.ml.deployed == [FOUND_ID]
+    assert cluster.ml.model_script is not None
+    assert cluster.ml.model_script.calls == 3
+    assert context.embedding_model_id == FOUND_ID
+    assert records(logs, logging.INFO)[-1] == f"Embedding model {FOUND_ID} is deployed"
+
+
+async def test_a_model_that_never_settles_after_its_deploy_task_stops_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {FOUND_ID: model("REGISTERED")}
+    cluster.ml.model_states = ["DEPLOYING"]
+    started = time.monotonic()
+
+    with pytest.raises(StartupCheckError, match=rf"{FOUND_ID}.*0\.2 s"):
+        await ensure_model(cluster, short_timeout)
+
+    assert cluster.ml.deployed == [FOUND_ID]
+    assert time.monotonic() - started < 1
+
+
+async def test_a_model_left_in_another_state_after_its_deploy_task_stops_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {FOUND_ID: model("REGISTERED")}
+    cluster.ml.model_states = ["DEPLOY_FAILED"]
+
+    with pytest.raises(StartupCheckError, match=rf"{FOUND_ID} is DEPLOY_FAILED") as raised:
+        await ensure_model(cluster, short_timeout)
+
+    message = str(raised.value)
+    redeploy = message.find(f"POST _plugins/_ml/models/{FOUND_ID}/_deploy")
+    assert 0 <= redeploy < message.find(f"DELETE _plugins/_ml/models/{FOUND_ID}")
 
 
 TASK_CASES = pytest.mark.parametrize(

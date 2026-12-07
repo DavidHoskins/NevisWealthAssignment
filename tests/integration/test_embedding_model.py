@@ -9,7 +9,6 @@ from app.bootstrap.checks import (
     STEPS,
     StartupContext,
     run_startup_check,
-    wait_for_model,
 )
 from app.config import Settings
 
@@ -72,15 +71,14 @@ async def test_an_empty_cluster_gets_the_setting_and_a_deployed_model(
     settings = await opensearch.cluster.get_settings(params={"flat_settings": "true"})
     assert settings["persistent"][ML_NODE_SETTING] == "false"
     assert context.embedding_model_id
-    await wait_for_model(context, context.embedding_model_id)
     models = await configured_models(opensearch)
     assert list(models) == [context.embedding_model_id]
     [found] = models.values()
     assert found["model_state"] == "DEPLOYED"
     assert found["model_content_hash_value"] == Settings().embedding_model_content_hash
     assert any(message.startswith("set") and ML_NODE_SETTING in message for message in logged)
-    assert any("registering" in message for message in logged)
-    assert any("deploying" in message for message in logged)
+    assert any(message.startswith("registering embedding model") for message in logged)
+    assert any(message.startswith("deploying embedding model") for message in logged)
 
 
 async def test_a_second_run_registers_and_deploys_nothing(

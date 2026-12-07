@@ -244,11 +244,17 @@ async def ensure_embedding_model(context: StartupContext) -> None:
     elif state != "DEPLOYED":
         raise StartupCheckError(
             f"Embedding model {model_id} is {state}; expected DEPLOYED, REGISTERED or "
-            f"UNDEPLOYED. Redeploy it with POST _plugins/_ml/models/{model_id}/_deploy and "
-            f"restart. If it still fails, remove it with {removal_steps(model_id)}, and restart."
+            f"UNDEPLOYED. {redeploy_steps(model_id)}"
         )
     context.embedding_model_id = model_id
     logger.info("Embedding model %s is deployed", model_id)
+
+
+def redeploy_steps(model_id: str) -> str:
+    return (
+        f"Redeploy it with POST _plugins/_ml/models/{model_id}/_deploy and restart. If it "
+        f"still fails, remove it with {removal_steps(model_id)}, and restart."
+    )
 
 
 def removal_steps(model_id: str) -> str:
@@ -335,6 +341,12 @@ async def deploy_model(context: StartupContext, model_id: str) -> None:
         context.opensearch.plugins.ml.deploy_model(model_id=model_id),
     )
     await wait_for_task(context, str(response["task_id"]))
+    state = (await wait_for_model(context, model_id)).get("model_state")
+    if state != "DEPLOYED":
+        raise StartupCheckError(
+            f"Embedding model {model_id} is {state} after its deploy task completed; "
+            f"expected DEPLOYED. {redeploy_steps(model_id)}"
+        )
 
 
 async def ensure_pipeline(
