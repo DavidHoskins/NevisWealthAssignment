@@ -89,7 +89,29 @@ shutdown is logged by uvicorn with its traceback as text in `event`.
 of `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` (default `INFO`).
 OpenSearch's and httpx's own loggers stay at `WARNING` or above at any
 level, because they write request bodies. An invalid setting stops the api
-before logging is set up, so that error is plain text.
+before logging is set up, so that error is plain text. It names the
+variable but never shows its value.
+
+Personal data and secrets are removed from every log line, uvicorn's and
+the libraries' included. `LOG_REDACT_FIELDS` lists context field names,
+comma-separated, each with an optional strategy (`name:strategy`):
+
+- `mask`: an email keeps its first character and domain
+  (`j***@neviswealth.com`); any other value is redacted.
+- `redact` (the default): `[REDACTED]`.
+- `hash`: `hmac-sha256:<hex>`, the same for the same value, so lines can be
+  linked. It needs `LOG_REDACT_HMAC_KEY`, or the api won't start.
+
+Names match in any case, with `-` read as `_`, in nested objects and lists
+too. A blank name, an unknown strategy or a repeated name stops the api.
+The default is
+`email:mask,first_name,last_name,description,social_links,title,content,summary,q`.
+Setting the variable replaces the whole list; dropping `q` logs search
+queries, for relevance tuning only. The API key header and `api_keys` are
+always redacted, whatever the list says. Emails, IBANs and phone-like
+numbers (including any run of 9 or more digits) are also replaced in
+messages, tracebacks and stack text. A line that can't be redacted is
+replaced by `Log record could not be redacted`.
 
 ## Startup check
 

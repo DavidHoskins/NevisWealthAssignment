@@ -990,23 +990,38 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
 
 - **One `RedactionFilter`** attached to the root handler, so it covers our
   loggers *and* third-party ones (uvicorn, opensearch-py, httpx). No call
-  site has to remember to redact.
+  site has to remember to redact. The filter renders the message, the
+  exception and the stack text itself, and returns a redacted copy of the
+  record (a Python 3.12 handler filter may return a new record). So the
+  formatter only sees redacted text, uvicorn's text tracebacks included,
+  and other handlers (pytest's `caplog`) still see the original. If a
+  record can't be redacted (for example, its message can't be rendered),
+  the filter writes the fixed line `Log record could not be redacted`, at
+  the record's level and logger, with no context. It fails closed and never
+  raises.
 - **Redaction by key:** a configurable set of sensitive field names
   (`LOG_REDACT_FIELDS`; default: `email`, `first_name`, `last_name`,
   `description`, `social_links`, `title`, `content`, `summary`, `q`). The
-  filter walks nested dicts and lists in the record's context. Each key maps
-  to a strategy:
-  - `mask` for emails: `j***@neviswealth.com` (domain kept for debugging)
+  filter walks nested dicts and lists in the record's context (other objects,
+  such as pydantic models, aren't walked: log `model_dump()` output or
+  chosen fields). Names match in any case, with `-` read as `_`. Each key
+  maps to a strategy, applied to its whole value:
+  - `mask` for emails: `j***@neviswealth.com` (domain kept for debugging);
+    a value that isn't an email is redacted
   - `redact` for everything else: `"[REDACTED]"`
   - `hash` (optional): HMAC-SHA256 with a secret (`LOG_REDACT_HMAC_KEY`). The
     same value always gives the same token, so log lines can be linked
-    without exposing the value
+    without exposing the value. It writes `hmac-sha256:<hex>`; a value
+    that isn't a string is hashed over its JSON text with sorted keys
 - **API keys are always redacted** (the `X-API-Key` header and `API_KEYS`),
   whatever `LOG_REDACT_FIELDS` says: they're secrets, not a tuning choice.
-- **Redaction by pattern (safety net):** regexes for emails (and optionally
-  IBAN- and phone-like strings) are applied to the message text and to
-  exception messages, catching personal data that ends up in free text
-  despite the rules above.
+- **Redaction by pattern (safety net):** regexes for emails (masked) and
+  IBAN- and phone-like strings (`[REDACTED]`) are applied to the message
+  text, the exception text and the stack text, catching personal data that
+  ends up in free text despite the rules above. They aren't applied to
+  context values, which are cleaned by key (an ID made only of digits would
+  look like a phone number). Any run of 9 or more digits counts as
+  phone-like.
 - **Third-party loggers that log request bodies are capped at WARNING**, or
   at `LOG_LEVEL` if higher: `opensearch`, `opensearchpy.trace`, `httpx`,
   `httpcore`. opensearch-py's `opensearch` logger writes request and
@@ -1101,13 +1116,16 @@ All runtime settings are environment variables, loaded and validated by
 | `SEARCH_RRF_K` | `60` | RRF rank constant |
 | `SEARCH_DOCUMENT_MIN_SIMILARITY` | `0.35` | Absolute relevance threshold for documents, as cosine similarity (converted to a Lucene score internally); calibrated in section 7 |
 | `LOG_LEVEL` | `INFO` | One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` (any case); `DEBUG` logs scores and matched clauses |
-| `LOG_REDACT_FIELDS` | `email:mask,first_name,last_name,description,social_links,title,content,summary,q` | Sensitive log fields and their strategy (`mask`/`redact`/`hash`; default `redact`) |
-| `LOG_REDACT_HMAC_KEY` | _(unset)_ | Secret for the `hash` strategy; startup fails if `hash` is used without it |
+| `LOG_REDACT_FIELDS` | `email:mask,first_name,last_name,description,social_links,title,content,summary,q` | Sensitive log fields and their strategy (`mask`/`redact`/`hash`; default `redact`). Names are case-insensitive, `-` read as `_`; blank names, unknown strategies and duplicates stop startup |
+| `LOG_REDACT_HMAC_KEY` | _(unset)_ | Secret for the `hash` strategy, held as a secret; startup fails if `hash` is used without it. A blank value counts as unset |
 | `API_KEYS` | _(required)_ | Comma-separated API keys; startup fails if empty. `make env` writes a random development key into `.env` (8.4) |
 
 **Validation:** if `OPENSEARCH_URL` is `https://`, then username, password and
 CA certificate are **required** and certificate verification is always on;
-startup fails otherwise (ADR-0008). There's no "skip verify" option.
+startup fails otherwise (ADR-0008). There's no "skip verify" option. A
+validation error names the variable but never shows its value
+(`hide_input_in_errors`), because it's written before logging, and its
+redaction, is set up.
 
 **Not environment variables, on purpose:** chunk size and overlap, hybrid
 weights, analyzers, and vector settings live in the **versioned**
