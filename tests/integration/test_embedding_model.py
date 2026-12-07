@@ -5,17 +5,10 @@ from typing import Any
 import pytest
 from opensearchpy import AsyncOpenSearch
 
-from app.bootstrap.checks import (
-    StartupContext,
-    ensure_embedding_model,
-    ensure_ml_node_setting,
-    wait_for_cluster_health,
-)
+from app.bootstrap.checks import ML_NODE_SETTING, STEPS, StartupContext, run_startup_check
 from app.config import Settings
 
 LOGGER = "app.bootstrap.checks"
-ML_NODE_SETTING = "plugins.ml_commons.only_run_on_ml_node"
-STEPS = (wait_for_cluster_health, ensure_ml_node_setting, ensure_embedding_model)
 
 
 @pytest.fixture
@@ -58,8 +51,7 @@ async def task_ids(opensearch: AsyncOpenSearch) -> set[str]:
 
 async def run_steps(opensearch: AsyncOpenSearch) -> StartupContext:
     context = StartupContext(Settings(), opensearch)
-    for step in STEPS:
-        await step(context)
+    await run_startup_check(context, STEPS)
     return context
 
 

@@ -2,11 +2,12 @@ import asyncio
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from opensearchpy import AsyncOpenSearch, NotFoundError
+from opensearchpy import AsyncOpenSearch
+
+from app.bootstrap.checks import ML_NODE_SETTING
 
 HANG = object()
 
-ML_NODE_SETTING = "plugins.ml_commons.only_run_on_ml_node"
 MODEL_NAME = "huggingface/sentence-transformers/all-MiniLM-L6-v2"
 CONTENT_HASH = "25e2858993cd477936f24e412a508b005aa6b59a308301cc69690e4b90cab439"
 DEPLOYED_MODEL_ID = "minilm-deployed"
@@ -105,8 +106,6 @@ class FakeMLCommons:
             self.models[task["model_id"]]["model_state"] = "DEPLOYED"
 
     async def get_model(self, *, model_id: str, **_: object) -> dict[str, str]:
-        if model_id not in self.models:
-            raise NotFoundError(404, "status_exception", {})
         if self.model_states:
             if self.model_script is None:
                 self.model_script = Script(self.model_states)
@@ -118,8 +117,7 @@ class FakeMLCommons:
 class FakeCluster:
     def __init__(self, client: AsyncOpenSearch, replies: Sequence[object]) -> None:
         self.client = client
-        self.replies = replies
-        self.calls = 0
+        self.health_script = Script(replies)
         self.closed = False
         self.settings: dict[str, dict[str, str]] = {
             "persistent": {ML_NODE_SETTING: "false"},
@@ -129,10 +127,12 @@ class FakeCluster:
         self.settings_error: BaseException | None = None
         self.ml = FakeMLCommons()
 
+    @property
+    def calls(self) -> int:
+        return self.health_script.calls
+
     async def health(self, **_: object) -> dict[str, str]:
-        reply = self.replies[min(self.calls, len(self.replies) - 1)]
-        self.calls += 1
-        return {"status": str(await answer(reply))}
+        return {"status": str(await answer(self.health_script.next()))}
 
     async def get_settings(self, **_: object) -> dict[str, dict[str, str]]:
         if self.settings_error is not None:

@@ -15,6 +15,7 @@ from opensearchpy import ConnectionError as OpenSearchConnectionError
 
 from app.bootstrap import checks
 from app.bootstrap.checks import (
+    ML_NODE_SETTING,
     NotReady,
     StartupCheckError,
     StartupContext,
@@ -30,7 +31,6 @@ from tests.unit.fakes import (
     CONTENT_HASH,
     DEPLOYED_MODEL_ID,
     HANG,
-    ML_NODE_SETTING,
     MODEL_NAME,
     FakeCluster,
     FakeClusterFactory,
