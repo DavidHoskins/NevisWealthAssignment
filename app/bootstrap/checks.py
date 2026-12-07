@@ -163,9 +163,8 @@ async def ensure_embedding_model(context: StartupContext) -> None:
         )
         raise StartupCheckError(
             f"Found {len(hits)} models named {name}: {listed}. Expected one: keep one and "
-            "remove each extra by ID with POST _plugins/_ml/models/<id>/_undeploy, then "
-            "DELETE _plugins/_ml/models/<id>, and restart. Only as a last resort, make clean "
-            "resets the stack, deleting all OpenSearch and Ollama data."
+            f"remove each extra by ID with {removal_steps('<id>')}, and restart. Only as a "
+            "last resort, make clean resets the stack, deleting all OpenSearch and Ollama data."
         )
     if hits:
         model_id = str(hits[0]["_id"])
@@ -183,12 +182,15 @@ async def ensure_embedding_model(context: StartupContext) -> None:
         raise StartupCheckError(
             f"Embedding model {model_id} is {state}; expected DEPLOYED, REGISTERED or "
             f"UNDEPLOYED. Redeploy it with POST _plugins/_ml/models/{model_id}/_deploy and "
-            "restart. If it still fails, remove it with POST "
-            f"_plugins/_ml/models/{model_id}/_undeploy, then DELETE "
-            f"_plugins/_ml/models/{model_id}, and restart."
+            f"restart. If it still fails, remove it with {removal_steps(model_id)}, and restart."
         )
     context.embedding_model_id = model_id
     logger.info("Embedding model %s is deployed", model_id)
+
+
+def removal_steps(model_id: str) -> str:
+    path = f"_plugins/_ml/models/{model_id}"
+    return f"POST {path}/_undeploy, then DELETE {path}"
 
 
 def confirm_model(settings: Settings, model_id: str, model: dict[str, Any]) -> None:
