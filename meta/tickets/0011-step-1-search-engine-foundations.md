@@ -54,9 +54,11 @@ to a later step.
 ## Acceptance Criteria
 
 - [x] Tickets 0012–0022 are done.
-- [ ] After `make clean` and `make up`, the api creates every resource in 1.2
+- [x] After `make clean` and `make up`, the api creates every resource in 1.2
       and keeps running. A second `make up` creates and republishes nothing,
-      and the logs show each resource as found.
+      and the logs show each resource as found. Verified on a throwaway
+      Compose project to keep the dev data:
+      `meta/validations/2026-12-07-0011-step-1-search-engine-foundations.md`.
 - [x] Given a resource in an unexpected state (version mismatch, model
       `FAILED`), the api exits non-zero with a clear error.
 - [x] `make check` and `make test-integration` pass.
