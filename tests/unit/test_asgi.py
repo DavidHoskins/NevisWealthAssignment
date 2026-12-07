@@ -59,12 +59,10 @@ def test_module_redacts_with_the_configured_fields(
     monkeypatch.setenv("LOG_REDACT_FIELDS", "q")
 
     import_fresh("app.asgi")
-    logging.getLogger("app.example").info(
-        "Searched", extra={"q": "jane", "email": "jane.doe@neviswealth.com"}
-    )
+    logging.getLogger("app.example").info("Searched", extra={"q": "jane", "first_name": "Jane"})
 
     [line] = (json.loads(text) for text in capsys.readouterr().out.splitlines())
-    assert (line["q"], line["email"]) == ("[REDACTED]", "jane.doe@neviswealth.com")
+    assert (line["q"], line["first_name"]) == ("[REDACTED]", "Jane")
 
 
 def test_module_stops_when_hash_has_no_key(

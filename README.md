@@ -92,9 +92,11 @@ level, because they write request bodies. An invalid setting stops the api
 before logging is set up, so that error is plain text. It names the
 variable but never shows its value.
 
-Personal data and secrets are removed from every log line, uvicorn's and
-the libraries' included. `LOG_REDACT_FIELDS` lists context field names,
-comma-separated, each with an optional strategy (`name:strategy`):
+Every log line, uvicorn's and the libraries' included, passes through a
+redaction filter that replaces personal data and secrets it recognises by
+field name or by pattern. It can't recognise a name in free text, such as
+a search on uvicorn's access line. `LOG_REDACT_FIELDS` lists context field
+names, comma-separated, each with an optional strategy (`name:strategy`):
 
 - `mask`: an email keeps its first character and domain
   (`j***@neviswealth.com`); any other value is redacted.
@@ -102,16 +104,33 @@ comma-separated, each with an optional strategy (`name:strategy`):
 - `hash`: `hmac-sha256:<hex>`, the same for the same value, so lines can be
   linked. It needs `LOG_REDACT_HMAC_KEY`, or the api won't start.
 
-Names match in any case, with `-` read as `_`, in nested objects and lists
-too. A blank name, an unknown strategy or a repeated name stops the api.
-The default is
-`email:mask,first_name,last_name,description,social_links,title,content,summary,q`.
-Setting the variable replaces the whole list; dropping `q` logs search
-queries, for relevance tuning only. The API key header and `api_keys` are
-always redacted, whatever the list says. Emails, IBANs and phone-like
-numbers (including any run of 9 or more digits) are also replaced in
-messages, tracebacks and stack text. A line that can't be redacted is
-replaced by `Log record could not be redacted`.
+Names match in any case, with `-` read as `_` and a dotted name by its
+first part (`email.parts` as `email`), in nested objects, lists,
+dataclasses and pydantic models too. A blank name, an unknown strategy or
+a repeated name stops the api. The default is
+`email:mask,first_name,last_name,full_name,description,social_links,title,content,summary,embedding_chunks,q,query,query_text`.
+Setting the variable replaces the whole list; dropping `q`, `query` and
+`query_text` logs search queries, for relevance tuning only. `x_api_key`
+(the API key header), `api_key`, `api_keys`, `apikey`, `authorization`,
+`cookie`, `set_cookie`, `password`, `token` and `secret` are always
+redacted, whatever the list says, also in header lists of name and value
+pairs.
+
+Patterns are also applied to the message, tracebacks, stack text and every
+string in the context; other objects are turned into their text first:
+
+- A URL's `user:password@` becomes `[REDACTED]@`, for any host.
+- An email, with `@` or `%40`, is masked. Only ASCII letters, digits and
+  `._%+-` are matched, in any case, and the domain needs a dot.
+- An IBAN, in upper case only, becomes `[REDACTED]`.
+- A phone-like number becomes `[REDACTED]`: 9 or more digits, with an
+  optional leading `+` or `%2B` and up to two of ` /()-` between digits.
+  It isn't matched inside a word, after `.`, `-` or `+`, or before a
+  letter, `-`, or `.` or `:` and a digit, which keeps IP addresses, ports,
+  timestamps, UUIDs and hashes. Numbers logged as numbers are kept.
+
+A line that can't be redacted is replaced by
+`Log record could not be redacted`.
 
 ## Startup check
 

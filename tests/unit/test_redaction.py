@@ -1,3 +1,5 @@
+import base64
+import dataclasses
 import hmac
 import json
 import logging
@@ -5,7 +7,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import pytest
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr
 
 from app.config import DEFAULT_REDACT_FIELDS
 from app.logging.redaction import RedactionFilter, Strategy
@@ -17,6 +19,22 @@ EMAIL = "jane.doe@neviswealth.com"
 MASKED = "j***@neviswealth.com"
 REDACTED = "[REDACTED]"
 UNREDACTABLE = "Log record could not be redacted"
+
+
+@dataclasses.dataclass
+class ClientRecord:
+    first_name: str
+    email: str
+
+
+class ClientModel(BaseModel):
+    first_name: str
+    email: str
+
+
+class Note:
+    def __str__(self) -> str:
+        return f"Note for {EMAIL}"
 
 
 def redaction(
@@ -97,6 +115,107 @@ def test_a_top_level_context_field_is_redacted(capsys: pytest.CaptureFixture[str
     assert "jane" not in text
 
 
+def test_search_hits_highlights_and_query_bodies_are_redacted(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging("INFO", redaction())
+
+    text, line = log_one(
+        capsys,
+        "Searched",
+        {
+            "hit": {
+                "_id": "c-1",
+                "_source": {
+                    "full_name": "Jane Doe",
+                    "embedding_chunks": [{"text": "Jane's passport scan"}],
+                },
+                "highlight": {
+                    "email.parts": ["<em>jane</em>"],
+                    "first_name.prefix": ["<em>Ja</em>ne"],
+                    "full_name.trigram": ["<em>Jane</em> Doe"],
+                },
+            },
+            "body": {"query": {"multi_match": {"query": "jane doe"}}},
+            "neural": {"embedding": {"query_text": "jane doe"}},
+        },
+    )
+
+    assert line["hit"] == {
+        "_id": "c-1",
+        "_source": {"full_name": REDACTED, "embedding_chunks": REDACTED},
+        "highlight": {
+            "email.parts": REDACTED,
+            "first_name.prefix": REDACTED,
+            "full_name.trigram": REDACTED,
+        },
+    }
+    assert line["body"] == {"query": REDACTED}
+    assert line["neural"] == {"embedding": {"query_text": REDACTED}}
+    assert "jane" not in text.lower()
+
+
+@pytest.mark.parametrize(
+    "client",
+    [ClientRecord("Jane", EMAIL), ClientModel(first_name="Jane", email=EMAIL)],
+    ids=["dataclass", "pydantic"],
+)
+def test_a_dataclass_or_model_in_the_context_is_redacted_by_key(
+    capsys: pytest.CaptureFixture[str], client: object
+) -> None:
+    configure_logging("INFO", redaction())
+
+    text, line = log_one(capsys, "Updated client", {"client": client})
+
+    assert line["client"] == {"first_name": REDACTED, "email": MASKED}
+    assert "Jane" not in text
+    assert "jane.doe" not in text
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (ValueError(f"No client {EMAIL}"), f"ValueError: No client {MASKED}"),
+        (Note(), f"Note for {MASKED}"),
+        (f"Sent to {EMAIL}".encode(), f"Sent to {MASKED}"),
+    ],
+    ids=["exception", "object", "bytes"],
+)
+def test_other_objects_in_the_context_are_scanned_as_text(
+    capsys: pytest.CaptureFixture[str], value: object, expected: str
+) -> None:
+    configure_logging("INFO", redaction())
+
+    text, line = log_one(capsys, "Failed", {"error": value})
+
+    assert line["error"] == expected
+    assert "jane.doe" not in text
+
+
+def test_strings_under_unlisted_keys_are_scanned(capsys: pytest.CaptureFixture[str]) -> None:
+    configure_logging("INFO", redaction())
+
+    text, line = log_one(
+        capsys,
+        "Failed",
+        {
+            "detail": f"Failed for {EMAIL}",
+            "attempts": ({"note": "Called +41 44 123 45 67"},),
+            "sent": {EMAIL: "ok"},
+            EMAIL: "ok",
+            "client_number": 41441234567,
+        },
+    )
+
+    assert line["detail"] == f"Failed for {MASKED}"
+    assert line["attempts"] == [{"note": f"Called {REDACTED}"}]
+    assert line["sent"] == {MASKED: "ok"}
+    assert line[MASKED] == "ok"
+    assert line["client_number"] == 41441234567
+    assert "jane.doe" not in text
+    assert "44 123" not in text
+
+
 def test_names_match_in_any_case_and_with_dashes(capsys: pytest.CaptureFixture[str]) -> None:
     configure_logging("INFO", redaction())
 
@@ -159,8 +278,22 @@ def test_hash_needs_a_key() -> None:
         (f"Sent to {EMAIL}", f"Sent to {MASKED}"),
         (
             "Calling http://jane.doe@ollama.invalid:11434 failed",
-            "Calling http://j***@ollama.invalid:11434 failed",
+            f"Calling http://{REDACTED}@ollama.invalid:11434 failed",
         ),
+        (
+            "Calling http://svc:s3cret@ollama:11434 failed",
+            f"Calling http://{REDACTED}@ollama:11434 failed",
+        ),
+        (
+            "Calling https://admin:p@ss@opensearch:9200/_cluster/health",
+            f"Calling https://{REDACTED}@opensearch:9200/_cluster/health",
+        ),
+        ("GET /search?q=jane.doe%40neviswealth.com", f"GET /search?q={MASKED}"),
+        ("Paid with 4111111111111111", f"Paid with {REDACTED}"),
+        ("Paid with 4111 1111 1111 1111", f"Paid with {REDACTED}"),
+        ("Call tel:+41441234567", f"Call tel:{REDACTED}"),
+        ("GET /clients/0441234567/documents", f"GET /clients/{REDACTED}/documents"),
+        ("GET /search?phone=%2B41441234567", f"GET /search?phone={REDACTED}"),
         ("Paid from CH93 0076 2011 6238 5295 7", f"Paid from {REDACTED}"),
         ("Paid from CH9300762011623852957", f"Paid from {REDACTED}"),
         ("Paid from GB82WEST12345698765432", f"Paid from {REDACTED}"),
@@ -194,6 +327,10 @@ def test_the_pattern_net_replaces_personal_data_in_the_message(
         "Found index clients-v1",
         "Deployed model lHdIxZgBQ3yAx1fSbYzn",
         "Started server process [1]",
+        "Indexed at 2026-12-07T21:30:00.123456789+00:00",
+        "Pulling qwen2.5:1.5b: pulling 183715c43589: 512 of 986 MB (52%)",
+        "Took 12345678 ms",
+        "Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)",
     ],
 )
 def test_the_pattern_net_leaves_ids_and_numbers_alone(
@@ -256,7 +393,7 @@ def test_a_traceback_logged_as_text_is_covered(capsys: pytest.CaptureFixture[str
     )
 
     assert "StartupCheckError" in line["event"]
-    assert "j***@ollama.invalid" in line["event"]
+    assert f"http://{REDACTED}@ollama.invalid" in line["event"]
     assert "jane.doe" not in text
 
 
@@ -294,29 +431,91 @@ def test_a_third_party_record_is_redacted(
     assert "jane.doe" not in text
 
 
+def test_an_encoded_email_on_the_access_line_is_masked(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging("INFO", redaction())
+
+    logging.getLogger("uvicorn.access").info(
+        '%s - "%s %s HTTP/%s" %d',
+        "172.20.0.1:46522",
+        "GET",
+        "/search?q=jane.doe%40neviswealth.com",
+        "1.1",
+        200,
+    )
+
+    [(text, line)] = written(capsys)
+    assert line["event"] == f'172.20.0.1:46522 - "GET /search?q={MASKED} HTTP/1.1" 200'
+    assert "jane.doe" not in text
+
+
 @pytest.mark.parametrize(
     ("fields", "key"),
     [
         (DEFAULT_REDACT_FIELDS, None),
         ({"q": "redact"}, None),
-        ({"x_api_key": "hash", "api_keys": "mask"}, "k"),
+        ({"x_api_key": "hash", "api_keys": "mask", "authorization": "hash", "token": "mask"}, "k"),
     ],
     ids=["defaults", "q-only", "api-keys-listed"],
 )
-def test_an_api_key_is_never_shown(
+def test_an_api_key_or_credential_is_never_shown(
     capsys: pytest.CaptureFixture[str], fields: Mapping[str, Strategy], key: str | None
 ) -> None:
     configure_logging("INFO", redaction(fields, key))
+    credentials = {
+        "api_keys": ["key-2"],
+        "api_key": "key-3",
+        "Authorization": "Bearer key-4",
+        "cookie": "session=key-5",
+        "Set-Cookie": "session=key-6",
+        "password": "key-7",
+        "token": "key-8",
+        "secret": "key-9",
+    }
 
     text, line = log_one(
         capsys,
         "Request",
-        {"headers": {"X-API-Key": "key-1"}, "api_keys": ["key-2"], "api_key": "key-3"},
+        {
+            "headers": {"X-API-Key": "key-1"},
+            **credentials,
+            "raw_headers": [
+                (b"x-api-key", b"key-10"),
+                (b"authorization", b"Bearer key-11"),
+                (b"accept", b"application/json"),
+            ],
+            "byte_headers": {b"X-API-Key": "key-12"},
+        },
     )
 
     assert line["headers"] == {"X-API-Key": REDACTED}
-    assert (line["api_keys"], line["api_key"]) == (REDACTED, REDACTED)
+    assert {name: line[name] for name in credentials} == dict.fromkeys(credentials, REDACTED)
+    assert line["raw_headers"] == [
+        ["x-api-key", REDACTED],
+        ["authorization", REDACTED],
+        ["accept", "application/json"],
+    ]
+    assert line["byte_headers"] == {"X-API-Key": REDACTED}
     assert "key-" not in text
+    for secret in (b"key-10", b"Bearer key-11"):
+        assert base64.b64encode(secret).decode() not in text
+
+
+def test_a_dict_message_is_redacted_by_key(capsys: pytest.CaptureFixture[str]) -> None:
+    configure_logging("INFO", redaction())
+
+    logging.getLogger("app.example").info(
+        {"api_key": "key-1", "email": EMAIL, "first_name": "Jane", "detail": f"For {EMAIL}"}
+    )
+
+    [(text, line)] = written(capsys)
+    assert line["event"] == str(
+        {"api_key": REDACTED, "email": MASKED, "first_name": REDACTED, "detail": f"For {MASKED}"}
+    )
+    assert "key-1" not in text
+    assert "Jane" not in text
+    assert "jane.doe" not in text
 
 
 def test_other_handlers_and_the_caller_keep_the_original(
@@ -353,5 +552,25 @@ def test_a_record_that_cannot_be_redacted_fails_closed(
         "event": UNREDACTABLE,
         "request_id": None,
     }
+    assert "jane" not in text
+    assert captured.err == ""
+
+
+def test_a_record_with_an_exception_and_a_stack_that_cannot_be_redacted_fails_closed(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging("INFO", redaction())
+
+    try:
+        raise ValueError(EMAIL)
+    except ValueError:
+        logging.getLogger("app.example").exception("Client %d", EMAIL, stack_info=True)
+
+    captured = capsys.readouterr()
+    [text] = captured.out.splitlines()
+    line = json.loads(text)
+    assert line["event"] == UNREDACTABLE
+    assert "exception" not in line
+    assert "stack_info" not in line
     assert "jane" not in text
     assert captured.err == ""

@@ -72,7 +72,8 @@ LogLevel = Annotated[
 
 RedactFields = Annotated[dict[str, Strategy], NoDecode, BeforeValidator(_parse_redact_fields)]
 DEFAULT_REDACT_FIELDS = _redact_fields(
-    "email:mask,first_name,last_name,description,social_links,title,content,summary,q"
+    "email:mask,first_name,last_name,full_name,description,social_links,title,content,summary,"
+    "embedding_chunks,q,query,query_text"
 )
 
 

@@ -1001,11 +1001,15 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
   raises.
 - **Redaction by key:** a configurable set of sensitive field names
   (`LOG_REDACT_FIELDS`; default: `email`, `first_name`, `last_name`,
-  `description`, `social_links`, `title`, `content`, `summary`, `q`). The
-  filter walks nested dicts and lists in the record's context (other objects,
-  such as pydantic models, aren't walked: log `model_dump()` output or
-  chosen fields). Names match in any case, with `-` read as `_`. Each key
-  maps to a strategy, applied to its whole value:
+  `full_name`, `description`, `social_links`, `title`, `content`,
+  `summary`, `embedding_chunks`, `q`, `query`, `query_text`). The filter
+  walks the record's context: nested dicts, lists, tuples and sets, and
+  dataclasses and pydantic models by their fields. A 2-tuple whose first
+  item is a string or bytes (an ASGI header) is read as a name and value,
+  and bytes are decoded. Names match in any case, with `-` read as `_`,
+  and a dotted name by its first part (a highlight key such as
+  `email.parts` as `email`). Each key maps to a strategy, applied to its
+  whole value:
   - `mask` for emails: `j***@neviswealth.com` (domain kept for debugging);
     a value that isn't an email is redacted
   - `redact` for everything else: `"[REDACTED]"`
@@ -1013,15 +1017,28 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
     same value always gives the same token, so log lines can be linked
     without exposing the value. It writes `hmac-sha256:<hex>`; a value
     that isn't a string is hashed over its JSON text with sorted keys
-- **API keys are always redacted** (the `X-API-Key` header and `API_KEYS`),
-  whatever `LOG_REDACT_FIELDS` says: they're secrets, not a tuning choice.
-- **Redaction by pattern (safety net):** regexes for emails (masked) and
-  IBAN- and phone-like strings (`[REDACTED]`) are applied to the message
-  text, the exception text and the stack text, catching personal data that
-  ends up in free text despite the rules above. They aren't applied to
-  context values, which are cleaned by key (an ID made only of digits would
-  look like a phone number). Any run of 9 or more digits counts as
-  phone-like.
+- **Credentials are always redacted**, whatever `LOG_REDACT_FIELDS` says:
+  `x_api_key` (the `X-API-Key` header), `api_key`, `api_keys`, `apikey`,
+  `authorization`, `cookie`, `set_cookie`, `password`, `token` and
+  `secret`. They're secrets, not a tuning choice.
+- **Redaction by pattern (safety net):** regexes are applied to the message
+  text (a message that isn't a string is walked by key, then rendered),
+  the exception text, the stack text and every string in the context. Any
+  other object in the context becomes its text (`Type: message` for an
+  exception) and is scanned too. In order:
+  - a URL's userinfo (`scheme://user:password@`, any host) becomes
+    `[REDACTED]@`;
+  - emails, with `@` or `%40`, are masked: ASCII letters, digits and
+    `._%+-` before it, in any case, and a domain with a dot and a final
+    label of two or more letters;
+  - IBANs, upper case only (two letters, two digits, then 11-30 letters or
+    digits, single spaces allowed), become `[REDACTED]`;
+  - phone-like numbers become `[REDACTED]`: 9 or more digits, an optional
+    leading `+` or `%2B`, up to two of ` /()-` between digits. A run isn't
+    matched inside a word, after `.`, `-` or `+`, or before a letter, `-`,
+    or `.`/`:` and a digit, so IPv4 addresses, ports, timestamps, UUIDs and
+    hashes are kept. A digit-only ID of 9 or more digits in a string is
+    redacted too; numbers logged as numbers are kept.
 - **Third-party loggers that log request bodies are capped at WARNING**, or
   at `LOG_LEVEL` if higher: `opensearch`, `opensearchpy.trace`, `httpx`,
   `httpcore`. opensearch-py's `opensearch` logger writes request and
@@ -1116,7 +1133,7 @@ All runtime settings are environment variables, loaded and validated by
 | `SEARCH_RRF_K` | `60` | RRF rank constant |
 | `SEARCH_DOCUMENT_MIN_SIMILARITY` | `0.35` | Absolute relevance threshold for documents, as cosine similarity (converted to a Lucene score internally); calibrated in section 7 |
 | `LOG_LEVEL` | `INFO` | One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` (any case); `DEBUG` logs scores and matched clauses |
-| `LOG_REDACT_FIELDS` | `email:mask,first_name,last_name,description,social_links,title,content,summary,q` | Sensitive log fields and their strategy (`mask`/`redact`/`hash`; default `redact`). Names are case-insensitive, `-` read as `_`; blank names, unknown strategies and duplicates stop startup |
+| `LOG_REDACT_FIELDS` | `email:mask,first_name,last_name,full_name,description,social_links,title,content,summary,embedding_chunks,q,query,query_text` | Sensitive log fields and their strategy (`mask`/`redact`/`hash`; default `redact`). Names are case-insensitive, `-` read as `_`, a dotted key matched by its first part; blank names, unknown strategies and duplicates stop startup |
 | `LOG_REDACT_HMAC_KEY` | _(unset)_ | Secret for the `hash` strategy, held as a secret; startup fails if `hash` is used without it. A blank value counts as unset |
 | `API_KEYS` | _(required)_ | Comma-separated API keys; startup fails if empty. `make env` writes a random development key into `.env` (8.4) |
 
