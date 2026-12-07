@@ -250,7 +250,7 @@ unexpected state stops startup with a clear error (exit non-zero).
   request → `503 Service Unavailable` with a problem-style error body; the
   error is logged with context; nothing is half saved.
 - Readiness and health checks report the status of each dependency (exact
-  shape in section 5, within the "brief's structure only" principle).
+  shape in 5.1, within the "brief's structure only" principle).
 
 ### 1.4 Technology
 
@@ -719,7 +719,13 @@ All business endpoints require `X-API-Key` (section 8.4).
 - **Field names:** snake_case, as in the brief's spec.
 - **`/health`:** checks that OpenSearch is reachable (cluster health and the
   embedding model `DEPLOYED`) and that Ollama is reachable with the summary
-  model present. Used as the docker-compose health check.
+  model present. Each check is bounded by `HEALTH_CHECK_TIMEOUT_SECONDS`,
+  so a hung dependency reads as down. Used as the docker-compose health
+  check. Bodies (0024):
+  - all up: `200` `{"status": "up", "dependencies": {"opensearch": "up",
+    "ollama": "up"}}`
+  - any down: `503` problem+json (5.4) with the same `dependencies` member,
+    as an RFC 9457 extension member
 - **Not added (principle 2):** `GET /clients/{id}` and `GET /documents/{id}`
   (future work). The result: a document's full `content` is only returned in
   its `201` response. No `limit` query parameter (result counts are
@@ -966,8 +972,10 @@ needed.
 
 **Structured JSON lines to stdout** (standard `logging` with
 `python-json-logger`). Each line has `timestamp`, `level`, `logger`,
-`event`, `request_id`, plus context fields. Context goes in **structured
-fields, never mixed into message strings**, so redaction can work by key.
+`event`, `request_id`, plus context fields. Context that can carry request
+data goes in **structured fields, never mixed into message strings**, so
+redaction can work by key. The startup check's messages hold only resource
+names and states, so they keep their values in the message.
 
 **Redaction: one central system, applied to every log record**, following the
 OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
@@ -985,6 +993,8 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
   - `hash` (optional): HMAC-SHA256 with a secret (`LOG_REDACT_HMAC_KEY`). The
     same value always gives the same token, so log lines can be linked
     without exposing the value
+- **API keys are always redacted** (the `X-API-Key` header and `API_KEYS`),
+  whatever `LOG_REDACT_FIELDS` says: they're secrets, not a tuning choice.
 - **Redaction by pattern (safety net):** regexes for emails (and optionally
   IBAN- and phone-like strings) are applied to the message text and to
   exception messages, catching personal data that ends up in free text
@@ -999,6 +1009,10 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
 - **Request ID:** the `X-Request-ID` header is accepted (validated: a UUID or
   a short token) or generated, returned on every response, and attached to
   every log line in the request via `contextvars`.
+- **Request log line:** uvicorn's access log is off, because it writes the
+  query string (`?q=…`), and names in it don't match any pattern. The
+  request-ID middleware logs one line per request instead: method, path
+  without the query string, status and duration.
 - **Tests** check redaction end to end: log a record containing personal
   data and assert that none of it reaches the output.
 
@@ -1060,6 +1074,7 @@ All runtime settings are environment variables, loaded and validated by
 | `EMBEDDING_MODEL_VERSION` | `1.0.2` | Version in the pretrained list (registered as `TORCH_SCRIPT`) |
 | `EMBEDDING_MODEL_CONTENT_HASH` | `25e2858993cd477936f24e412a508b005aa6b59a308301cc69690e4b90cab439` | SHA-256 of the pretrained model for `EMBEDDING_MODEL_VERSION` (`TORCH_SCRIPT`), from its `config.json`; confirms a found model is that version |
 | `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` | `300` | Longest wait for each model register/deploy task, and for each wait for the model to settle (one already registering or deploying, and the model after its own deploy task), so a first start can take several multiples of it |
+| `HEALTH_CHECK_TIMEOUT_SECONDS` | `5` | Longest wait for each dependency check in `/health` (5.1) |
 | `OLLAMA_URL` | `http://ollama:11434` | Ollama endpoint |
 | `SUMMARY_MODEL` | `qwen2.5:1.5b` | Ollama model for summaries |
 | `SUMMARY_MODEL_PULL_TIMEOUT_SECONDS` | `900` | Longest wait for the model download at startup |
@@ -1306,8 +1321,8 @@ locally too. That keeps local runs close to production (the same principle as
   overlap. **Startup fails if it's empty** (ADR-0008). `.env.example` has a
   placeholder; `make env` writes a random development key into `.env`.
 - **Checking:** constant-time comparison (`hmac.compare_digest`) against
-  every configured key. Keys are never logged; the header is on the
-  redaction list.
+  every configured key. Keys are never logged; the header is always
+  redacted, whatever `LOG_REDACT_FIELDS` says (6.5).
 - **Responses:** a missing or invalid key → **`401 Unauthorized`** with
   `WWW-Authenticate: ApiKey` and a problem+json body. The endpoints are
   public in the docs anyway, so `401` reveals nothing (principle 6).
@@ -1498,6 +1513,17 @@ test-deploy-smoke` passing before deployment.
 **Build order:** questions 1–4 test the OpenSearch features the design
 relies on. They're answered early in the build, before any feature code
 depends on them; if one fails, its recorded fallback is applied first.
+The build steps, one epic each:
+
+| Step | Scope |
+|---|---|
+| 0 | Project scaffolding (0001, done) |
+| 1 | Search engine foundations: questions 1 and 3, the startup check (0011, done) |
+| 2 | API foundations: JSON logs, redaction, request IDs, problem+json errors, API keys, `/health` (0024) |
+| 3 | Write flows: schemas, repositories, `POST /clients`, summaries, `POST /clients/{id}/documents` (3, 5). Includes one tidy ticket: split `app/bootstrap/checks.py`, 0020's simplify follow-ups and the test tidies from the 0016–0021 reviews |
+| 4 | Search: 0023 first, then the client and document queries, RRF and `GET /search` (4) |
+| 5 | Synthetic dataset, `make seed`, `make test-eval` and question 2's threshold calibration (7.4) |
+| 6 | Deployment security: OpenSearch security, `make certs`, `make deploy-env`, `make test-deploy-smoke` (8.5) |
 
 | # | Question | Resolve by |
 |---|---|---|

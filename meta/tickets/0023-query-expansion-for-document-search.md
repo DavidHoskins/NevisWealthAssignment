@@ -6,6 +6,7 @@ author: DavidHoskins
 type: spike
 status: draft
 priority: medium
+parent: ""
 tags: [opensearch, search, embeddings, ollama, spike]
 ---
 

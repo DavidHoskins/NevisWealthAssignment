@@ -75,9 +75,10 @@ deployed in ML Commons.
   set up in advance, in which case the check simply passes. Details are in
   section 1 of the architecture design.
 - **Model choice is checked** with a small evaluation set: the brief's
-  example plus a few similar financial-document query/document pairs. If
-  MiniLM misses, try another pretrained model (for example
-  `msmarco-distilbert-base-tas-b` or `all-mpnet-base-v2`).
+  example plus a few similar financial-document query/document pairs.
+  MiniLM misses the brief's example, and so did the two other pretrained
+  models tried in 0022 (`multi-qa-MiniLM-L6-cos-v1`, `all-mpnet-base-v2`),
+  so MiniLM stays (open question 2).
 
 ## Consequences
 
