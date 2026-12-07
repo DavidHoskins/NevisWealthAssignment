@@ -527,18 +527,22 @@ Against `nevis-test`'s Ollama, calling `ensure_summary_model` with a
 #### Automated Verification
 
 - [ ] Lint passes on the new tests (`make lint`). `make typecheck` is
-      expected to fail only on the names this ticket adds.
-- [ ] `make test-unit` stops at collection on `test_ollama.py`
+      expected to fail only on the names this ticket adds. (Not met as
+      written: ruff's I001 flagged `test_ollama.py`'s import of the missing
+      `app.bootstrap.ollama`, sorted as third-party until it exists, and
+      mypy also caught a missing `PULL` annotation, fixed in the test.
+      Both pass in Phase 2's `make check`.)
+- [x] `make test-unit` stops at collection on `test_ollama.py`
       (`ModuleNotFoundError: No module named 'app.bootstrap.ollama'`) and
       on `test_checks.py` and `test_summary_model.py` (`ImportError: cannot
       import name 'ensure_summary_model'`), exit 2.
-- [ ] With `--continue-on-collection-errors` (through `make test-unit
+- [x] With `--continue-on-collection-errors` (through `make test-unit
       TOOLS='docker compose run --rm -e
       PYTEST_ADDOPTS=--continue-on-collection-errors tools'`, as in 0017):
       the same collection errors; in `test_main.py` the changed tests fail
       (`StartupContext` has no `ollama`, and the default-steps test's tags
       route is never called); every other unit test passes.
-- [ ] `make test-integration` with the same option (a scratch compose
+- [x] `make test-integration` with the same option (a scratch compose
       override setting `PYTEST_ADDOPTS` for `tools`, passed through
       `TEST_COMPOSE`, as in 0017): `test_summary_model.py` fails at
       collection; every test that calls `run_steps` fails with a
@@ -620,20 +624,23 @@ As in Implementation Approach, including the help line.
 
 #### Automated Verification
 
-- [ ] `make check` passes: lint, typecheck, unit and component tests,
+- [x] `make check` passes: lint, typecheck, unit and component tests,
       coverage at least 90% (expected 100%).
-- [ ] Before the first integration run: `docker volume ls --filter
+- [x] Before the first integration run: `docker volume ls --filter
       name=nevis-test --format '{{.Name}}'` prints nothing.
-- [ ] `make test-integration` passes (exit 0); record its duration (`time`).
+- [x] `make test-integration` passes (exit 0); record its duration (`time`).
       It includes the 986 MB and 46 MB downloads, so expect about 100 s
       more than 0019's 79 s.
-- [ ] After it: `docker volume ls --filter name=nevis-test` prints only
+- [x] After it: `docker volume ls --filter name=nevis-test` prints only
       `nevis-test-ollama-models`; the blob listing
       (`docker run --rm -v nevis-test-ollama-models:/root/.ollama
       --entrypoint find ollama/ollama:0.40.19 /root/.ollama/models/blobs
       -type f -printf '%f %s %T@\n' | sort`, saved as `blobs-1`) has the
       986 MB `sha256-183715c4…` blob; `/root/.ollama/models/manifests` has
       `qwen2.5/1.5b`, `all-minilm/22m` and `nevis-test-pull-cache/latest`.
+      (Run: 253 s. The copy `nevis-test-pull-cache/latest` is only under
+      `manifests-v2/ollama.com/library/`, not as a regular file, so the
+      `-type f` listing of `manifests` misses it; `/api/tags` lists it.)
 
 ---
 
@@ -690,8 +697,11 @@ blobs() { docker run --rm -v nevis-test-ollama-models:/root/.ollama --entrypoint
 
 #### Automated Verification
 
-- [ ] Each command above is recorded with its output and `(exit N)` in the
-      validation file, with the results as stated.
+- [x] Each command above is recorded with its output and `(exit N)` in the
+      validation file, with the results as stated. (`devhash` changes on
+      each Ollama restart, so `devmodels`, the models directory alone, is
+      compared; the first second run hit an ML Commons memory breaker in
+      the embedding step, and its repeat passed with nothing downloaded.)
 
 #### Manual Verification
 

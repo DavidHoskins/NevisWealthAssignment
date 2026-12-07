@@ -170,7 +170,7 @@ unexpected state stops startup with a clear error (exit non-zero).
 | 4 | Ingest pipeline `documents-ingest` | create, with the deployed model ID filled in | check the version and the model ID; leave it untouched | another version, or another model ID (the model was registered again): fail; the error gives the DELETE that lets the next start recreate it |
 | 5 | Search pipeline `documents-hybrid` | create, with the deployed model ID filled in | check the version and the model ID; leave it untouched | another version, or another model ID (the model was registered again): fail; the error gives the DELETE that lets the next start recreate it |
 | 6 | Indices `*-v1` and their aliases `clients`, `documents`, `client-emails` | create the index from its versioned mapping, with its alias in the same request | check that the alias points at exactly the expected index and `_meta.schema_version` matches; leave both untouched | the alias on another index (or on more than one), another schema version, or the index without its alias: fail; no migrations yet, so `make clean` in development |
-| 7 | Ollama reachable, summary model present | download it with `POST /api/pull`, with a bounded timeout and logged progress | continue | unreachable, or the download fails or times out |
+| 7 | Ollama reachable, summary model present (by name in `/api/tags`; a name without a tag matches `:latest`) | pull with `POST /api/pull`, logging each stage and the progress every 10 s, bounded by `SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`, then check the list again | continue | unreachable or an HTTP error (fails at once, no retry), a pull error in the stream (HTTP 200 with an `error` line), a refused pull (400), a pull that ends without `success`, the model not listed after the pull, or the timeout |
 
 - **Why auto-create is restricted:** a write to an alias that doesn't
   exist yet would otherwise create a plain index with dynamic mappings in
@@ -203,8 +203,8 @@ unexpected state stops startup with a clear error (exit non-zero).
     traceable migration history, not just an error.
 - **The model is pulled at startup (decision 1.A, option b).** The startup
   check downloads the Ollama model if it's missing. The first startup waits
-  for the roughly 1 GB download; later starts reuse the named volume. If the
-  download fails, startup fails.
+  for the roughly 1 GB download (986 MB, about 90 s here; 0020); later
+  starts reuse the named volume. If the download fails, startup fails.
 - **Concurrent starts:** creates are written so that "already exists"
   responses are fine. An index-create race is resolved by re-reading and
   checking the version (creating an index that exists answers 400
@@ -865,6 +865,7 @@ Rate limiting on creates would slow down anyone probing emails.
 │   └── bootstrap/
 │       ├── checks.py           # check-then-initialise steps (1.2)
 │       ├── indices.py          # the mapping files: found by name and version, index and alias names
+│       ├── ollama.py           # Ollama's API: model names in /api/tags, pull progress lines
 │       ├── pipelines.py        # the pipeline files: fill in the model ID, read back version and model ID
 │       ├── versioned.py        # shared naming and loading of the versioned JSON files
 │       └── resources/          # versioned JSON: mappings/*.v1.json, pipelines/*.v1.json
@@ -1020,7 +1021,7 @@ which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
 | `make logs`, `make ps` | Follow logs; show service status |
 | `make test-unit` | Unit tests (`tools` container, no services needed) |
 | `make test-component` | Component tests (`tools` container, no services needed) |
-| `make test-integration` | Integration tests against a **separate** compose project (`-p nevis-test`), so dev data isn't touched; torn down afterwards |
+| `make test-integration` | Integration tests against a **separate** compose project (`-p nevis-test`), so dev data isn't touched; torn down afterwards. Ollama's models stay in the external volume `nevis-test-ollama-models`, created if missing and kept by the teardown |
 | `make test-eval` | Relevance evaluation set (section 7.4) |
 | `make seed` | Load the synthetic dataset into the dev stack through the API; `SEED_DIR=` for custom data (7.4) |
 | `make test` | All test suites |
@@ -1099,7 +1100,7 @@ Four suites, all run in containers through `make` (section 6.6):
 |---|---|---|---|
 | **Unit** (`make test-unit`) | Single functions or classes, no I/O | None; services use in-memory fakes | Seconds |
 | **Component** (`make test-component`) | The **whole FastAPI app in-process**, called over HTTP through `httpx.ASGITransport`: real routing, middleware, validation and error handlers | Fake repositories and summariser injected with `dependency_overrides`; failures injected on purpose | Seconds |
-| **Integration** (`make test-integration`) | The real stack: OpenSearch with its model and pipelines, plus Ollama | Separate compose project `-p nevis-test`, created and then torn down; **the same configuration as production**, including `qwen2.5:1.5b` | Minutes |
+| **Integration** (`make test-integration`) | The real stack: OpenSearch with its model and pipelines, plus Ollama | Separate compose project `-p nevis-test`, created and then torn down (Ollama's models are kept in `nevis-test-ollama-models`); **the same configuration as production**, including `qwen2.5:1.5b` | Minutes |
 | **Evaluation** (`make test-eval`) | Search *quality* on a labelled dataset | The real stack | Minutes |
 
 **Coverage:** `pytest-cov` across unit + component, with a **90% minimum**
@@ -1171,6 +1172,8 @@ Four suites, all run in containers through `make` (section 6.6):
   - a **second start creates and republishes nothing** (resource versions
     and sequence numbers unchanged)
   - a version mismatch → startup fails
+  - the summary model: a missing one is pulled and then listed; a name the
+    registry doesn't have stops startup
 - **Analyzers** via `_analyze`: token output of `email_parts`,
   `email_prefix`, `url_parts` and `trigram`.
 - **End to end:**
