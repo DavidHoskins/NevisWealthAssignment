@@ -4,7 +4,14 @@ from typing import Any
 import pytest
 from opensearchpy import AsyncOpenSearch
 
-from app.bootstrap.checks import ML_NODE_SETTING, STEPS, StartupContext, run_startup_check
+from app.bootstrap.checks import (
+    ML_NODE_SETTING,
+    STEPS,
+    NotReady,
+    StartupContext,
+    poll_until,
+    run_startup_check,
+)
 from app.config import Settings
 
 LOGGER = "app.bootstrap.checks"
@@ -50,6 +57,17 @@ async def run_steps(opensearch: AsyncOpenSearch) -> StartupContext:
     return context
 
 
+async def wait_until_deployed(opensearch: AsyncOpenSearch, model_id: str | None) -> None:
+    async def settled() -> None:
+        model = await opensearch.plugins.ml.get_model(model_id=model_id)
+        if model["model_state"] == "DEPLOYING":
+            raise NotReady("model DEPLOYING")
+
+    await poll_until(
+        settled, subject=f"Model {model_id}", goal="settle", within=10, level=logging.DEBUG
+    )
+
+
 def messages(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [record.getMessage() for record in caplog.records if record.name == LOGGER]
 
@@ -64,6 +82,7 @@ async def test_an_empty_cluster_gets_the_setting_and_a_deployed_model(
 
     settings = await opensearch.cluster.get_settings(params={"flat_settings": "true"})
     assert settings["persistent"][ML_NODE_SETTING] == "false"
+    await wait_until_deployed(opensearch, context.embedding_model_id)
     models = await configured_models(opensearch)
     assert list(models) == [context.embedding_model_id]
     [found] = models.values()

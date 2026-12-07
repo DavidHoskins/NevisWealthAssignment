@@ -68,8 +68,100 @@ def test_the_client_emails_mapping_follows_the_design() -> None:
     }
 
 
+def test_the_clients_mapping_follows_the_design() -> None:
+    plain = ["lowercase", "asciifolding"]
+    prefix_subfield = {"type": "text", "analyzer": "name_prefix", "search_analyzer": "name_text"}
+    name_field = {
+        "type": "text",
+        "analyzer": "name_text",
+        "copy_to": "full_name",
+        "fields": {"prefix": prefix_subfield},
+    }
+
+    assert IndexMapping("clients", 1).template() == {
+        "settings": {
+            "index": {
+                "number_of_shards": 1,
+                "number_of_replicas": 0,
+                "analysis": {
+                    "tokenizer": {
+                        "non_alphanumeric": {"type": "pattern", "pattern": r"[^\p{L}\p{N}]+"},
+                        "trigram": {
+                            "type": "ngram",
+                            "min_gram": 3,
+                            "max_gram": 3,
+                            "token_chars": ["letter", "digit"],
+                        },
+                    },
+                    "filter": {"prefix": {"type": "edge_ngram", "min_gram": 2, "max_gram": 20}},
+                    "analyzer": {
+                        "email_parts": {
+                            "type": "custom",
+                            "tokenizer": "non_alphanumeric",
+                            "filter": plain,
+                        },
+                        "email_prefix": {
+                            "type": "custom",
+                            "tokenizer": "non_alphanumeric",
+                            "filter": [*plain, "prefix"],
+                        },
+                        "url_parts": {
+                            "type": "custom",
+                            "tokenizer": "non_alphanumeric",
+                            "filter": plain,
+                        },
+                        "name_text": {"type": "custom", "tokenizer": "standard", "filter": plain},
+                        "name_prefix": {
+                            "type": "custom",
+                            "tokenizer": "standard",
+                            "filter": [*plain, "prefix"],
+                        },
+                        "trigram": {"type": "custom", "tokenizer": "trigram", "filter": plain},
+                    },
+                },
+            }
+        },
+        "mappings": {
+            "dynamic": "strict",
+            "_meta": {"schema_version": 1},
+            "properties": {
+                "id": {"type": "keyword"},
+                "first_name": name_field,
+                "last_name": name_field,
+                "full_name": {
+                    "type": "text",
+                    "analyzer": "name_text",
+                    "fields": {
+                        "prefix": prefix_subfield,
+                        "trigram": {"type": "text", "analyzer": "trigram"},
+                    },
+                },
+                "email": {
+                    "type": "keyword",
+                    "normalizer": "lowercase",
+                    "fields": {
+                        "parts": {"type": "text", "analyzer": "email_parts"},
+                        "prefix": {
+                            "type": "text",
+                            "analyzer": "email_prefix",
+                            "search_analyzer": "email_parts",
+                        },
+                        "trigram": {"type": "text", "analyzer": "trigram"},
+                    },
+                },
+                "description": {"type": "text", "analyzer": "english"},
+                "social_links": {"type": "text", "analyzer": "url_parts"},
+            },
+        },
+    }
+
+
 def test_the_mappings_are_found_from_their_files() -> None:
-    assert (IndexMapping("client-emails", 1), IndexMapping("documents", 1)) == MAPPINGS
+    assert (
+        IndexMapping("client-emails", 1),
+        IndexMapping("clients", 1),
+        IndexMapping("documents", 1),
+    ) == MAPPINGS
 
 
 def test_find_mappings_reads_name_and_version_from_each_file_name(tmp_path: Path) -> None:
@@ -77,6 +169,20 @@ def test_find_mappings_reads_name_and_version_from_each_file_name(tmp_path: Path
         (tmp_path / name).write_text("{}", encoding="utf-8")
 
     assert find_mappings(tmp_path) == (IndexMapping("a-b", 12), IndexMapping("b", 1))
+
+
+def test_find_mappings_fails_on_two_files_for_one_alias(tmp_path: Path) -> None:
+    for name in ("documents.v1.json", "documents.v2.json", "clients.v1.json"):
+        (tmp_path / name).write_text("{}", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="alias documents") as raised:
+        find_mappings(tmp_path)
+
+    message = str(raised.value)
+    assert "documents.v1.json" in message
+    assert "documents.v2.json" in message
+    assert "clients.v1.json" not in message
+    assert "make clean" in message
 
 
 def test_each_alias_has_one_mapping_file() -> None:
@@ -129,16 +235,10 @@ def test_the_documents_mapping_uses_the_pipelines_and_maps_their_fields() -> Non
 
 
 def test_the_auto_create_value_denies_each_alias_then_allows_the_rest() -> None:
-    assert auto_create_index_value(MAPPINGS) == "-client-emails*,-documents*,+*"
+    assert auto_create_index_value(MAPPINGS) == "-client-emails*,-clients*,-documents*,+*"
     assert (
-        auto_create_index_value(
-            (
-                IndexMapping("client-emails", 1),
-                IndexMapping("clients", 1),
-                IndexMapping("documents", 1),
-            )
-        )
-        == "-client-emails*,-clients*,-documents*,+*"
+        auto_create_index_value((IndexMapping("client-emails", 1), IndexMapping("documents", 1)))
+        == "-client-emails*,-documents*,+*"
     )
 
 

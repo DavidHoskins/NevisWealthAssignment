@@ -834,7 +834,7 @@ async def test_an_opensearch_error_while_creating_a_pipeline_stops_startup(
     assert raised.value.__cause__ is error
 
 
-EXPECTED = "-client-emails*,-documents*,+*"
+EXPECTED = "-client-emails*,-clients*,-documents*,+*"
 
 
 async def set_auto_create(cluster: FakeCluster, settings: Settings) -> None:
@@ -874,8 +874,20 @@ async def test_the_auto_create_setting_already_expected_is_not_written(
 
 @pytest.mark.parametrize(
     ("scope", "old"),
-    [("persistent", "-client-emails*,+*"), ("transient", "-documents*,+*"), ("persistent", "+*")],
-    ids=["persistent-older-list", "transient-older-list", "persistent-allow-all"],
+    [
+        ("persistent", "-client-emails*,+*"),
+        ("transient", "-documents*,+*"),
+        ("persistent", "+*"),
+        ("persistent", "-client-emails*,-documents*,+*"),
+        ("transient", "-documents*,-client-emails*,+*"),
+    ],
+    ids=[
+        "persistent-older-list",
+        "transient-older-list",
+        "persistent-allow-all",
+        "persistent-0018-list",
+        "transient-reordered-subset",
+    ],
 )
 async def test_an_older_app_list_is_rewritten_in_its_scope_and_logged(
     fake_cluster: FakeClusterFactory,
@@ -897,6 +909,37 @@ async def test_an_older_app_list_is_rewritten_in_its_scope_and_logged(
         f"Rewrote cluster setting {AUTO_CREATE_SETTING} ({scope}) from {old} to {EXPECTED}"
         in records(logs, logging.INFO)
     )
+
+
+@pytest.mark.parametrize(
+    ("scope", "found", "unknown"),
+    [
+        ("persistent", "-client-emails*,-clients*,-documents*,-notes*,+*", ["-notes*"]),
+        ("transient", "-documents*,-notes*,-archive*,+*", ["-archive*", "-notes*"]),
+    ],
+    ids=["newer-build", "unknown-and-missing"],
+)
+async def test_an_app_list_with_entries_this_build_does_not_know_stops_startup(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    scope: str,
+    found: str,
+    unknown: list[str],
+) -> None:
+    cluster = fake_cluster("green")
+    other = "transient" if scope == "persistent" else "persistent"
+    cluster.settings = {scope: {AUTO_CREATE_SETTING: found}, other: {}}
+
+    with pytest.raises(StartupCheckError) as raised:
+        await set_auto_create(cluster, short_timeout)
+
+    message = str(raised.value)
+    assert AUTO_CREATE_SETTING in message
+    assert found in message
+    assert all(entry in message for entry in unknown)
+    assert EXPECTED in message
+    assert cluster.settings_writes == []
+    assert cluster.settings[scope] == {AUTO_CREATE_SETTING: found}
 
 
 @pytest.mark.parametrize(
@@ -1039,7 +1082,7 @@ async def test_indices_behind_their_aliases_at_the_expected_version_are_left_unt
     await run_indices_step(cluster, short_timeout)
 
     assert cluster.indices.created == []
-    assert cluster.indices.reads == ["client-emails", "documents"]
+    assert cluster.indices.reads == ["client-emails", "clients", "documents"]
     info = records(logs, logging.INFO)
     for mapping in MAPPINGS:
         assert (
