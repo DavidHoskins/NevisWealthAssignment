@@ -518,3 +518,61 @@ Required test coverage of 90.0% reached. Total coverage: 100.00%
 ===================== 516 passed, 41 deselected in 24.57s ======================
 (exit 0)
 ```
+
+## Close-out
+
+After the documentation fixes from review round 1 (README, design 5.3 and
+8.4; no code changed):
+
+```
+$ make check 2>&1 | grep -vE "^ Container|Creating|Created|Starting|Started"
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+52 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 52 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: respx-0.23.1, anyio-4.16.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 557 items / 41 deselected / 516 selected
+
+tests/component/test_app.py ....                                         [  0%]
+tests/component/test_auth.py ..................                          [  4%]
+tests/component/test_errors.py ........................                  [  8%]
+tests/component/test_request_id.py ...........................           [ 14%]
+tests/unit/test_asgi.py .......                                          [ 15%]
+tests/unit/test_checks.py .............................................. [ 24%]
+...............................................................          [ 36%]
+tests/unit/test_config.py .............................................. [ 45%]
+.........................................                                [ 53%]
+tests/unit/test_dependencies.py .........                                [ 55%]
+tests/unit/test_errors.py .............                                  [ 57%]
+tests/unit/test_indices.py .........................                     [ 62%]
+tests/unit/test_logging.py ...................                           [ 66%]
+tests/unit/test_main.py .......                                          [ 67%]
+tests/unit/test_middleware.py ....                                       [ 68%]
+tests/unit/test_ollama.py ........                                       [ 69%]
+tests/unit/test_pipelines.py .........                                   [ 71%]
+tests/unit/test_redaction.py ........................................... [ 80%]
+........................................................................ [ 93%]
+...............                                                          [ 96%]
+tests/unit/test_summary_model.py ................                        [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL     751      0    176      0   100%
+
+17 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 516 passed, 41 deselected in 19.41s ======================
+(exit 0)
+```

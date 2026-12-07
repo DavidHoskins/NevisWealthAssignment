@@ -765,17 +765,19 @@ follow standard HTTP meaning, and **the README documents it**:
 | A dependency can't be reached / returns an error / times out | — | `503` / `502` / `504` |
 | Unexpected error | `500` | `500`; no internal details in the body, full details in the logs |
 
-A business route reads and decodes the body before it checks the key, so
-malformed JSON without a key gets `400`; everything else without a key gets
-`401` before validation.
+For the table's first two rows, FastAPI 0.165 itself returns `422`: a
+`json_invalid` error for malformed JSON, and, for a body that isn't JSON, a
+model error that echoes the raw body in `input` (or `missing`, echoing
+nothing, for an empty body). Neither is a validation failure of a JSON
+body, so the handlers in `app/api/errors.py` map them to `400` and `415`,
+and `415` takes precedence. The `415` detail and its OpenAPI description
+name only `application/json`, though `application/*+json` is accepted too.
 
-FastAPI 0.165 itself returns `422` for both: a `json_invalid` error for
-malformed JSON, and, for a body that isn't JSON, a model error that echoes
-the raw body in `input` (or `missing`, echoing nothing, for an empty body).
-Neither is a validation failure of a JSON body, so the handlers in
-`app/api/errors.py` map them to `400` and `415`, and `415` takes precedence.
-The `415` detail and its OpenAPI description name only `application/json`,
-though `application/*+json` is accepted too.
+A business route reads and decodes the body before it checks the key, so a
+body FastAPI can't read or parse (malformed JSON, invalid UTF-8) gets `400`
+without a key, and routing answers an unknown path or a wrong method with
+`404` or `405` first. A request that reaches a business route without a
+valid key gets `401` before validation.
 
 ### 5.4 Error format: RFC 9457 problem details
 
@@ -1433,12 +1435,16 @@ locally too. That keeps local runs close to production (the same principle as
 - **Responses:** a missing or invalid key → **`401 Unauthorized`** with
   `WWW-Authenticate: ApiKey` and a problem+json body. The endpoints are
   public in the docs anyway, so `401` reveals nothing (principle 6).
-  FastAPI reads and decodes the body before it checks the key, so malformed
-  JSON without a key gets `400` (5.3); anything else gets `401` before
-  validation.
+  FastAPI reads and decodes the body before it checks the key, so a body it
+  can't read or parse (malformed JSON, invalid UTF-8) gets `400` without a
+  key, and an unknown path or a wrong method gets `404`/`405` (5.3). A
+  request that reaches a business route without a valid key gets `401`
+  before validation.
 - **Which routes need a key:** all three business endpoints. `create_app`
   builds one business router that carries the dependency; step 3's routers
-  join it. **Open:** routes on the app itself: `/docs` and `/openapi.json`
+  join it. Business routers are registered only through `BUSINESS_ROUTERS`
+  in `app/main.py`; a router added with `app.include_router` is public.
+  **Open:** routes on the app itself: `/docs` and `/openapi.json`
   (reviewers need them), and `/health` (used by the compose health check).
   `/health` returns only up/down per dependency: no versions, hosts or
   errors.

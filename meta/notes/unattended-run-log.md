@@ -122,3 +122,34 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
   - The `415` rule and the OpenAPI rewrite assume every body is JSON.
     This matters if a Form or multipart route is ever added.
   - A non-string `HTTPException` detail is rendered as a Python repr.
+
+## 0029: API Key Authentication
+
+- Plan approved by the orchestrator, unchanged. The branch is stacked on
+  `base/after-0028` and the ticket is merged into it, not into `master`.
+- Decisions taken for the user:
+  - `WWW-Authenticate: ApiKey`, with our own `401` rather than FastAPI's
+    `APIKey` scheme and `Not authenticated` detail.
+  - Keys are visible ASCII. A blank entry stops startup.
+  - Every key is compared, as bytes, without stopping at a match.
+  - A per-app business router fed by `BUSINESS_ROUTERS`, which stays empty
+    until step 3.
+  - `make up` depends on `.env`, so a fresh clone gets a random key.
+- Known behaviour: malformed JSON sent without a key gets `400`, not `401`,
+  because FastAPI reads the body before it runs dependencies. With no body
+  size limit, an unauthenticated caller can make the server parse a large
+  body. Revisit when step 3 adds routes with bodies.
+- Worth doing in step 3:
+  - An allowlist test over the real app's OpenAPI, so a router added
+    outside `BUSINESS_ROUTERS` can't become public unnoticed.
+  - Make `_parse_api_keys` reject an empty tuple and empty keys passed
+    directly (`Settings(api_keys=...)`). That path can't be reached from
+    the environment today, but an empty key would authenticate a request
+    with no header.
+- The `.env.example` placeholder works as a real key; the README now warns
+  about it.
+- Review: one round, no critical or major. The documentation minors were
+  fixed; the other minors and the suggestions are left as comments. See
+  `meta/prs/0029-api-key-authentication.md`.
+- The user's `.env` was backed up, restored and checked byte-identical with
+  `cmp`.

@@ -179,9 +179,14 @@ the api with an error naming `api_keys`, never the value. The `.env` that
 A missing or wrong key gets `401` with `WWW-Authenticate: ApiKey` and a
 problem+json body. The header is compared with every key in constant time.
 
-FastAPI reads the body before it checks the key, so malformed JSON gets
-`400` even without a key. Any other request without a valid key gets `401`
-before it is validated.
+FastAPI reads the body before it checks the key, so a body it can't read
+or parse (malformed JSON, invalid UTF-8) gets `400` even without a key, and
+an unknown path or a wrong method gets `404` or `405`. Any other request to
+a business endpoint without a valid key gets `401` before it is validated.
+
+The `.env.example` placeholder, `replace-with-a-random-key`, is accepted as
+a real key. Don't copy `.env.example` by hand: use `make env`, or set a
+random key.
 
 `/docs` has an **Authorize** button for the key once a business endpoint
 exists. Keys are never logged: the header and the setting are always
