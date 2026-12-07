@@ -850,7 +850,7 @@ Rate limiting on creates would slow down anyone probing emails.
 ├── README.md
 ├── app/
 │   ├── main.py                 # create_app(); lifespan hook → bootstrap
-│   ├── asgi.py                 # app = create_app(Settings()), run by uvicorn
+│   ├── asgi.py                 # configure_logging, then app = create_app(Settings()), run by uvicorn
 │   ├── config.py               # Settings (pydantic-settings)
 │   ├── logging/                # JSON logging, request IDs, redaction (6.5)
 │   ├── api/
@@ -972,10 +972,16 @@ needed.
 
 **Structured JSON lines to stdout** (standard `logging` with
 `python-json-logger`). Each line has `timestamp`, `level`, `logger`,
-`event`, `request_id`, plus context fields. Context that can carry request
-data goes in **structured fields, never mixed into message strings**, so
-redaction can work by key. The startup check's messages hold only resource
+`event`, `request_id`, plus context fields. Timestamps are UTC ISO 8601,
+and a traceback goes in an `exception` field of the same line. Context that
+can carry request data goes in **structured fields, never mixed into
+message strings**, so redaction can work by key. The startup check's messages hold only resource
 names and states, so they keep their values in the message.
+
+**One setup, run in `app/asgi.py`** after uvicorn has applied its own
+logging config, which it overrides: the root logger gets one stdout handler
+with the JSON formatter, at `LOG_LEVEL`, and uvicorn's loggers propagate to
+it. So there is no `--log-config`, and no second format.
 
 **Redaction: one central system, applied to every log record**, following the
 OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
@@ -999,9 +1005,11 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
   IBAN- and phone-like strings) are applied to the message text and to
   exception messages, catching personal data that ends up in free text
   despite the rules above.
-- **Third-party loggers that log request bodies are capped at WARNING**
-  (`opensearchpy.trace`, `httpx`/`httpcore` at DEBUG). opensearch-py's trace
-  logger writes whole request bodies, including documents.
+- **Third-party loggers that log request bodies are capped at WARNING**, or
+  at `LOG_LEVEL` if higher: `opensearch`, `opensearchpy.trace`, `httpx`,
+  `httpcore`. opensearch-py's `opensearch` logger writes request and
+  response bodies at DEBUG and each request's URL at INFO; its trace logger
+  writes whole request bodies, including documents.
 - **Search queries (`q`)** can contain names and emails, so they're redacted
   by default. For relevance tuning in development, `LOG_REDACT_FIELDS` can
   drop `q`. It's a deliberate, visible configuration choice, never the
@@ -1090,7 +1098,7 @@ All runtime settings are environment variables, loaded and validated by
 | `SEARCH_MAX_RESULTS` | `20` | Results after RRF merge |
 | `SEARCH_RRF_K` | `60` | RRF rank constant |
 | `SEARCH_DOCUMENT_MIN_SIMILARITY` | `0.35` | Absolute relevance threshold for documents, as cosine similarity (converted to a Lucene score internally); calibrated in section 7 |
-| `LOG_LEVEL` | `INFO` | Logging level (`DEBUG` logs scores and matched clauses) |
+| `LOG_LEVEL` | `INFO` | One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` (any case); `DEBUG` logs scores and matched clauses |
 | `LOG_REDACT_FIELDS` | `email:mask,first_name,last_name,description,social_links,title,content,summary,q` | Sensitive log fields and their strategy (`mask`/`redact`/`hash`; default `redact`) |
 | `LOG_REDACT_HMAC_KEY` | _(unset)_ | Secret for the `hash` strategy; startup fails if `hash` is used without it |
 | `API_KEYS` | _(required)_ | Comma-separated API keys; startup fails if empty. `make env` writes a random development key into `.env` (8.4) |

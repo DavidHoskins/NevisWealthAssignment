@@ -80,6 +80,13 @@ one, set it in `.env` and run `make up`. An invalid value stops the api;
 `make logs` shows which variable is wrong, named in lower case (e.g.
 `opensearch_startup_timeout_seconds`).
 
+The api logs JSON lines to stdout (`make logs`), one per record, uvicorn's
+included. Each line has `timestamp` (UTC, ISO 8601), `level`, `logger`,
+`event` (the message), `request_id` and any context fields, and a traceback
+goes in `exception`. `LOG_LEVEL` is one of `DEBUG`, `INFO`, `WARNING`,
+`ERROR` or `CRITICAL` (default `INFO`). OpenSearch's and httpx's own loggers
+stay at `WARNING` or above at any level, because they write request bodies.
+
 ## Startup check
 
 Before it serves, the api checks the services it depends on, in order:
