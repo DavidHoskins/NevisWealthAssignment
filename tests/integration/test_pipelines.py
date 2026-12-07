@@ -1,6 +1,7 @@
 import logging
 from typing import Any
 
+import httpx
 import pytest
 from opensearchpy import AsyncOpenSearch
 
@@ -14,8 +15,8 @@ TITLE = "Quarterly energy statement"
 WORDS = ["energy", "account", "supply", "electricity", "rate", "charge", "debit", "month"]
 
 
-async def run_steps(opensearch: AsyncOpenSearch) -> str:
-    context = StartupContext(Settings(), opensearch)
+async def run_steps(opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient) -> str:
+    context = StartupContext(Settings(), opensearch, ollama=ollama)
     await run_startup_check(context, STEPS)
     assert context.embedding_model_id is not None
     return context.embedding_model_id
@@ -37,11 +38,11 @@ def messages(caplog: pytest.LogCaptureFixture) -> list[str]:
 
 @pytest.mark.usefixtures("without_the_pipelines")
 async def test_an_empty_cluster_gets_both_pipelines_at_version_1_with_the_deployed_model(
-    opensearch: AsyncOpenSearch, caplog: pytest.LogCaptureFixture
+    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO, logger=LOGGER)
 
-    model_id = await run_steps(opensearch)
+    model_id = await run_steps(opensearch, ollama)
 
     ingest, search = await stored(opensearch)
     assert ingest["version"] == 1
@@ -58,14 +59,14 @@ async def test_an_empty_cluster_gets_both_pipelines_at_version_1_with_the_deploy
 
 
 async def test_a_second_run_leaves_both_pipelines_untouched(
-    opensearch: AsyncOpenSearch, caplog: pytest.LogCaptureFixture
+    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
-    await run_steps(opensearch)
+    await run_steps(opensearch, ollama)
     before = await stored(opensearch)
     caplog.set_level(logging.INFO, logger=LOGGER)
     caplog.clear()
 
-    model_id = await run_steps(opensearch)
+    model_id = await run_steps(opensearch, ollama)
 
     assert await stored(opensearch) == before
     logged = messages(caplog)
@@ -76,8 +77,9 @@ async def test_a_second_run_leaves_both_pipelines_untouched(
 
 async def test_simulating_the_ingest_pipeline_on_a_400_word_document_gives_chunks_and_vectors(
     opensearch: AsyncOpenSearch,
+    ollama: httpx.AsyncClient,
 ) -> None:
-    await run_steps(opensearch)
+    await run_steps(opensearch, ollama)
     content = " ".join(WORDS[i % len(WORDS)] for i in range(400))
 
     result = await opensearch.ingest.simulate(

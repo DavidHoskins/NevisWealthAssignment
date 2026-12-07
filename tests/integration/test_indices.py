@@ -2,6 +2,7 @@ import logging
 from typing import Any
 from uuid import uuid4
 
+import httpx
 import pytest
 from opensearchpy import AsyncOpenSearch, ConflictError, NotFoundError, RequestError
 
@@ -18,8 +19,8 @@ AUTO_CREATE = "action.auto_create_index"
 EXPECTED_AUTO_CREATE = "-client-emails*,-clients*,-documents*,+*"
 
 
-async def run_steps(opensearch: AsyncOpenSearch) -> None:
-    await run_startup_check(StartupContext(Settings(), opensearch), STEPS)
+async def run_steps(opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient) -> None:
+    await run_startup_check(StartupContext(Settings(), opensearch, ollama=ollama), STEPS)
 
 
 async def alias_targets(opensearch: AsyncOpenSearch, alias: str) -> list[str]:
@@ -59,11 +60,11 @@ def document() -> dict[str, Any]:
 
 @pytest.mark.usefixtures("without_the_indices")
 async def test_an_empty_cluster_gets_each_index_behind_its_alias_and_is_green(
-    opensearch: AsyncOpenSearch, caplog: pytest.LogCaptureFixture
+    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO, logger=LOGGER)
 
-    await run_steps(opensearch)
+    await run_steps(opensearch, ollama)
 
     for alias, index in INDICES.items():
         assert await alias_targets(opensearch, alias) == [index]
@@ -92,14 +93,14 @@ async def test_an_empty_cluster_gets_each_index_behind_its_alias_and_is_green(
 
 
 async def test_a_second_run_creates_nothing_and_keeps_the_index_uuids(
-    opensearch: AsyncOpenSearch, caplog: pytest.LogCaptureFixture
+    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
-    await run_steps(opensearch)
+    await run_steps(opensearch, ollama)
     before = await index_uuids(opensearch)
     caplog.set_level(logging.INFO, logger=LOGGER)
     caplog.clear()
 
-    await run_steps(opensearch)
+    await run_steps(opensearch, ollama)
 
     assert await index_uuids(opensearch) == before
     logged = messages(caplog)
@@ -110,8 +111,9 @@ async def test_a_second_run_creates_nothing_and_keeps_the_index_uuids(
 
 async def test_a_document_saved_through_the_documents_alias_gets_chunks_and_vectors(
     opensearch: AsyncOpenSearch,
+    ollama: httpx.AsyncClient,
 ) -> None:
-    await run_steps(opensearch)
+    await run_steps(opensearch, ollama)
     assert await alias_targets(opensearch, "documents") == ["documents-v1"]
     body = document()
 
@@ -140,9 +142,9 @@ async def test_a_document_saved_through_the_documents_alias_gets_chunks_and_vect
     ids=["documents", "client-emails", "clients"],
 )
 async def test_a_field_outside_the_mapping_is_rejected(
-    opensearch: AsyncOpenSearch, alias: str, body: dict[str, Any]
+    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, alias: str, body: dict[str, Any]
 ) -> None:
-    await run_steps(opensearch)
+    await run_steps(opensearch, ollama)
     assert await alias_targets(opensearch, alias) == [INDICES[alias]]
 
     with pytest.raises(RequestError) as raised:
@@ -154,8 +156,9 @@ async def test_a_field_outside_the_mapping_is_rejected(
 
 async def test_a_second_create_with_the_same_client_email_id_conflicts(
     opensearch: AsyncOpenSearch,
+    ollama: httpx.AsyncClient,
 ) -> None:
-    await run_steps(opensearch)
+    await run_steps(opensearch, ollama)
     assert await alias_targets(opensearch, "client-emails") == ["client-emails-v1"]
     email = f"{uuid4().hex}@example.com"
     body = {"client_id": str(uuid4())}
@@ -170,11 +173,11 @@ async def test_a_second_create_with_the_same_client_email_id_conflicts(
 
 @pytest.mark.usefixtures("without_the_auto_create_setting")
 async def test_an_empty_cluster_gets_the_auto_create_setting_and_a_stray_write_is_rejected(
-    opensearch: AsyncOpenSearch, caplog: pytest.LogCaptureFixture
+    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO, logger=LOGGER)
 
-    await run_steps(opensearch)
+    await run_steps(opensearch, ollama)
 
     settings = await opensearch.cluster.get_settings(params={"flat_settings": "true"})
     assert settings["persistent"][AUTO_CREATE] == EXPECTED_AUTO_CREATE
@@ -191,13 +194,13 @@ async def test_an_empty_cluster_gets_the_auto_create_setting_and_a_stray_write_i
 
 @pytest.mark.usefixtures("without_the_auto_create_setting")
 async def test_an_older_app_list_on_the_cluster_is_rewritten_and_logged(
-    opensearch: AsyncOpenSearch, caplog: pytest.LogCaptureFixture
+    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     older = "-client-emails*,-documents*,+*"
     await opensearch.cluster.put_settings(body={"persistent": {AUTO_CREATE: older}})
     caplog.set_level(logging.INFO, logger=LOGGER)
 
-    await run_steps(opensearch)
+    await run_steps(opensearch, ollama)
 
     settings = await opensearch.cluster.get_settings(params={"flat_settings": "true"})
     assert settings["persistent"][AUTO_CREATE] == EXPECTED_AUTO_CREATE
@@ -211,12 +214,13 @@ async def test_an_older_app_list_on_the_cluster_is_rewritten_and_logged(
 @pytest.mark.usefixtures("without_the_auto_create_setting")
 async def test_an_app_list_with_an_unknown_entry_stops_startup_on_the_cluster(
     opensearch: AsyncOpenSearch,
+    ollama: httpx.AsyncClient,
 ) -> None:
     newer = EXPECTED_AUTO_CREATE.replace("+*", "-notes*,+*")
     await opensearch.cluster.put_settings(body={"persistent": {AUTO_CREATE: newer}})
 
     with pytest.raises(StartupCheckError, match=r"-notes\*"):
-        await run_steps(opensearch)
+        await run_steps(opensearch, ollama)
 
     settings = await opensearch.cluster.get_settings(params={"flat_settings": "true"})
     assert settings["persistent"][AUTO_CREATE] == newer

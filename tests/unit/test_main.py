@@ -1,12 +1,15 @@
 from collections.abc import Callable
 from types import ModuleType
 
+import httpx
 import pytest
+import respx
 from fastapi import FastAPI
 from opensearchpy import AsyncOpenSearch
 
 from app import main
-from app.bootstrap.checks import StartupCheckError, StartupContext
+from app.bootstrap.checks import StartupCheckError, StartupContext, Step
+from app.bootstrap.ollama import TAGS_PATH
 from app.bootstrap.pipelines import INGEST_PIPELINE, SEARCH_PIPELINE
 from app.config import Settings
 from tests.unit.fakes import DEPLOYED_MODEL_ID, FakeCluster, FakeClusterFactory
@@ -38,12 +41,13 @@ async def start_and_stop(app: FastAPI) -> None:
         pass
 
 
-async def fail(_: StartupContext) -> None:
-    raise StartupCheckError("OpenSearch is down")
+def recorder(seen: list[StartupContext], *, fail: bool = False) -> Step:
+    async def record(context: StartupContext) -> None:
+        seen.append(context)
+        if fail:
+            raise StartupCheckError("OpenSearch is down")
 
-
-async def succeed(_: StartupContext) -> None:
-    pass
+    return record
 
 
 def test_create_app_returns_a_new_app_each_call(settings: Settings) -> None:
@@ -67,40 +71,54 @@ async def test_lifespan_runs_the_check_with_a_client_for_the_configured_url(
 ) -> None:
     seen: list[StartupContext] = []
 
-    async def record(context: StartupContext) -> None:
-        seen.append(context)
-
-    await start_and_stop(main.create_app(settings, steps=(record,)))
+    await start_and_stop(main.create_app(settings, steps=(recorder(seen),)))
 
     assert client_arguments == [{"hosts": [settings.opensearch_url]}]
     [context] = seen
     assert context.settings is settings
     assert context.opensearch is cluster.client
+    assert isinstance(context.ollama, httpx.AsyncClient)
+    assert context.ollama.base_url == httpx.URL(settings.ollama_url)
 
 
 async def test_lifespan_closes_the_client_on_shutdown(
     settings: Settings, cluster: FakeCluster
 ) -> None:
-    app = main.create_app(settings, steps=(succeed,))
+    seen: list[StartupContext] = []
+    app = main.create_app(settings, steps=(recorder(seen),))
 
     async with app.router.lifespan_context(app):
+        [context] = seen
+        assert context.ollama is not None
         assert not cluster.closed
+        assert not context.ollama.is_closed
 
     assert cluster.closed
+    assert context.ollama.is_closed
 
 
 async def test_lifespan_closes_the_client_when_the_check_fails(
     settings: Settings, cluster: FakeCluster
 ) -> None:
-    with pytest.raises(StartupCheckError):
-        await start_and_stop(main.create_app(settings, steps=(fail,)))
+    seen: list[StartupContext] = []
 
+    with pytest.raises(StartupCheckError):
+        await start_and_stop(main.create_app(settings, steps=(recorder(seen, fail=True),)))
+
+    [context] = seen
     assert cluster.closed
+    assert context.ollama is not None
+    assert context.ollama.is_closed
 
 
 async def test_create_app_runs_the_default_steps(settings: Settings, cluster: FakeCluster) -> None:
-    await start_and_stop(main.create_app(settings))
+    with respx.mock(base_url=settings.ollama_url) as ollama:
+        tags = ollama.get(TAGS_PATH).respond(
+            json={"models": [{"name": settings.summary_model, "model": settings.summary_model}]}
+        )
+        await start_and_stop(main.create_app(settings))
 
+        assert tags.call_count == 1
     assert cluster.calls == 1
     assert cluster.settings_writes == [
         {"persistent": {"action.auto_create_index": "-client-emails*,-clients*,-documents*,+*"}}

@@ -6,7 +6,8 @@ OpenSearch.
 ## Developer workflow
 
 Everything runs in Docker through `make`, on Linux (on Windows, inside WSL
-Ubuntu). The host needs only Docker with Compose v2 and GNU make.
+Ubuntu). The host needs only Docker with Compose 2.24.4 or later
+and GNU make.
 
 | Target | What it does |
 |---|---|
@@ -24,13 +25,19 @@ Ubuntu). The host needs only Docker with Compose v2 and GNU make.
 | `make typecheck` | `mypy` in strict mode |
 | `make test-unit` | Unit tests |
 | `make test-component` | Component tests |
-| `make test-integration` | Integration tests against a separate stack (`nevis-test`), removed afterwards; the dev stack and its data aren't touched |
+| `make test-integration` | Integration tests against a separate stack (`nevis-test`), removed afterwards; the dev stack and its data aren't touched. Ollama's models are kept in the volume `nevis-test-ollama-models`, so the summary model (about 1 GB) is downloaded on the first run only |
 | `make check` | Lint, type check, unit and component tests, 90% coverage minimum |
 | `make lock` | Regenerate `uv.lock` after changing `pyproject.toml` |
 
 `make test-integration` removes its stack even when tests fail. If you stop
 it with Ctrl-C, the `nevis-test` containers stay until the next run, which
 reuses and then removes them.
+
+The volume `nevis-test-ollama-models` isn't removed by the test teardown
+or by `make clean`. It also keeps the 46 MB test model `all-minilm:22m` and
+its copy `nevis-test-pull-cache`. Remove it with `docker volume rm
+nevis-test-ollama-models`; the next run creates it and downloads the
+models again.
 
 Run `make build` after changing dependencies: the other targets use the
 existing `dev` image.
@@ -136,6 +143,14 @@ one restart recreates them.
    elsewhere, or if its `_meta.schema_version` differs, the api stops.
    There are no migrations yet, so in development the fix is `make
    clean`, which deletes all data.
+7. It checks that Ollama lists `SUMMARY_MODEL`; a name without a tag
+   matches `:latest`. If the model is missing, it pulls it (986 MB, about
+   90 s here), logging each stage and the progress every 10 s, and checks
+   the list again. It stops at once if Ollama can't be reached or answers
+   with an error, if the pull fails or ends without success, if the model
+   still isn't listed, or after `SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`. To
+   change the model, change `SUMMARY_MODEL` and run `make up`; the old
+   model stays in the volume until `make clean`.
 
 To change the embedding model, change `EMBEDDING_MODEL_NAME`,
 `EMBEDDING_MODEL_VERSION` and `EMBEDDING_MODEL_CONTENT_HASH` together (the
@@ -145,8 +160,9 @@ list), then run `make clean`.
 `make up` waits for `opensearch` and `ollama` to be healthy, but the `api`
 has no health check yet, so it returns once the `api` container is running,
 before the check finishes. On first start, watch `make logs` for `Startup
-check passed`, and don't run `make up` again until it appears: a restart
-while the model is registering can register it twice.
+check passed`, which comes after the embedding model's deploy and the
+summary model's download, and don't run `make up` again until it appears:
+a restart while the embedding model is registering can register it twice.
 
 ## Agent workflow
 
