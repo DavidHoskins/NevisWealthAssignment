@@ -11,6 +11,7 @@ from app.config import Settings
 QUERY = "utility bill"
 MIN_SIMILARITY = 0.35
 ABOVE_THE_BILL = 0.60
+BELOW_THE_GARDEN_NOTES = -0.5
 BILL_TITLE = "Electricity bill, March 2026"
 BILL_CONTENT = (
     "Northgrid Energy. Account number 4417 2290 18. Billing period 1 to 31 March 2026. "
@@ -99,3 +100,6 @@ async def test_radial_search_inside_hybrid_returns_only_documents_above_the_thre
     assert await found(opensearch, lexical(QUERY)) == []
     assert await found(opensearch, hybrid(QUERY, MIN_SIMILARITY)) == [bill["id"]]
     assert await found(opensearch, hybrid(QUERY, ABOVE_THE_BILL)) == []
+    assert sorted(await found(opensearch, hybrid(QUERY, BELOW_THE_GARDEN_NOTES))) == sorted(
+        [bill["id"], garden["id"]]
+    )

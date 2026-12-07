@@ -95,10 +95,6 @@ docker compose run --rm tools mypy
 Success: no issues found in 37 source files
 (exit 0)
 
-$ grep -cE "_create|PUT |POST " $S/red.out
-0
-(exit 1)
-
 ```
 
 Result: as planned. The dev stack was down before and after `make down`;
@@ -109,12 +105,18 @@ exited 2. The only requests to OpenSearch before the failure were the
 fixture's three index deletes (404, none existed) and the alias lookup:
 the failure is before `create`, so nothing was written (the client logs
 only failed requests, so the `grep` count of 0, run at the start of the
-Phase 2 script, is supporting, not proof;
+Phase 2 script and recorded there, is supporting, not proof;
 the traceback's line is the proof). `make lint` and `make typecheck` pass.
 
 ## Phase 2: Green run
 
+The first command checks the red run's output for writes (see Phase 1).
+
 ```
+$ grep -cE "_create|PUT |POST " $S/red.out
+0
+(exit 1)
+
 $ docker compose ps --format "{{.Service}} {{.Status}}"; echo "(ps end)"
 (ps end)
 (exit 0)
@@ -270,3 +272,135 @@ Result: only the test file and the design are changed at this point (the
 plan's ticks and this file came after); nothing under `app/`, `Makefile` or
 the compose files. No `nevis-test` container is left. The dev stack is back
 up and healthy.
+
+## Round 1 fixes
+
+Review 1 found that the test never showed the garden notes could be found,
+so "the bill alone" at 0.35 would pass even if they were never searchable.
+A fourth check was added: the same `hybrid` query at
+`BELOW_THE_GARDEN_NOTES = -0.5` (Lucene 0.25, far below the garden notes'
+0.0072) returns both documents. The dev stack was stopped before the
+`nevis-test` runs.
+
+```
+$ docker compose ps --format "{{.Service}} {{.Status}}"; echo "(ps end)"
+(ps end)
+(exit 0)
+
+$ make down 2>&1 | tail -4
+ Network nevis_search  Removing
+ Network nevis_llm  Removing
+ Network nevis_search  Removed
+ Network nevis_llm  Removed
+(exit 0)
+
+$ docker compose ps --format "{{.Service}} {{.Status}}"; echo "(ps end)"
+(ps end)
+(exit 0)
+
+$ git diff --stat tests/integration/test_radial_search.py
+ tests/integration/test_radial_search.py | 4 ++++
+ 1 file changed, 4 insertions(+)
+(exit 0)
+
+$ make test-integration > $S/r1-green.out 2>&1; s=$?; grep -E "collected|test_radial_search|passed|failed" $S/r1-green.out; (exit $s)
+collected 265 items / 224 deselected / 41 selected
+tests/integration/test_radial_search.py .                                [ 85%]
+================ 41 passed, 224 deselected in 86.58s (0:01:26) =================
+(exit 0)
+
+$ sha256sum tests/integration/test_radial_search.py
+c491c6022d0c79f1248d27ef5b1519d845e9f68e62ad80645ece73296c1e99be  tests/integration/test_radial_search.py
+(exit 0)
+
+$ sed "s/^    for body in (bill, garden):$/    for body in (bill,):/" tests/integration/test_radial_search.py > $S/mutant/test_radial_search.py
+(exit 0)
+
+$ diff tests/integration/test_radial_search.py $S/mutant/test_radial_search.py
+95c95
+<     for body in (bill, garden):
+---
+>     for body in (bill,):
+(exit 1)
+
+$ printf "services:\n  tools:\n    volumes:\n      - %s/mutant/test_radial_search.py:/app/tests/integration/test_radial_search.py:ro\n    environment:\n      PYTEST_ADDOPTS: tests/integration/test_radial_search.py\n" "$S" > $S/mutant.yml; cat $S/mutant.yml
+services:
+  tools:
+    volumes:
+      - /mnt/c/Users/David/AppData/Local/Temp/claude/s/869521755405/scratchpad/s21/mutant/test_radial_search.py:/app/tests/integration/test_radial_search.py:ro
+    environment:
+      PYTEST_ADDOPTS: tests/integration/test_radial_search.py
+(exit 0)
+
+$ make test-integration TEST_COMPOSE="$TC -f $S/mutant.yml" > $S/r1-no-garden.out 2>&1; s=$?; grep -E "collected|test_radial_search.py|^E |^>|passed|failed" $S/r1-no-garden.out; (exit $s)
+collected 1 item
+tests/integration/test_radial_search.py F                                [100%]
+>       assert sorted(await found(opensearch, hybrid(QUERY, BELOW_THE_GARDEN_NOTES))) == sorted(
+E       AssertionError: assert ['f1196732-bd...4057e0559206'] == ['48c7652c-8d...4057e0559206']
+E         
+E         At index 0 diff: 'f1196732-bdc6-4e57-ab75-4057e0559206' != '48c7652c-8dd7-4f04-8e39-7cbad77df221'
+E         Right contains one more item: 'f1196732-bdc6-4e57-ab75-4057e0559206'
+E         Use -v to get more diff
+tests/integration/test_radial_search.py:103: AssertionError
+FAILED tests/integration/test_radial_search.py::test_radial_search_inside_hybrid_returns_only_documents_above_the_threshold
+============================== 1 failed in 44.98s ==============================
+(exit 2)
+
+$ sha256sum tests/integration/test_radial_search.py
+c491c6022d0c79f1248d27ef5b1519d845e9f68e62ad80645ece73296c1e99be  tests/integration/test_radial_search.py
+(exit 0)
+
+$ make check > $S/r1-check.out 2>&1; s=$?; grep -E "All checks passed|already formatted|Success:|passed|failed|TOTAL|Required test coverage|Would reformat|error" $S/r1-check.out; (exit $s)
+All checks passed!
+37 files already formatted
+Success: no issues found in 37 source files
+TOTAL     422      0     96      0   100%
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 224 passed, 41 deselected in 13.59s ======================
+(exit 0)
+
+```
+
+Result: with the dev stack down, `make test-integration` passed 41 tests,
+`test_radial_search.py` among them, with the new check, exit 0. A scratch
+copy that saves only the bill (the only change, line 95), mounted over the
+test file, passes the first three checks and fails on the new one (line
+103): one document against two, exit 2. The repo's test file has the same
+SHA-256 before and after. `make check` passes: lint, format, typecheck, 224
+tests, coverage 100%.
+
+```
+$ git status --porcelain; echo "(status end)"
+ M meta/plans/2026-12-07-0021-radial-search-integration-test.md
+ M meta/research/2026-12-01-search-api-architecture.md
+ M meta/tickets/0021-radial-search-integration-test.md
+ M meta/validations/2026-12-07-0021-radial-search-integration-test.md
+ M tests/integration/test_radial_search.py
+(status end)
+(exit 0)
+
+$ git status --porcelain app/ Makefile docker-compose.yml docker-compose.test.yml; echo "(status end)"
+(status end)
+(exit 0)
+
+$ docker compose -p nevis-test ps -a --format "{{.Service}}"; echo "(ps end)"
+(ps end)
+(exit 0)
+
+$ make up 2>&1 | tail -3
+ Container nevis-api-1  Healthy
+ Container nevis-opensearch-1  Healthy
+ Container nevis-ollama-1  Healthy
+(exit 0)
+
+$ docker compose ps --format "{{.Service}} {{.Status}}"
+api Up 3 seconds
+ollama Up 45 seconds (healthy)
+opensearch Up 45 seconds (healthy)
+(exit 0)
+
+```
+
+Result: only the test file and the four documents are changed; nothing
+under `app/`, `Makefile` or the compose files. No `nevis-test` container is
+left. The dev stack is back up and healthy.

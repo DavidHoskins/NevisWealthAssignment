@@ -54,9 +54,12 @@ goes in `meta/validations/2026-12-07-0021-radial-search-integration-test.md`.
   `neural_query_enricher` and min-max with weights `[0.3, 0.7]`.
 - **Integration helpers** (`tests/integration/conftest.py`): `opensearch`,
   `ollama`, `without_the_indices` (deletes every index in `MAPPINGS`; their
-  aliases go with them). Each test file has its own `run_steps(opensearch,
+  aliases go with them). `test_indices.py` has a `run_steps(opensearch,
   ollama)` that runs the full `STEPS` with
-  `StartupContext(Settings(), opensearch, ollama=ollama)`, and test files
+  `StartupContext(Settings(), opensearch, ollama=ollama)`, which
+  `test_client_mapping.py` imports along with `alias_targets`
+  (`test_pipelines.py` and `test_embedding_model.py` have their own
+  variants, which return a value), and test files
   guard a write with `alias_targets(...)` so a red run never writes to a
   missing alias (0018).
 - **Other tests write to `documents`.** `test_indices.py` saves "Quarterly
@@ -106,8 +109,10 @@ in it, and the index deleted afterwards. Output in the session scratchpad
 - **0.60 cosine is exactly Lucene 0.80** (`(1 + 0.6) / 2`), so the test
   can hold both thresholds as cosine, like the setting will.
 - **"utility" isn't in the bill.** `multi_match` is `best_fields`: per
-  field, "utility bill" has two clauses, so `2<75%` needs both; `title`
-  has only "bill", `content` neither.
+  field, "utility bill" has two clauses, so `2<75%` needs both. "bill"
+  matches `title` and, stemmed by the `english` analyzer from "Billing",
+  `content`, but "utility" is in neither. (Corrected after review 1: this
+  first said `content` had neither term.)
 - **A scratch plugin can empty the steps.** A pytest plugin loaded with
   `-p` (mounted at `/red`, `PYTHONPATH=/red`) that sets
   `app.bootstrap.checks.STEPS = ()` in `pytest_configure` runs before the

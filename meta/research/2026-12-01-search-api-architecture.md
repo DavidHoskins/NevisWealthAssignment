@@ -1165,11 +1165,13 @@ Four suites, all run in containers through `make` (section 6.6):
 - **Radial search (4.4):** answered first by hand (open question 1), then
   kept as an integration test on the real resources (0021,
   `tests/integration/test_radial_search.py`): radial `min_score` on a
-  nested lucene `knn_vector` inside `hybrid`, checked with document and
-  query pairs well clear of the threshold and sharing no lexical match with
-  the document (so `2<75%` fails). It runs 4.3's query for "utility bill"
-  against an electricity bill and garden notes: at the default threshold it
-  returns the bill alone, and above the bill's similarity nothing.
+  nested lucene `knn_vector` inside `hybrid`, checked with one document and
+  query pair well clear of the default threshold that the lexical side
+  can't return ("bill" matches, but the other query term doesn't, so
+  `2<75%` fails). It runs 4.3's query for "utility bill" against an
+  electricity bill and garden notes: the lexical sub-query alone returns
+  nothing; at the default threshold the bill comes back alone; just above
+  the bill's similarity, nothing; and far below both documents, both.
 - **Bootstrap:**
   - an empty cluster → everything created, with aliases pointing at `*-v1`
   - a **second start creates and republishes nothing** (resource versions

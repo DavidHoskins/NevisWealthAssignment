@@ -33,8 +33,8 @@ change can't break it silently (7.3).
 - The test runs the startup check on `nevis-test`, then saves two documents
   through the `documents` alias: an electricity bill and one on an unrelated
   topic (garden notes), as in 0012's notes.
-- The query text shares no lexical match with the bill, so only the neural
-  sub-query can return it: "utility bill" ("utility" isn't in the bill, so
+- The lexical sub-query can't return the bill, so only the neural sub-query
+  can: "utility bill" ("bill" matches, but "utility" isn't in the bill, so
   `minimum_should_match: "2<75%"` fails). The test confirms this first: the
   `multi_match` sub-query alone returns no documents.
 - The 4.3 `hybrid` query for "utility bill", with `min_score` at 0.35 cosine
@@ -76,8 +76,9 @@ change can't break it silently (7.3).
 - A separate ticket, not part of 0018, so the index ticket stays about the
   index step (recommended to the user).
 - Amended after 0012 (decided with the user): the test checks the radial
-  mechanism with pairs well clear of the threshold and with no lexical match,
-  so it doesn't test the brief's example, which 0022 covers. The numbers are
+  mechanism with pairs well clear of the threshold that the lexical side
+  can't return, so it doesn't test the brief's example, which 0022 covers.
+  The numbers are
   MiniLM's at 0.35; if 0022 changes the model or the threshold, the pair and
   the control are re-checked against it.
 
