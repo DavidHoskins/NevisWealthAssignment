@@ -8,7 +8,7 @@ from opensearchpy import AsyncOpenSearch
 from app import main
 from app.bootstrap.checks import StartupCheckError, StartupContext
 from app.config import Settings
-from tests.unit.conftest import FakeCluster, FakeClusterFactory
+from tests.unit.fakes import FakeCluster, FakeClusterFactory
 
 
 @pytest.fixture
@@ -101,3 +101,6 @@ async def test_create_app_runs_the_default_steps(settings: Settings, cluster: Fa
     await start_and_stop(main.create_app(settings))
 
     assert cluster.calls == 1
+    assert cluster.settings_writes == []
+    assert cluster.ml.registered == []
+    assert cluster.ml.deployed == []

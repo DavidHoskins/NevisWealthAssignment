@@ -6,12 +6,14 @@ from pydantic import ValidationError
 from app.config import Settings
 
 ENV_EXAMPLE = Path(__file__).parents[2] / ".env.example"
+CONTENT_HASH = "25e2858993cd477936f24e412a508b005aa6b59a308301cc69690e4b90cab439"
 
 DEFAULTS = {
     "opensearch_url": "http://opensearch:9200",
     "opensearch_startup_timeout_seconds": 120,
     "embedding_model_name": "huggingface/sentence-transformers/all-MiniLM-L6-v2",
     "embedding_model_version": "1.0.2",
+    "embedding_model_content_hash": CONTENT_HASH,
     "embedding_model_deploy_timeout_seconds": 300,
     "ollama_url": "http://ollama:11434",
     "summary_model": "qwen2.5:1.5b",
@@ -103,6 +105,23 @@ def test_rejects_a_blank_name(monkeypatch: pytest.MonkeyPatch, variable: str, va
     monkeypatch.setenv(variable, value)
 
     assert_rejected(variable)
+
+
+@pytest.mark.parametrize(
+    "value", ["", "abc", "a" * 63, "g" * 64], ids=["empty", "short", "63-hex", "not-hex"]
+)
+def test_rejects_a_content_hash_that_is_not_sha256(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("EMBEDDING_MODEL_CONTENT_HASH", value)
+
+    assert_rejected("EMBEDDING_MODEL_CONTENT_HASH")
+
+
+def test_a_content_hash_is_stripped_and_lower_cased(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EMBEDDING_MODEL_CONTENT_HASH", f" {CONTENT_HASH.upper()} ")
+
+    assert Settings().embedding_model_content_hash == CONTENT_HASH
 
 
 def test_env_example_lists_every_setting_with_its_default(
