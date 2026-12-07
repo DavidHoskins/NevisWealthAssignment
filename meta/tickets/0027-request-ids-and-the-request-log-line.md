@@ -4,7 +4,7 @@ title: "Request IDs and the Request Log Line"
 date: "2026-12-07T19:39:42+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0024"
 tags: [logging, fastapi, middleware]
@@ -13,7 +13,7 @@ tags: [logging, fastapi, middleware]
 # 0027: Request IDs and the Request Log Line
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -44,15 +44,16 @@ catch (only emails match a pattern).
 
 ## Acceptance Criteria
 
-- [ ] Given a valid `X-Request-ID`, the response carries the same value and
+- [x] Given a valid `X-Request-ID`, the response carries the same value and
       the request's log lines show it (component).
-- [ ] Given a missing or invalid one, the response carries a new UUID
+- [x] Given a missing or invalid one, the response carries a new UUID
       (component).
-- [ ] Given `GET /no-such-path?q=secret`, the request line has the path and
+- [x] Given `GET /no-such-path?q=secret`, the request line has the path and
       `404`, and `secret` appears in no log line (component).
-- [ ] After `make up`, a `curl` with a query string leaves no query text in
-      `make logs`.
-- [ ] `make check` passes.
+- [x] After `make up`, a `curl` with a query string leaves no query text in
+      `make logs` (checked with `docker compose logs` without `-f`; see the
+      validation, Phase 3).
+- [x] `make check` passes.
 
 ## Open Questions
 

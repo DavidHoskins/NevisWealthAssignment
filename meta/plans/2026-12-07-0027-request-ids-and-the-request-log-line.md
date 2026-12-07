@@ -3,7 +3,7 @@ date: "2026-12-07T23:30:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0027"
-status: approved
+status: complete
 ---
 
 # 0027: Request IDs and the Request Log Line Implementation Plan
@@ -320,8 +320,10 @@ component tests are unchanged.
 
 `pytestmark = pytest.mark.usefixtures("isolated_logging")`. A fixture
 `logs` calls `configure_logging("INFO", RedactionFilter(DEFAULT_REDACT_FIELDS,
-None))` and returns a function that parses `capsys.readouterr().out` into
-JSON lines, as `test_logging.py` does. Test routes are added to the `app`
+None))`, points the handler at its own `io.StringIO` stream (fixture
+`output`), and returns a function that parses that stream into JSON lines.
+(The plan first read `capsys.readouterr().out`, as `test_logging.py` does;
+that never saw the handler's output. See the validation, Deviations.) Test routes are added to the `app`
 fixture: `/test/log` (logs `Inside` on `app.example`), as `async def` and
 as `def`, and `/test/raise` (raises `RuntimeError("boom")`). A helper
 `request_lines(lines)` picks the lines whose `logger` is
