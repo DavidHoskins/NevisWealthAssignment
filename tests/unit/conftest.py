@@ -48,7 +48,7 @@ def isolated_logging() -> Iterator[None]:
         if not isinstance(logger, logging.Logger):
             continue
         handlers, level, propagate, disabled = saved.get(name, ([], logging.NOTSET, True, False))
-        logger.handlers = list(handlers)
+        logger.handlers = handlers
         logger.setLevel(level)
         logger.propagate = propagate
         logger.disabled = disabled
