@@ -450,13 +450,59 @@ async def test_a_model_that_is_registering_is_waited_for_then_deployed(
 ) -> None:
     cluster = fake_cluster("green")
     cluster.ml.models = {FOUND_ID: model("REGISTERING")}
-    cluster.ml.model_states = ["REGISTERING", "REGISTERED"]
+    cluster.ml.model_states = ["REGISTERING", "REGISTERED", "DEPLOYED"]
 
     context = await ensure_model(cluster, short_timeout)
 
     assert cluster.ml.registered == []
     assert cluster.ml.deployed == [FOUND_ID]
     assert context.embedding_model_id == FOUND_ID
+
+
+async def test_a_deployed_task_is_followed_by_a_wait_until_the_model_reads_deployed(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings, logs: pytest.LogCaptureFixture
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {FOUND_ID: model("REGISTERED")}
+    cluster.ml.model_states = ["DEPLOYING", "DEPLOYING", "DEPLOYED"]
+
+    context = await ensure_model(cluster, short_timeout)
+
+    assert cluster.ml.deployed == [FOUND_ID]
+    assert cluster.ml.model_script is not None
+    assert cluster.ml.model_script.calls == 3
+    assert context.embedding_model_id == FOUND_ID
+    assert records(logs, logging.INFO)[-1] == f"Embedding model {FOUND_ID} is deployed"
+
+
+async def test_a_model_that_never_settles_after_its_deploy_task_stops_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {FOUND_ID: model("REGISTERED")}
+    cluster.ml.model_states = ["DEPLOYING"]
+    started = time.monotonic()
+
+    with pytest.raises(StartupCheckError, match=rf"{FOUND_ID}.*0\.2 s"):
+        await ensure_model(cluster, short_timeout)
+
+    assert cluster.ml.deployed == [FOUND_ID]
+    assert time.monotonic() - started < 1
+
+
+async def test_a_model_left_in_another_state_after_its_deploy_task_stops_startup(
+    fake_cluster: FakeClusterFactory, short_timeout: Settings
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {FOUND_ID: model("REGISTERED")}
+    cluster.ml.model_states = ["DEPLOY_FAILED"]
+
+    with pytest.raises(StartupCheckError, match=rf"{FOUND_ID} is DEPLOY_FAILED") as raised:
+        await ensure_model(cluster, short_timeout)
+
+    message = str(raised.value)
+    redeploy = message.find(f"POST _plugins/_ml/models/{FOUND_ID}/_deploy")
+    assert 0 <= redeploy < message.find(f"DELETE _plugins/_ml/models/{FOUND_ID}")
 
 
 TASK_CASES = pytest.mark.parametrize(
@@ -834,7 +880,7 @@ async def test_an_opensearch_error_while_creating_a_pipeline_stops_startup(
     assert raised.value.__cause__ is error
 
 
-EXPECTED = "-client-emails*,-documents*,+*"
+EXPECTED = "-client-emails*,-clients*,-documents*,+*"
 
 
 async def set_auto_create(cluster: FakeCluster, settings: Settings) -> None:
@@ -874,8 +920,20 @@ async def test_the_auto_create_setting_already_expected_is_not_written(
 
 @pytest.mark.parametrize(
     ("scope", "old"),
-    [("persistent", "-client-emails*,+*"), ("transient", "-documents*,+*"), ("persistent", "+*")],
-    ids=["persistent-older-list", "transient-older-list", "persistent-allow-all"],
+    [
+        ("persistent", "-client-emails*,+*"),
+        ("transient", "-documents*,+*"),
+        ("persistent", "+*"),
+        ("persistent", "-client-emails*,-documents*,+*"),
+        ("transient", "-documents*,-client-emails*,+*"),
+    ],
+    ids=[
+        "persistent-older-list",
+        "transient-older-list",
+        "persistent-allow-all",
+        "persistent-0018-list",
+        "transient-reordered-subset",
+    ],
 )
 async def test_an_older_app_list_is_rewritten_in_its_scope_and_logged(
     fake_cluster: FakeClusterFactory,
@@ -897,6 +955,37 @@ async def test_an_older_app_list_is_rewritten_in_its_scope_and_logged(
         f"Rewrote cluster setting {AUTO_CREATE_SETTING} ({scope}) from {old} to {EXPECTED}"
         in records(logs, logging.INFO)
     )
+
+
+@pytest.mark.parametrize(
+    ("scope", "found", "unknown"),
+    [
+        ("persistent", "-client-emails*,-clients*,-documents*,-notes*,+*", ["-notes*"]),
+        ("transient", "-documents*,-notes*,-archive*,+*", ["-archive*", "-notes*"]),
+    ],
+    ids=["newer-build", "unknown-and-missing"],
+)
+async def test_an_app_list_with_entries_this_build_does_not_know_stops_startup(
+    fake_cluster: FakeClusterFactory,
+    short_timeout: Settings,
+    scope: str,
+    found: str,
+    unknown: list[str],
+) -> None:
+    cluster = fake_cluster("green")
+    other = "transient" if scope == "persistent" else "persistent"
+    cluster.settings = {scope: {AUTO_CREATE_SETTING: found}, other: {}}
+
+    with pytest.raises(StartupCheckError) as raised:
+        await set_auto_create(cluster, short_timeout)
+
+    message = str(raised.value)
+    assert AUTO_CREATE_SETTING in message
+    assert found in message
+    assert all(entry in message for entry in unknown)
+    assert EXPECTED in message
+    assert cluster.settings_writes == []
+    assert cluster.settings[scope] == {AUTO_CREATE_SETTING: found}
 
 
 @pytest.mark.parametrize(
@@ -1039,7 +1128,7 @@ async def test_indices_behind_their_aliases_at_the_expected_version_are_left_unt
     await run_indices_step(cluster, short_timeout)
 
     assert cluster.indices.created == []
-    assert cluster.indices.reads == ["client-emails", "documents"]
+    assert cluster.indices.reads == ["client-emails", "clients", "documents"]
     info = records(logs, logging.INFO)
     for mapping in MAPPINGS:
         assert (

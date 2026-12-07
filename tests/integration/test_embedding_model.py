@@ -4,7 +4,12 @@ from typing import Any
 import pytest
 from opensearchpy import AsyncOpenSearch
 
-from app.bootstrap.checks import ML_NODE_SETTING, STEPS, StartupContext, run_startup_check
+from app.bootstrap.checks import (
+    ML_NODE_SETTING,
+    STEPS,
+    StartupContext,
+    run_startup_check,
+)
 from app.config import Settings
 
 LOGGER = "app.bootstrap.checks"
@@ -61,18 +66,19 @@ async def test_an_empty_cluster_gets_the_setting_and_a_deployed_model(
     caplog.set_level(logging.INFO, logger=LOGGER)
 
     context = await run_steps(opensearch)
+    logged = [message.lower() for message in messages(caplog)]
 
     settings = await opensearch.cluster.get_settings(params={"flat_settings": "true"})
     assert settings["persistent"][ML_NODE_SETTING] == "false"
+    assert context.embedding_model_id
     models = await configured_models(opensearch)
     assert list(models) == [context.embedding_model_id]
     [found] = models.values()
     assert found["model_state"] == "DEPLOYED"
     assert found["model_content_hash_value"] == Settings().embedding_model_content_hash
-    logged = [message.lower() for message in messages(caplog)]
     assert any(message.startswith("set") and ML_NODE_SETTING in message for message in logged)
-    assert any("registering" in message for message in logged)
-    assert any("deploying" in message for message in logged)
+    assert any(message.startswith("registering embedding model") for message in logged)
+    assert any(message.startswith("deploying embedding model") for message in logged)
 
 
 async def test_a_second_run_registers_and_deploys_nothing(

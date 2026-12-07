@@ -1,3 +1,4 @@
+import itertools
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -27,13 +28,20 @@ class IndexMapping(VersionedResource):
 
 
 def find_mappings(folder: Path) -> tuple[IndexMapping, ...]:
-    found = (MAPPING_FILE.fullmatch(path.name) for path in folder.iterdir())
-    return tuple(
-        sorted(
-            (IndexMapping(match["name"], int(match["version"])) for match in found if match),
-            key=lambda mapping: mapping.name,
-        )
+    files = sorted(
+        (match["name"], int(match["version"]), path.name)
+        for path in folder.iterdir()
+        if (match := MAPPING_FILE.fullmatch(path.name))
     )
+    for name, group in itertools.groupby(files, key=lambda found: found[0]):
+        names = [file for _, _, file in group]
+        if len(names) > 1:
+            raise ValueError(
+                f"Found {len(names)} mapping files for the alias {name}: {', '.join(names)}. "
+                "Keep one: there are no migrations yet (design 1.2), so a mapping change "
+                f"edits {name}.v1.json and, in development, needs make clean."
+            )
+    return tuple(IndexMapping(name, version) for name, version, _ in files)
 
 
 def auto_create_index_value(mappings: Iterable[IndexMapping]) -> str:

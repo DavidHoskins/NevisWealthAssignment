@@ -166,13 +166,30 @@ async def ensure_ml_node_setting(context: StartupContext) -> None:
     )
 
 
+def auto_create_rewritable(value: str) -> bool:
+    if not APP_AUTO_CREATE_FORM.fullmatch(value):
+        return False
+    expected = auto_create_index_value(MAPPINGS)
+    unknown = sorted(set(value.split(",")) - set(expected.split(",")))
+    if unknown:
+        raise StartupCheckError(
+            f"Cluster setting {AUTO_CREATE_SETTING} is {value}; it denies "
+            f"{', '.join(unknown)}, which this build has no mapping for (a newer build "
+            f"probably wrote it). Rewriting it to {expected} would let a write to those "
+            "names create an index in place of their alias. Start a build that has those "
+            f"mappings, or, if they are no longer used, set it to {expected}, or remove it "
+            "so the next start sets it, and restart."
+        )
+    return True
+
+
 async def ensure_auto_create_setting(context: StartupContext) -> None:
     await ensure_cluster_setting(
         context,
         AUTO_CREATE_SETTING,
         auto_create_index_value(MAPPINGS),
         "a write to a missing alias must fail, not create an index in its place",
-        rewritable=APP_AUTO_CREATE_FORM.fullmatch,
+        rewritable=auto_create_rewritable,
     )
 
 
@@ -227,11 +244,17 @@ async def ensure_embedding_model(context: StartupContext) -> None:
     elif state != "DEPLOYED":
         raise StartupCheckError(
             f"Embedding model {model_id} is {state}; expected DEPLOYED, REGISTERED or "
-            f"UNDEPLOYED. Redeploy it with POST _plugins/_ml/models/{model_id}/_deploy and "
-            f"restart. If it still fails, remove it with {removal_steps(model_id)}, and restart."
+            f"UNDEPLOYED. {redeploy_steps(model_id)}"
         )
     context.embedding_model_id = model_id
     logger.info("Embedding model %s is deployed", model_id)
+
+
+def redeploy_steps(model_id: str) -> str:
+    return (
+        f"Redeploy it with POST _plugins/_ml/models/{model_id}/_deploy and restart. If it "
+        f"still fails, remove it with {removal_steps(model_id)}, and restart."
+    )
 
 
 def removal_steps(model_id: str) -> str:
@@ -318,6 +341,12 @@ async def deploy_model(context: StartupContext, model_id: str) -> None:
         context.opensearch.plugins.ml.deploy_model(model_id=model_id),
     )
     await wait_for_task(context, str(response["task_id"]))
+    state = (await wait_for_model(context, model_id)).get("model_state")
+    if state != "DEPLOYED":
+        raise StartupCheckError(
+            f"Embedding model {model_id} is {state} after its deploy task completed; "
+            f"expected DEPLOYED. {redeploy_steps(model_id)}"
+        )
 
 
 async def ensure_pipeline(

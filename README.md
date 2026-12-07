@@ -83,22 +83,26 @@ Before it serves, the api checks the services it depends on, in order:
    error stops it at once.
 2. It sets the cluster setting `plugins.ml_commons.only_run_on_ml_node`
    to `false`, and `action.auto_create_index` to
-   `-client-emails*,-documents*,+*`, if either is missing. The second
+   `-client-emails*,-clients*,-documents*,+*`, if either is missing. The second
    setting means a write to one of the api's alias or index names that
    doesn't exist fails, instead of quietly creating an index in its
    place. Every other name, such as plugin indices, can still be created
    on first write. The list is built from the mapping files. If the
    cluster holds an older list in the same form (only `-<name>*` entries,
-   then `+*`), for example after a mapping file was added, it's rewritten
-   to the new list and the log shows both. Any other value of either
-   setting stops the api, and the error says what to set.
+   then `+*`) in which every name it denies still has a mapping, for
+   example after a mapping file was added, it's rewritten to the new list
+   and the log shows both. If it denies a name this build has no mapping
+   for, for example after switching to an older build, the api stops, and
+   the error says what to do. Any other value of either setting stops the
+   api, and the error says what to set.
 3. It finds the embedding model by `EMBEDDING_MODEL_NAME`, and registers
    and deploys it if needed (about 40 s and a 90 MB download on first
    start; `make logs` shows each task). It confirms the model is the
    configured version by `EMBEDDING_MODEL_CONTENT_HASH`. It stops on a
    failed task, a timeout (`EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` for
-   each register or deploy task, and for a model that is already
-   registering or deploying to settle), a model in another state (such as
+   each register or deploy task, and for each wait for the model to
+   settle, including after its own deploy task, so a first start can take
+   several multiples of it), a model in another state (such as
    `DEPLOY_FAILED`), a wrong hash or format, or two models with the name.
    The errors for two models and for another state give the fix; a failed
    task or a timeout reports what failed. After an OpenSearch restart, ML Commons
@@ -118,11 +122,15 @@ embedding model was removed and registered again: the new model has a new
 ID, so both pipelines hold the old one. Delete both before restarting, so
 one restart recreates them.
 
-6. It creates the indices `client-emails-v1` and `documents-v1` from the
-   versioned mappings in `app/bootstrap/resources/mappings/`. Only
-   `documents-v1` uses the two pipelines above, as its
-   `index.default_pipeline` and `index.search.default_pipeline`. Each index
-   is created together with its alias, `client-emails` or `documents`,
+6. It creates the indices `client-emails-v1`, `clients-v1` and
+   `documents-v1` from the versioned mappings in
+   `app/bootstrap/resources/mappings/`, one file per alias: two files for
+   one alias stop the api at start-up, naming both. Only `documents-v1`
+   uses the two pipelines above, as its `index.default_pipeline` and
+   `index.search.default_pipeline`. The analyzers of `clients-v1` split
+   emails and links into words, index word beginnings and 3-character
+   fragments, and fold accents (design 2.1). Each index is created
+   together with its alias, `client-emails`, `clients` or `documents`,
    which is the only name the api uses. An index that exists is checked,
    not rewritten. If it exists without its alias, if its alias points
    elsewhere, or if its `_meta.schema_version` differs, the api stops.

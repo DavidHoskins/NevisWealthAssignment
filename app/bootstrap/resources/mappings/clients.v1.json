@@ -1,0 +1,161 @@
+{
+  "settings": {
+    "index": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "analysis": {
+        "tokenizer": {
+          "non_alphanumeric": {
+            "type": "pattern",
+            "pattern": "[^\\p{L}\\p{N}]+"
+          },
+          "trigram": {
+            "type": "ngram",
+            "min_gram": 3,
+            "max_gram": 3,
+            "token_chars": [
+              "letter",
+              "digit"
+            ]
+          }
+        },
+        "filter": {
+          "prefix": {
+            "type": "edge_ngram",
+            "min_gram": 2,
+            "max_gram": 20
+          }
+        },
+        "analyzer": {
+          "email_parts": {
+            "type": "custom",
+            "tokenizer": "non_alphanumeric",
+            "filter": [
+              "lowercase",
+              "asciifolding"
+            ]
+          },
+          "email_prefix": {
+            "type": "custom",
+            "tokenizer": "non_alphanumeric",
+            "filter": [
+              "lowercase",
+              "asciifolding",
+              "prefix"
+            ]
+          },
+          "url_parts": {
+            "type": "custom",
+            "tokenizer": "non_alphanumeric",
+            "filter": [
+              "lowercase",
+              "asciifolding"
+            ]
+          },
+          "name_text": {
+            "type": "custom",
+            "tokenizer": "standard",
+            "filter": [
+              "lowercase",
+              "asciifolding"
+            ]
+          },
+          "name_prefix": {
+            "type": "custom",
+            "tokenizer": "standard",
+            "filter": [
+              "lowercase",
+              "asciifolding",
+              "prefix"
+            ]
+          },
+          "trigram": {
+            "type": "custom",
+            "tokenizer": "trigram",
+            "filter": [
+              "lowercase",
+              "asciifolding"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "_meta": {
+      "schema_version": 1
+    },
+    "properties": {
+      "id": {
+        "type": "keyword"
+      },
+      "first_name": {
+        "type": "text",
+        "analyzer": "name_text",
+        "copy_to": "full_name",
+        "fields": {
+          "prefix": {
+            "type": "text",
+            "analyzer": "name_prefix",
+            "search_analyzer": "name_text"
+          }
+        }
+      },
+      "last_name": {
+        "type": "text",
+        "analyzer": "name_text",
+        "copy_to": "full_name",
+        "fields": {
+          "prefix": {
+            "type": "text",
+            "analyzer": "name_prefix",
+            "search_analyzer": "name_text"
+          }
+        }
+      },
+      "full_name": {
+        "type": "text",
+        "analyzer": "name_text",
+        "fields": {
+          "prefix": {
+            "type": "text",
+            "analyzer": "name_prefix",
+            "search_analyzer": "name_text"
+          },
+          "trigram": {
+            "type": "text",
+            "analyzer": "trigram"
+          }
+        }
+      },
+      "email": {
+        "type": "keyword",
+        "normalizer": "lowercase",
+        "fields": {
+          "parts": {
+            "type": "text",
+            "analyzer": "email_parts"
+          },
+          "prefix": {
+            "type": "text",
+            "analyzer": "email_prefix",
+            "search_analyzer": "email_parts"
+          },
+          "trigram": {
+            "type": "text",
+            "analyzer": "trigram"
+          }
+        }
+      },
+      "description": {
+        "type": "text",
+        "analyzer": "english"
+      },
+      "social_links": {
+        "type": "text",
+        "analyzer": "url_parts"
+      }
+    }
+  }
+}

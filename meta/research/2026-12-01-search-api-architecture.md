@@ -165,8 +165,8 @@ unexpected state stops startup with a clear error (exit non-zero).
 | # | Resource | Missing → | Exists → | Unexpected state → fail |
 |---|---|---|---|---|
 | 1 | OpenSearch reachable (in deployment: over TLS verified against our CA, with the app user), cluster `yellow`+ | bounded retry with backoff, then fail | continue | never becomes healthy; TLS or authentication failure (fails immediately, no retry) |
-| 2 | Cluster settings: ML Commons `only_run_on_ml_node=false`; `action.auto_create_index` denying our names (`-<alias>*` for each mapping file, then `+*`) | set it | leave it as-is when it has the expected value | auto-create: an older list in the app's own form (only `-<name>*` entries, then `+*`) is rewritten to the expected list in the same scope, logging both; any other value of either setting (transient or persistent): fail; the app doesn't overwrite it; the error gives the value to set |
-| 3 | Embedding model, looked up by exact name. It must be `TORCH_SCRIPT` with `model_content_hash_value` equal to `EMBEDDING_MODEL_CONTENT_HASH` (the hash in the pretrained model's `config.json` for `EMBEDDING_MODEL_VERSION`), since ML Commons' `model_version` is its own counter | register (name, version, `TORCH_SCRIPT`), confirm the hash, deploy, polling each task | `DEPLOYED` → use it; `REGISTERED` or `UNDEPLOYED` → deploy; `REGISTERING` or `DEPLOYING` (ML Commons redeploys by itself after a restart) → wait until it settles | register/deploy task `FAILED`, or a timeout; another hash or format; any other state; more than one model with the name |
+| 2 | Cluster settings: ML Commons `only_run_on_ml_node=false`; `action.auto_create_index` denying our names (`-<alias>*` for each mapping file, then `+*`) | set it | leave it as-is when it has the expected value | auto-create: an older list in the app's own form (only `-<name>*` entries, then `+*`) is rewritten to the expected list in the same scope, logging both, if its deny entries are a subset of the expected ones; one that denies a name the build has no mapping for (a newer build wrote it): fail; any other value of either setting (transient or persistent): fail; the app doesn't overwrite it; the error gives the value to set |
+| 3 | Embedding model, looked up by exact name. It must be `TORCH_SCRIPT` with `model_content_hash_value` equal to `EMBEDDING_MODEL_CONTENT_HASH` (the hash in the pretrained model's `config.json` for `EMBEDDING_MODEL_VERSION`), since ML Commons' `model_version` is its own counter | register (name, version, `TORCH_SCRIPT`), confirm the hash, deploy, polling each task, then wait until the model reads `DEPLOYED` (changed in 0019: the deploy task can read `COMPLETED` while the model still reads `DEPLOYING`) | `DEPLOYED` → use it; `REGISTERED` or `UNDEPLOYED` → deploy; `REGISTERING` or `DEPLOYING` (ML Commons redeploys by itself after a restart) → wait until it settles | register/deploy task `FAILED`, or a timeout; another hash or format; any other state; a model left in another state (such as `DEPLOY_FAILED`) once its deploy task has completed, with the redeploy and removal steps in the error; more than one model with the name |
 | 4 | Ingest pipeline `documents-ingest` | create, with the deployed model ID filled in | check the version and the model ID; leave it untouched | another version, or another model ID (the model was registered again): fail; the error gives the DELETE that lets the next start recreate it |
 | 5 | Search pipeline `documents-hybrid` | create, with the deployed model ID filled in | check the version and the model ID; leave it untouched | another version, or another model ID (the model was registered again): fail; the error gives the DELETE that lets the next start recreate it |
 | 6 | Indices `*-v1` and their aliases `clients`, `documents`, `client-emails` | create the index from its versioned mapping, with its alias in the same request | check that the alias points at exactly the expected index and `_meta.schema_version` matches; leave both untouched | the alias on another index (or on more than one), another schema version, or the index without its alias: fail; no migrations yet, so `make clean` in development |
@@ -181,8 +181,12 @@ unexpected state stops startup with a clear error (exit non-zero).
   When a mapping file is added (0019's `clients`), the expected list
   changes. A cluster holding the old list, which is in the app's own form,
   has it rewritten at the next start with a log line, so no manual step is
-  needed. A value in any other form (`true`, `false`, a foreign pattern)
-  was set by someone else, and it stops startup instead. Checked in 0018.
+  needed. The rewrite only adds entries: a list in the app's form that
+  denies a name this build has no mapping for stops startup, since a newer
+  build wrote it, and a rollback or branch switch must not silently drop
+  that build's entry. A value in any other form (`true`, `false`, a
+  foreign pattern) was set by someone else, and it stops startup instead.
+  Checked in 0018 and 0019.
 
 - **Versioning:** each pipeline and index carries a schema version: index
   mappings in `_meta.schema_version`, pipelines in their `version` field
@@ -190,7 +194,9 @@ unexpected state stops startup with a clear error (exit non-zero).
   cluster disagree, so startup fails instead of overwriting.
   - **During development** everything stays at **version 1**. When a
     mapping or pipeline changes, the local cluster is wiped
-    (`docker compose down -v`) and recreated, with no migrations.
+    (`docker compose down -v`) and recreated, with no migrations. There is
+    one mapping file per alias: a second file for the same alias stops the
+    api at load time, naming both (0019).
   - **Future work:** versioned migration scripts (for example
     `migrations/0002_<change>.py`, each recording *why* the change was made
     and how data is reindexed). A version mismatch would then point to a
@@ -298,7 +304,13 @@ unexpected state stops startup with a clear error (exit non-zero).
 | `url_parts` | same as `email_parts` (splits on non-alphanumerics) | `linkedin.com/in/johndoe` → `linkedin`, `com`, `in`, `johndoe` |
 | `name_text` | `standard` → `lowercase` → `asciifolding` | `José` → `jose` |
 | `name_prefix` (index only) | `name_text` + `edge_ngram` (2–20) | `jo`, `jos`, `jose` |
-| `trigram` | `ngram` tokenizer (min 3, max 3) → `lowercase` → `asciifolding`; used for indexing *and* searching | `neviswealth` → `nev`, `evi`, …, `lth` |
+| `trigram` | `ngram` tokenizer (min 3, max 3, letters and digits only) → `lowercase` → `asciifolding`; used for indexing *and* searching | `neviswealth` → `nev`, `evi`, …, `lth` |
+
+The `trigram` tokenizer takes fragments inside words only, so none crosses
+`.`, `@`, `-`, `'` or a space: `john.doe@neviswealth.com` gives `joh` …
+`com`, with no `n.d` or `@ne`. Fragments across punctuation are noise for
+matching in the middle of words and enlarge the index (changed in 0019 at
+the user's request, after the probe).
 
 Prefix analyzers create n-grams only when a record is indexed; searches use
 the plain analyzer, so "nevis" matches the stored n-gram `nevis` directly.
@@ -559,8 +571,10 @@ clause is **named** (`_name`); `matched_queries` is logged at DEBUG to show
   right, which cuts noise and cost.
 - **Matching in the middle of words:** new `trigram` subfields on `email` and
   `full_name` (section 2.1). The analyzer splits text into 3-character
-  fragments (the `ngram` tokenizer, min and max 3, then lowercase and
-  asciifolding) at both indexing and search time. With `operator: and`,
+  fragments (the `ngram` tokenizer, min and max 3, letters and digits only,
+  then lowercase and asciifolding) at both indexing and search time. A
+  query is split at punctuation too, so a fragment that spans it ("n.do")
+  matches nothing. With `operator: and`,
   every fragment of the query must be present: "wealth" → `wea`, `eal`,
   `alt`, `lth`, all fragments of `neviswealth`.
   - Queries under 3 characters produce no fragments; the prefix clause
@@ -1044,7 +1058,7 @@ All runtime settings are environment variables, loaded and validated by
 | `EMBEDDING_MODEL_NAME` | `huggingface/sentence-transformers/all-MiniLM-L6-v2` | Pretrained model registered in ML Commons |
 | `EMBEDDING_MODEL_VERSION` | `1.0.2` | Version in the pretrained list (registered as `TORCH_SCRIPT`) |
 | `EMBEDDING_MODEL_CONTENT_HASH` | `25e2858993cd477936f24e412a508b005aa6b59a308301cc69690e4b90cab439` | SHA-256 of the pretrained model for `EMBEDDING_MODEL_VERSION` (`TORCH_SCRIPT`), from its `config.json`; confirms a found model is that version |
-| `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` | `300` | Longest wait for each model register/deploy task, and for a model that is already registering or deploying to settle |
+| `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` | `300` | Longest wait for each model register/deploy task, and for each wait for the model to settle (one already registering or deploying, and the model after its own deploy task), so a first start can take several multiples of it |
 | `OLLAMA_URL` | `http://ollama:11434` | Ollama endpoint |
 | `SUMMARY_MODEL` | `qwen2.5:1.5b` | Ollama model for summaries |
 | `SUMMARY_MODEL_PULL_TIMEOUT_SECONDS` | `900` | Longest wait for the model download at startup |

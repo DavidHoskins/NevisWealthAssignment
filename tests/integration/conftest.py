@@ -42,11 +42,17 @@ async def without_the_indices(opensearch: AsyncOpenSearch) -> None:
             await opensearch.indices.delete(index=mapping.index)
 
 
-@pytest.fixture
-async def without_the_auto_create_setting(opensearch: AsyncOpenSearch) -> None:
+async def clear_the_auto_create_setting(opensearch: AsyncOpenSearch) -> None:
     await opensearch.cluster.put_settings(
         body={
             "persistent": {AUTO_CREATE_SETTING: None},
             "transient": {AUTO_CREATE_SETTING: None},
         }
     )
+
+
+@pytest.fixture
+async def without_the_auto_create_setting(opensearch: AsyncOpenSearch) -> AsyncIterator[None]:
+    await clear_the_auto_create_setting(opensearch)
+    yield
+    await clear_the_auto_create_setting(opensearch)

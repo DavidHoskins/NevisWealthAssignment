@@ -5,13 +5,17 @@ from uuid import uuid4
 import pytest
 from opensearchpy import AsyncOpenSearch, ConflictError, NotFoundError, RequestError
 
-from app.bootstrap.checks import STEPS, StartupContext, run_startup_check
+from app.bootstrap.checks import STEPS, StartupCheckError, StartupContext, run_startup_check
 from app.config import Settings
 
 LOGGER = "app.bootstrap.checks"
-INDICES = {"client-emails": "client-emails-v1", "documents": "documents-v1"}
+INDICES = {
+    "client-emails": "client-emails-v1",
+    "clients": "clients-v1",
+    "documents": "documents-v1",
+}
 AUTO_CREATE = "action.auto_create_index"
-EXPECTED_AUTO_CREATE = "-client-emails*,-documents*,+*"
+EXPECTED_AUTO_CREATE = "-client-emails*,-clients*,-documents*,+*"
 
 
 async def run_steps(opensearch: AsyncOpenSearch) -> None:
@@ -31,6 +35,17 @@ def messages(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [record.getMessage() for record in caplog.records if record.name == LOGGER]
 
 
+def client() -> dict[str, Any]:
+    return {
+        "id": str(uuid4()),
+        "first_name": "John",
+        "last_name": "Doe",
+        "email": "john.doe@neviswealth.com",
+        "description": "Retirement planning",
+        "social_links": ["https://www.linkedin.com/in/johndoe"],
+    }
+
+
 def document() -> dict[str, Any]:
     return {
         "id": str(uuid4()),
@@ -43,7 +58,7 @@ def document() -> dict[str, Any]:
 
 
 @pytest.mark.usefixtures("without_the_indices")
-async def test_an_empty_cluster_gets_both_indices_behind_their_aliases_and_is_green(
+async def test_an_empty_cluster_gets_each_index_behind_its_alias_and_is_green(
     opensearch: AsyncOpenSearch, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO, logger=LOGGER)
@@ -117,8 +132,12 @@ async def test_a_document_saved_through_the_documents_alias_gets_chunks_and_vect
 
 @pytest.mark.parametrize(
     ("alias", "body"),
-    [("documents", document()), ("client-emails", {"client_id": str(uuid4())})],
-    ids=["documents", "client-emails"],
+    [
+        ("documents", document()),
+        ("client-emails", {"client_id": str(uuid4())}),
+        ("clients", client()),
+    ],
+    ids=["documents", "client-emails", "clients"],
 )
 async def test_a_field_outside_the_mapping_is_rejected(
     opensearch: AsyncOpenSearch, alias: str, body: dict[str, Any]
@@ -168,3 +187,36 @@ async def test_an_empty_cluster_gets_the_auto_create_setting_and_a_stray_write_i
     assert raised.value.status_code == 404
     assert AUTO_CREATE in str(raised.value)
     assert not await opensearch.indices.exists(index="documents")
+
+
+@pytest.mark.usefixtures("without_the_auto_create_setting")
+async def test_an_older_app_list_on_the_cluster_is_rewritten_and_logged(
+    opensearch: AsyncOpenSearch, caplog: pytest.LogCaptureFixture
+) -> None:
+    older = "-client-emails*,-documents*,+*"
+    await opensearch.cluster.put_settings(body={"persistent": {AUTO_CREATE: older}})
+    caplog.set_level(logging.INFO, logger=LOGGER)
+
+    await run_steps(opensearch)
+
+    settings = await opensearch.cluster.get_settings(params={"flat_settings": "true"})
+    assert settings["persistent"][AUTO_CREATE] == EXPECTED_AUTO_CREATE
+    assert AUTO_CREATE not in settings["transient"]
+    assert (
+        f"Rewrote cluster setting {AUTO_CREATE} (persistent) from {older} to {EXPECTED_AUTO_CREATE}"
+        in messages(caplog)
+    )
+
+
+@pytest.mark.usefixtures("without_the_auto_create_setting")
+async def test_an_app_list_with_an_unknown_entry_stops_startup_on_the_cluster(
+    opensearch: AsyncOpenSearch,
+) -> None:
+    newer = EXPECTED_AUTO_CREATE.replace("+*", "-notes*,+*")
+    await opensearch.cluster.put_settings(body={"persistent": {AUTO_CREATE: newer}})
+
+    with pytest.raises(StartupCheckError, match=r"-notes\*"):
+        await run_steps(opensearch)
+
+    settings = await opensearch.cluster.get_settings(params={"flat_settings": "true"})
+    assert settings["persistent"][AUTO_CREATE] == newer
