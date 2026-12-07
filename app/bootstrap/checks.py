@@ -103,7 +103,7 @@ async def poll_until[T](
                             f"OpenSearch answered with HTTP {error.status_code} while waiting "
                             f"for {subject} to {goal}: {error}"
                         ) from error
-                    reason = f"{type(error).__name__}: {error}"
+                    reason = str(error)
                 delay = next(delays)
                 logger.log(level, retry_message, attempt, reason, delay)
                 await asyncio.sleep(delay)

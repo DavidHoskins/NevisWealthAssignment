@@ -1,8 +1,8 @@
 import re
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, Field, StringConstraints
+from pydantic import AfterValidator, BeforeValidator, Field, StringConstraints
 from pydantic_settings import BaseSettings
 
 
@@ -30,6 +30,11 @@ Sha256 = Annotated[
     str, StringConstraints(strip_whitespace=True, to_lower=True), AfterValidator(_require_sha256)
 ]
 
+LogLevel = Annotated[
+    Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
+    BeforeValidator(lambda value: value.strip().upper() if isinstance(value, str) else value),
+]
+
 
 class Settings(BaseSettings):
     opensearch_url: HttpUrlText = "http://opensearch:9200"
@@ -43,3 +48,4 @@ class Settings(BaseSettings):
     ollama_url: HttpUrlText = "http://ollama:11434"
     summary_model: Name = "qwen2.5:1.5b"
     summary_model_pull_timeout_seconds: Timeout = 900
+    log_level: LogLevel = "INFO"

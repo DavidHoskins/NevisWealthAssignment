@@ -1,3 +1,6 @@
+import logging
+from collections.abc import Iterator
+
 import pytest
 from opensearchpy import AsyncOpenSearch
 
@@ -24,3 +27,32 @@ def fake_cluster(monkeypatch: pytest.MonkeyPatch) -> FakeClusterFactory:
         return cluster
 
     return build
+
+
+@pytest.fixture
+def isolated_logging() -> Iterator[None]:
+    root = logging.getLogger()
+    root_handlers, root_level = list(root.handlers), root.level
+    saved = {
+        name: (list(logger.handlers), logger.level, logger.propagate, logger.disabled)
+        for name, logger in logging.root.manager.loggerDict.items()
+        if isinstance(logger, logging.Logger)
+    }
+    yield
+    root.handlers = [
+        *(handler for handler in root_handlers if not is_pytest_handler(handler)),
+        *(handler for handler in root.handlers if is_pytest_handler(handler)),
+    ]
+    root.setLevel(root_level)
+    for name, logger in logging.root.manager.loggerDict.items():
+        if not isinstance(logger, logging.Logger):
+            continue
+        handlers, level, propagate, disabled = saved.get(name, ([], logging.NOTSET, True, False))
+        logger.handlers = list(handlers)
+        logger.setLevel(level)
+        logger.propagate = propagate
+        logger.disabled = disabled
+
+
+def is_pytest_handler(handler: logging.Handler) -> bool:
+    return type(handler).__module__ == "_pytest.logging"

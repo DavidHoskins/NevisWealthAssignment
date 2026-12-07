@@ -113,20 +113,20 @@ async def test_wait_for_cluster_health_passes_at_once_on_a_ready_cluster(
 
     assert cluster.calls == 1
     assert records(logs, logging.WARNING) == []
-    assert any(status in message for message in records(logs, logging.INFO))
+    assert records(logs, logging.INFO)[-1] == f"OpenSearch cluster is {status}"
 
 
 async def test_wait_for_cluster_health_retries_until_the_cluster_is_ready(
     fake_cluster: FakeClusterFactory, short_timeout: Settings, logs: pytest.LogCaptureFixture
 ) -> None:
-    cluster = fake_cluster(unreachable(), "red", "yellow")
+    error = unreachable()
+    cluster = fake_cluster(error, "red", "yellow")
 
     await wait_for_cluster_health(StartupContext(short_timeout, cluster.client))
 
     assert cluster.calls == 3
     first, second = records(logs, logging.WARNING)
-    assert "attempt 1" in first
-    assert "ConnectionError" in first
+    assert first == f"OpenSearch not ready (attempt 1, {error}); retrying in 0.0 s"
     assert "attempt 2" in second
     assert "red" in second
     assert "yellow" in records(logs, logging.INFO)[-1]
@@ -172,18 +172,24 @@ async def test_a_client_error_fails_at_once_without_retrying(
     assert records(logs, logging.WARNING) == []
 
 
-@pytest.mark.parametrize("reply", ["red", unreachable()], ids=["red", "unreachable"])
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [("red", "cluster status red"), (unreachable(), str(unreachable()))],
+    ids=["red", "unreachable"],
+)
 async def test_startup_fails_after_logged_retries_when_the_cluster_never_becomes_ready(
     fake_cluster: FakeClusterFactory,
     short_timeout: Settings,
     logs: pytest.LogCaptureFixture,
     reply: object,
+    reason: str,
 ) -> None:
     cluster = fake_cluster(reply)
 
-    with pytest.raises(StartupCheckError, match="OpenSearch"):
+    with pytest.raises(StartupCheckError, match="OpenSearch") as raised:
         await wait_for_cluster_health(StartupContext(short_timeout, cluster.client))
 
+    assert f"({cluster.calls} attempts, last: {reason})" in str(raised.value)
     assert cluster.calls >= 4
     assert len(records(logs, logging.WARNING)) == cluster.calls
     slept = delays(logs)
