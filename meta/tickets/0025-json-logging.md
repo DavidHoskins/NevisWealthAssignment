@@ -4,7 +4,7 @@ title: "JSON Logging"
 date: "2026-12-07T19:39:42+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0024"
 tags: [logging, fastapi]
@@ -13,7 +13,7 @@ tags: [logging, fastapi]
 # 0025: JSON Logging
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -40,22 +40,30 @@ logs through (0015 review, finding 12) and writes plain text.
   names; an invalid value stops startup.
 - uvicorn's loggers go through the same handler (no second format).
 - Loggers that log request bodies are capped at `WARNING`:
-  `opensearchpy.trace`, `httpx`, `httpcore`.
-- Exceptions are logged as fields of the same JSON line.
+  `opensearch`, `opensearchpy.trace`, `httpx`, `httpcore`. (`opensearch`
+  added in the plan as a fix of fact: it is the opensearch-py logger that
+  writes request and response bodies; design 6.5 updated.)
+- Exceptions are logged as fields of the same JSON line. (Met for records
+  logged with an exception; a failed startup or shutdown is logged by
+  uvicorn with its traceback as text in `event`, as the README and design
+  6.5 say.)
 - `.env.example` and the README list `LOG_LEVEL`.
 - Tests are written first and run through `make` before the code.
 
 ## Acceptance Criteria
 
-- [ ] Given a record with context fields, the output is one JSON line with
+- [x] Given a record with context fields, the output is one JSON line with
       the fields above and the context as top-level keys (unit).
-- [ ] Given `LOG_LEVEL=DEBUG`, `opensearchpy.trace`, `httpx` and `httpcore`
-      DEBUG records are still dropped (unit).
-- [ ] Given an invalid `LOG_LEVEL`, loading the settings fails naming the
+- [x] Given `LOG_LEVEL=DEBUG`, `opensearchpy.trace`, `httpx` and `httpcore`
+      DEBUG records are still dropped (unit). (`opensearch` too. On the
+      real process, a `DEBUG` start writes no `DEBUG` line, since nothing
+      logs at `DEBUG` yet; the levels were shown by a probe in the
+      `runtime` image.)
+- [x] Given an invalid `LOG_LEVEL`, loading the settings fails naming the
       variable (unit).
-- [ ] After `make up`, every line of the api's `make logs` output parses as
+- [x] After `make up`, every line of the api's `make logs` output parses as
       JSON, uvicorn's lines included, and the startup check lines are there.
-- [ ] `make check` passes.
+- [x] `make check` passes.
 
 ## Open Questions
 

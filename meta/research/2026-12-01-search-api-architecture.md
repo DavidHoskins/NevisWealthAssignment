@@ -974,7 +974,7 @@ needed.
 `python-json-logger`). Each line has `timestamp`, `level`, `logger`,
 `event`, `request_id`, plus context fields. Timestamps are UTC ISO 8601,
 and a record logged with an exception carries its traceback in an
-`exception` field of the same line. A failed startup differs:
+`exception` field of the same line. A failed startup or shutdown differs:
 uvicorn logs Starlette's formatted traceback as text in `event`. Context that
 can carry request data goes in **structured fields, never mixed into
 message strings**, so redaction can work by key. The startup check's messages hold only resource
