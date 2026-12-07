@@ -3,7 +3,7 @@ date: "2026-12-07T22:50:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0028"
-status: approved
+status: complete
 ---
 
 # 0028: Problem Details Errors Implementation Plan
@@ -64,7 +64,8 @@ Every command and its output, with `(exit N)`, goes in
   the exception reaches uvicorn after the variable has been reset.
 - **Error bodies today** (probe, below): `404` and `405` are
   `application/json` `{"detail": "..."}`. A `500` is `text/plain`
-  `Internal Server Error`. A body error is always a `422`. A non-JSON body
+  `Internal Server Error`. A body error is a `422`, except a body read
+  error, which is FastAPI's own `400`. A non-JSON body
   echoes the raw body in `input`; malformed JSON is `json_invalid` and an
   empty body `missing`, and neither echoes anything.
 - **Tests:**
@@ -103,9 +104,12 @@ Nothing in the repo was changed.
   - `application/merge-patch+json` with a valid body → `200`
   - an empty body → `422` `missing` at `["body"]`, with or without a type
 - **Malformed JSON** with `application/json` → `422`, `type`
-  `json_invalid`, `loc ["body", <pos>]`. Invalid UTF-8 (`\xff\xfe`) gives
-  the same. Body read errors other than JSON decoding become
-  `HTTPException(400, "There was an error parsing the body")`.
+  `json_invalid`, `loc ["body", <pos>]`. A UTF-16 byte-order mark with no
+  content (`\xff\xfe`) gives the same: `json.loads` reads it as UTF-16 and
+  finds an empty document. Invalid UTF-8 and other body read errors are
+  not `JSONDecodeError`s, so they become FastAPI's own
+  `HTTPException(400, "There was an error parsing the body")` (corrected
+  in the close-out, review round 3).
 - **A validation error echoes values.** `input` holds the submitted value
   (`"jane.doe@@neviswealth.com"`), and `ctx` repeats the reason. The
   `msg` of an email error names the rule, not the address. Eleven invalid

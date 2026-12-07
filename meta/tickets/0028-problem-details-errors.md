@@ -4,7 +4,7 @@ title: "Problem Details Errors"
 date: "2026-12-07T19:39:42+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: review
 priority: high
 parent: "0024"
 tags: [fastapi, errors, rest]
@@ -13,7 +13,7 @@ tags: [fastapi, errors, rest]
 # 0028: Problem Details Errors
 
 **Type**: Task
-**Status**: Draft
+**Status**: Review
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -47,13 +47,13 @@ overrides. Step 3's routes then only raise errors; this ticket formats them.
 
 ## Acceptance Criteria
 
-- [ ] Each case above returns its status with a problem+json body
+- [x] Each case above returns its status with a problem+json body
       (component, through a test route with a JSON body model).
-- [ ] A `422` for a body holding an email doesn't contain the email
+- [x] A `422` for a body holding an email doesn't contain the email
       (component).
-- [ ] A `500` body holds no exception text; the log line has it, with the
+- [x] A `500` body holds no exception text; the log line has it, with the
       request ID (component).
-- [ ] `make check` passes.
+- [x] `make check` passes.
 
 ## Open Questions
 

@@ -176,7 +176,7 @@ The status for each kind of error:
 |---|---|
 | The body isn't valid JSON | `400` |
 | The body's `Content-Type` is missing or isn't `application/json` (or `application/*+json`) | `415` |
-| Valid JSON, or a query or path parameter, that fails validation | `422`, with `errors: [{"loc": [...], "msg": "..."}]` |
+| Valid JSON, or a request parameter, that fails validation | `422`, with `errors: [{"loc": [...], "msg": "..."}]` |
 | An unknown path; a wrong method | `404`; `405` with `Allow` |
 | An unexpected error | `500`, with a generic detail |
 

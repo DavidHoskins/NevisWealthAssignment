@@ -85,3 +85,40 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
 - Process note: the implementing agent ran a few text-editing scripts with
   Python on the Windows host. Nothing was installed and all tests ran in
   WSL, but it broke CLAUDE.md rule 5. Later agents are told not to.
+
+## 0028: Problem Details Errors — REVIEW
+
+- **REVIEW, not merged:** review round 3 still had one major, a false
+  statement in the plan: its Key Discoveries said invalid UTF-8
+  (`\xff\xfe`) gives `json_invalid`. `\xff\xfe` is a UTF-16 byte-order
+  mark; genuinely invalid UTF-8 goes through FastAPI's own `400` ("There
+  was an error parsing the body"). The behaviour meets every acceptance
+  criterion. The plan, design 5.3 and the README were fixed in the
+  close-out but not re-reviewed. The orchestrator recommends accepting it:
+  the code is unchanged since round 2. See
+  `meta/prs/0028-problem-details-errors.md`.
+- The base is now `base/after-0028`, created from
+  `ticket/0028-problem-details-errors` and stacked on `base/after-0026`.
+  Later tickets branch from it and merge into it. `master` is unchanged.
+- Plan approved by the orchestrator, unchanged.
+- Review history:
+  - Round 1: 1 major, design 5.3's claim that FastAPI echoes the body for
+    malformed JSON. Fixed.
+  - Round 2: 1 major, the same claim left in the plan. Fixed.
+  - Round 3: 1 major, the UTF-8 statement (above).
+- Decisions taken for the user:
+  - `application/*+json` is accepted, as FastAPI does. This slightly
+    widens the ticket's "`Content-Type` isn't `application/json`"; recorded
+    in design 5.3.
+  - A missing `Content-Type`, even on an empty body, gives `415`.
+  - The middleware logs the unhandled `500` once, with the request ID, and
+    no longer re-raises once a response has started. This removes
+    uvicorn's `null`-ID `Exception in ASGI application` line.
+  - Titles are the `HTTPStatus` phrases, except `422`, which is
+    `Unprocessable Content` (RFC 9110).
+- Note for 0029: FastAPI decodes the body before it runs dependencies, so
+  malformed JSON sent without an API key gets `400`, not `401`.
+- Open minors worth knowing:
+  - The `415` rule and the OpenAPI rewrite assume every body is JSON.
+    This matters if a Form or multipart route is ever added.
+  - A non-string `HTTPException` detail is rendered as a Python repr.

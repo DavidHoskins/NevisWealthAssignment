@@ -749,7 +749,9 @@ All business endpoints require `X-API-Key` (section 8.4).
 
 ### 5.3 Status codes: following standard REST, not FastAPI's defaults
 
-FastAPI returns `422` for every request-body problem. We override this to
+FastAPI returns `422` for every request-body problem except a body it can't
+read, such as invalid UTF-8, which is its own `400` ("There was an error
+parsing the body"). We override this to
 follow standard HTTP meaning, and **the README documents it**:
 
 | Situation | FastAPI default | **This API** |

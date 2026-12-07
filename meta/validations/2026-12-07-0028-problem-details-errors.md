@@ -514,3 +514,63 @@ Required test coverage of 90.0% reached. Total coverage: 100.00%
 ===================== 474 passed, 41 deselected in 22.09s ======================
 (exit 0)
 ```
+
+## Close-out
+
+Documentation only, for review round 3: the plan's Key Discoveries now
+call `\xff\xfe` a BOM-only UTF-16 body (`json_invalid`), and say invalid
+UTF-8 and other read errors are FastAPI's own `400` ("There was an error
+parsing the body"). The plan's Current State Analysis, design 5.3's
+lead-in and the README's `422` row were corrected to match. No code or
+test changed.
+
+```
+$ make check 2>&1 | grep -v '^ Container\|Creating\|Created\|Starting\|Started'
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+49 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 49 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: respx-0.23.1, anyio-4.16.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 515 items / 41 deselected / 474 selected
+
+tests/component/test_app.py ...                                          [  0%]
+tests/component/test_errors.py ........................                  [  5%]
+tests/component/test_request_id.py ...........................           [ 11%]
+tests/unit/test_asgi.py ......                                           [ 12%]
+tests/unit/test_checks.py .............................................. [ 22%]
+...............................................................          [ 35%]
+tests/unit/test_config.py .............................................. [ 45%]
+.............................                                            [ 51%]
+tests/unit/test_errors.py .............                                  [ 54%]
+tests/unit/test_indices.py .........................                     [ 59%]
+tests/unit/test_logging.py ...................                           [ 63%]
+tests/unit/test_main.py .......                                          [ 64%]
+tests/unit/test_middleware.py ....                                       [ 65%]
+tests/unit/test_ollama.py ........                                       [ 67%]
+tests/unit/test_pipelines.py .........                                   [ 69%]
+tests/unit/test_redaction.py ........................................... [ 78%]
+........................................................................ [ 93%]
+..............                                                           [ 96%]
+tests/unit/test_summary_model.py ................                        [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL     719      0    166      0   100%
+
+16 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 474 passed, 41 deselected in 20.87s ======================
+(exit 0)
+```
