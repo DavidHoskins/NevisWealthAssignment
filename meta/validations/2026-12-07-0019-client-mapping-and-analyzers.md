@@ -369,7 +369,7 @@ Required test coverage of 90.0% reached. Total coverage: 100.00%
 ===================== 198 passed, 37 deselected in 14.80s ======================
 ```
 
-A clean `make check` is re-run at the end (Final checks).
+A clean `make check` is re-run at the end (Checks before review).
 
 Result: `make check` passes (100% coverage, 198 passed), and
 `make test-integration` passed three times in a row (37 passed each).
@@ -570,7 +570,7 @@ Result: as planned.
   the three indices behind their aliases at schema version 1, and
   `action.auto_create_index` at `-client-emails*,-clients*,-documents*,+*`.
 
-## Final checks
+## Checks before review
 
 ```
 $ make check > $S/final-check.out 2>&1; s=$?; grep -E '^(FAILED|ERROR)|All checks passed|already formatted|Found|Success:|^TOTAL|Required test coverage|passed|failed' $S/final-check.out; (exit $s)

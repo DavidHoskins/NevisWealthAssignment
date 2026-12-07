@@ -100,8 +100,9 @@ Before it serves, the api checks the services it depends on, in order:
    start; `make logs` shows each task). It confirms the model is the
    configured version by `EMBEDDING_MODEL_CONTENT_HASH`. It stops on a
    failed task, a timeout (`EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` for
-   each register or deploy task, and for a model that is already
-   registering or deploying to settle), a model in another state (such as
+   each register or deploy task, and for each wait for the model to
+   settle, including after its own deploy task, so a first start can take
+   several multiples of it), a model in another state (such as
    `DEPLOY_FAILED`), a wrong hash or format, or two models with the name.
    The errors for two models and for another state give the fix; a failed
    task or a timeout reports what failed. After an OpenSearch restart, ML Commons
