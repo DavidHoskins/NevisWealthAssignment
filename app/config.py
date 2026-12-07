@@ -35,7 +35,8 @@ def _redact_fields(value: str) -> dict[str, Strategy]:
     fields: dict[str, Strategy] = {}
     for entry in value.split(","):
         name, colon, strategy = entry.partition(":")
-        key, strategy = field_key(name), strategy.strip().lower() if colon else "redact"
+        key = field_key(name)
+        strategy = strategy.strip().lower() if colon else "redact"
         if not key:
             raise ValueError("every entry needs a name")
         if strategy not in STRATEGIES:

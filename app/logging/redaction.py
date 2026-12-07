@@ -5,14 +5,14 @@ import json
 import logging
 import re
 from collections.abc import Mapping, Set
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import SecretStr
 
 from app.logging.setup import RESERVED_ATTRS
 
 Strategy = Literal["mask", "redact", "hash"]
-STRATEGIES: tuple[Strategy, ...] = ("mask", "redact", "hash")
+STRATEGIES: tuple[Strategy, ...] = get_args(Strategy)
 ALWAYS_REDACTED = frozenset({"x_api_key", "api_key", "api_keys"})
 REDACTED = "[REDACTED]"
 UNREDACTABLE = "Log record could not be redacted"
