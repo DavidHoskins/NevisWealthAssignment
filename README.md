@@ -110,11 +110,17 @@ dataclasses and pydantic models too. A blank name, an unknown strategy or
 a repeated name stops the api. The default is
 `email:mask,first_name,last_name,full_name,description,social_links,title,content,summary,embedding_chunks,q,query,query_text`.
 Setting the variable replaces the whole list; dropping `q`, `query` and
-`query_text` logs search queries, for relevance tuning only. `x_api_key`
-(the API key header), `api_key`, `api_keys`, `apikey`, `authorization`,
-`cookie`, `set_cookie`, `password`, `token` and `secret` are always
-redacted, whatever the list says, also in header lists of name and value
-pairs.
+`query_text` logs search queries, for relevance tuning only. Credentials
+are always redacted, whatever the list says: `x_api_key` (the API key
+header), `api_key`, `api_keys`, `apikey`, `authorization`, `cookie`,
+`set_cookie`, `token`, `secret`, any name containing `password`, and any
+name ending in `_token`, `_secret` or `_api_key` (`access_token`). A
+two-item list or tuple whose first item is one of these names, such as a
+header pair `("x-api-key", key)`, has its second item redacted; any other
+pair, such as `("first_name", "asc")`, is walked as a list. A message
+argument that is a dict, list, tuple, set, dataclass or pydantic model is
+walked the same way before the message is rendered, so
+`logger.info("%s", {"X-API-Key": key})` doesn't show the key.
 
 Patterns are also applied to the message, tracebacks, stack text and every
 string in the context; other objects are turned into their text first:
@@ -123,11 +129,22 @@ string in the context; other objects are turned into their text first:
 - An email, with `@` or `%40`, is masked. Only ASCII letters, digits and
   `._%+-` are matched, in any case, and the domain needs a dot.
 - An IBAN, in upper case only, becomes `[REDACTED]`.
-- A phone-like number becomes `[REDACTED]`: 9 or more digits, with an
-  optional leading `+` or `%2B` and up to two of ` /()-` between digits.
-  It isn't matched inside a word, after `.`, `-` or `+`, or before a
+- A card number becomes `[REDACTED]`: 13 to 19 digits starting with 2 to
+  6, contiguous or in groups of four (single spaces or `-`), that pass the
+  Luhn check.
+- A phone number becomes `[REDACTED]`: 9 to 15 digits (E.164) that start
+  with `+`, `%2B` or a `0` followed by a digit, with single spaces, `-` or
+  a bracketed group such as `(0)` between digits; or a North American
+  `(415) 555-2671` or `415-555-2671`. Any other digit run without such a
+  prefix, plain or space-separated, isn't a phone number: `0441234567` is
+  redacted, `441234567`, `took 123456789 ns` and `ports 9200 9300 5601`
+  are kept.
+- A card or phone number isn't matched inside a word, after `.`, `-` or `+`, or before a
   letter, `-`, or `.` or `:` and a digit, which keeps IP addresses, ports,
-  timestamps, UUIDs and hashes. Numbers logged as numbers are kept.
+  timestamps, UUIDs and hashes.
+
+An `int` or `float` in the context is kept as it is. A number formatted
+into the message is text, and goes through the patterns like any other.
 
 A line that can't be redacted is replaced by
 `Log record could not be redacted`.

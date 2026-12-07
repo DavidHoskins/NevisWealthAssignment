@@ -1004,9 +1004,10 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
   `full_name`, `description`, `social_links`, `title`, `content`,
   `summary`, `embedding_chunks`, `q`, `query`, `query_text`). The filter
   walks the record's context: nested dicts, lists, tuples and sets, and
-  dataclasses and pydantic models by their fields. A 2-tuple whose first
-  item is a string or bytes (an ASGI header) is read as a name and value,
-  and bytes are decoded. Names match in any case, with `-` read as `_`,
+  dataclasses and pydantic models by their fields. A two-item list or
+  tuple whose first item is a credential name (below), such as an ASGI
+  header, is read as a name and value; any other pair is walked as a list.
+  Bytes are decoded. Names match in any case, with `-` read as `_`,
   and a dotted name by its first part (a highlight key such as
   `email.parts` as `email`). Each key maps to a strategy, applied to its
   whole value:
@@ -1019,10 +1020,13 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
     that isn't a string is hashed over its JSON text with sorted keys
 - **Credentials are always redacted**, whatever `LOG_REDACT_FIELDS` says:
   `x_api_key` (the `X-API-Key` header), `api_key`, `api_keys`, `apikey`,
-  `authorization`, `cookie`, `set_cookie`, `password`, `token` and
-  `secret`. They're secrets, not a tuning choice.
+  `authorization`, `cookie`, `set_cookie`, `token`, `secret`, any name
+  containing `password`, and any name ending in `_token`, `_secret` or
+  `_api_key`. They're secrets, not a tuning choice.
 - **Redaction by pattern (safety net):** regexes are applied to the message
-  text (a message that isn't a string is walked by key, then rendered),
+  text (a message that isn't a string, and message arguments that are
+  dicts, lists, tuples, sets, dataclasses or models, are walked by key,
+  then rendered),
   the exception text, the stack text and every string in the context. Any
   other object in the context becomes its text (`Type: message` for an
   exception) and is scanned too. In order:
@@ -1033,12 +1037,22 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
     label of two or more letters;
   - IBANs, upper case only (two letters, two digits, then 11-30 letters or
     digits, single spaces allowed), become `[REDACTED]`;
-  - phone-like numbers become `[REDACTED]`: 9 or more digits, an optional
-    leading `+` or `%2B`, up to two of ` /()-` between digits. A run isn't
-    matched inside a word, after `.`, `-` or `+`, or before a letter, `-`,
-    or `.`/`:` and a digit, so IPv4 addresses, ports, timestamps, UUIDs and
-    hashes are kept. A digit-only ID of 9 or more digits in a string is
-    redacted too; numbers logged as numbers are kept.
+  - card numbers become `[REDACTED]`: 13-19 digits starting with 2-6,
+    contiguous or in groups of four (single spaces or `-`), passing the
+    Luhn check;
+  - phone numbers become `[REDACTED]`: 9-15 digits (E.164) starting with
+    `+`, `%2B` or a `0` followed by a digit, with single spaces, `-` or a
+    bracketed group such as `(0)` between digits, or a North American
+    `(415) 555-2671` / `415-555-2671`. A digit run without that prefix,
+    plain or space-separated, isn't a phone number: `0441234567` is
+    redacted, `441234567`, `took 123456789 ns` and `ports 9200 9300 5601`
+    are kept. That trades a national number written without its `0` or
+    `+` for durations, counts, epochs and IDs staying readable.
+  - A card or phone isn't matched inside a word, after `.`, `-` or `+`, or
+    before a letter, `-`, or `.`/`:` and a digit, so IPv4 addresses, ports,
+    timestamps, UUIDs and hashes are kept. An `int` or `float` in the
+    context is kept as it is; a number formatted into the message is text
+    and goes through the patterns.
 - **Third-party loggers that log request bodies are capped at WARNING**, or
   at `LOG_LEVEL` if higher: `opensearch`, `opensearchpy.trace`, `httpx`,
   `httpcore`. opensearch-py's `opensearch` logger writes request and

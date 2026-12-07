@@ -38,7 +38,14 @@ EMAIL = re.compile(
     r"([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})\b"
 )
 IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b")
-PHONE = re.compile(r"(?<![\w+.-])(?:\+|%2[Bb]|\b)\d(?:[ /()-]{0,2}\d){8,}(?![\w-]|[.:]\d)")
+CARD = re.compile(r"(?<![\w+.-])[2-6]\d{3}(?:[ -]?\d{4}){2,3}(?:[ -]?\d{1,3})?(?![\w-]|[.:]\d)")
+PHONE = re.compile(
+    r"(?<![\w+.-])"
+    r"(?:(?:\+|%2[Bb]|(?=0\d))\d(?:(?:[ -]| ?\(\d{1,4}\) ?)?\d){8,14}"
+    r"|(?:\(\d{3}\) ?|\d{3}-)\d{3}-\d{4})"
+    r"(?![\w-]|[.:]\d)"
+)
+CREDENTIAL = re.compile(r"password|_(?:token|secret|api_key)$")
 TRACEBACKS = logging.Formatter()
 
 
@@ -46,9 +53,40 @@ def field_key(name: str) -> str:
     return name.strip().lower().replace("-", "_")
 
 
+def lookup_key(name: str) -> str:
+    return field_key(name).partition(".")[0]
+
+
+def is_credential(name: str) -> bool:
+    key = lookup_key(name)
+    return key in ALWAYS_REDACTED or CREDENTIAL.search(key) is not None
+
+
+def text_of(value: Any) -> str:
+    return value.decode(errors="replace") if isinstance(value, bytes) else str(value)
+
+
+def card(match: re.Match[str]) -> str:
+    digits = re.sub(r"\D", "", match[0])
+    luhn = sum(sum(divmod(int(d) * (1 + i % 2), 10)) for i, d in enumerate(reversed(digits)))
+    return REDACTED if len(digits) >= 13 and luhn % 10 == 0 else match[0]
+
+
 def scrub(text: str) -> str:
     text = EMAIL.sub(r"\1***@\2", USERINFO.sub(f"{REDACTED}@", text))
-    return PHONE.sub(REDACTED, IBAN.sub(REDACTED, text))
+    return PHONE.sub(REDACTED, CARD.sub(card, IBAN.sub(REDACTED, text)))
+
+
+def is_structured(value: Any) -> bool:
+    return isinstance(value, Mapping | list | tuple | Set | BaseModel) or (
+        dataclasses.is_dataclass(value) and not isinstance(value, type)
+    )
+
+
+def is_header_pair(value: list[Any] | tuple[Any, ...]) -> bool:
+    return (
+        len(value) == 2 and isinstance(value[0], str | bytes) and is_credential(text_of(value[0]))
+    )
 
 
 class RedactionFilter(logging.Filter):
@@ -68,6 +106,10 @@ class RedactionFilter(logging.Filter):
     def redacted(self, record: logging.LogRecord) -> logging.LogRecord:
         clean = without_context(record)
         clean.msg = record.msg if isinstance(record.msg, str) else self.walk(record.msg)
+        if isinstance(record.args, Mapping):
+            clean.args = self.walk(record.args)
+        elif record.args:
+            clean.args = tuple(self.walk(arg) if is_structured(arg) else arg for arg in record.args)
         clean.msg, clean.args = scrub(clean.getMessage()), ()
         if record.exc_info:
             clean.exc_text = scrub(TRACEBACKS.formatException(record.exc_info))
@@ -85,14 +127,14 @@ class RedactionFilter(logging.Filter):
         if value is None or isinstance(value, bool | int | float | date | time):
             return value
         if isinstance(value, bytes):
-            return scrub(value.decode(errors="replace"))
+            return scrub(text_of(value))
         if isinstance(value, Mapping):
             return dict(self.entry(key, item) for key, item in value.items())
         if isinstance(value, BaseModel):
             return self.walk(dict(value))
         if dataclasses.is_dataclass(value) and not isinstance(value, type):
             return self.walk({f.name: getattr(value, f.name) for f in dataclasses.fields(value)})
-        if isinstance(value, tuple) and len(value) == 2 and isinstance(value[0], str | bytes):
+        if isinstance(value, list | tuple) and is_header_pair(value):
             return list(self.entry(*value))
         if isinstance(value, list | tuple | Set):
             return [self.walk(item) for item in value]
@@ -101,12 +143,11 @@ class RedactionFilter(logging.Filter):
         return scrub(str(value))
 
     def entry(self, key: Any, value: Any) -> tuple[str, Any]:
-        name = key.decode(errors="replace") if isinstance(key, bytes) else str(key)
+        name = text_of(key)
         return scrub(name), self.field(name, value)
 
     def field(self, name: str, value: Any) -> Any:
-        key = field_key(name).partition(".")[0]
-        strategy = "redact" if key in ALWAYS_REDACTED else self.fields.get(key)
+        strategy = "redact" if is_credential(name) else self.fields.get(lookup_key(name))
         return self.walk(value) if strategy is None else self.apply(strategy, value)
 
     def apply(self, strategy: Strategy, value: Any) -> str:

@@ -4,6 +4,7 @@ import hmac
 import json
 import logging
 from collections.abc import Mapping
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 import pytest
@@ -35,6 +36,41 @@ class ClientModel(BaseModel):
 class Note:
     def __str__(self) -> str:
         return f"Note for {EMAIL}"
+
+
+KEPT = [
+    "Found client 3f2b8c1e-9d4a-4c5b-8e7f-426614174000",
+    "Found client 01234567-8901-2345-6789-012345678901",
+    "Indexed at 2026-12-07T21:30:00.123456+00:00",
+    "Indexed at 2026-12-07 21:30:00,123",
+    "Indexed at 2026-12-07T21:30:00.123456789+00:00",
+    '172.20.0.1:46522 - "GET /docs HTTP/1.1" 200',
+    "Connected to 10.100.200.150:9200",
+    "Content hash 25e2858993cd477936f24e412a508b005aa6b59a308301cc69690e4b90cab439",
+    "Model version 1.0.2",
+    "OpenSearch not ready, retrying in 120.0 s",
+    "Retrying in 0.5 s",
+    "Score 0.123456789",
+    "Found index clients-v1",
+    "Deployed model lHdIxZgBQ3yAx1fSbYzn",
+    "Started server process [1]",
+    "Pulling qwen2.5:1.5b: pulling 183715c43589: 512 of 986 MB (52%)",
+    "Took 12345678 ms",
+    "Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)",
+    "took 123456789 ns",
+    "indexed 1000000000 docs",
+    "listening on ports 9200 9300 5601",
+    "listening on ports 0 9200 9300",
+    "batch 20261207 103000",
+    "task nodeAbc:123456789 done",
+    "1733600000000",
+    "Client 441234567",
+    "Client 41441234567",
+    "Call 04412345",
+    "Ref 0000000000000123456",
+    "Card 4111111111111112",
+    "ports 2000 3000 4000 5000",
+]
 
 
 def redaction(
@@ -301,6 +337,16 @@ def test_hash_needs_a_key() -> None:
         ("Call 044 123 45 67.", f"Call {REDACTED}."),
         ("Call 0041441234567", f"Call {REDACTED}"),
         ("Call +41 (0)44 123 45 67", f"Call {REDACTED}"),
+        ("Call +1 415 555 2671", f"Call {REDACTED}"),
+        ("Call (415) 555-2671", f"Call {REDACTED}"),
+        ("Call 415-555-2671", f"Call {REDACTED}"),
+        ("Call 044123456", f"Call {REDACTED}"),
+        ("Call 020-7946-0958", f"Call {REDACTED}"),
+        ("GET /search?phone=%2b41441234567", f"GET /search?phone={REDACTED}"),
+        ("Call +41 44 123 45 67 1234 5678", f"Call {REDACTED} 5678"),
+        ("Paid with 4111-1111-1111-1111", f"Paid with {REDACTED}"),
+        ("Paid with 378282246310005", f"Paid with {REDACTED}"),
+        ("Paid with 4222222222222", f"Paid with {REDACTED}"),
     ],
 )
 def test_the_pattern_net_replaces_personal_data_in_the_message(
@@ -313,26 +359,7 @@ def test_the_pattern_net_replaces_personal_data_in_the_message(
     assert line["event"] == expected
 
 
-@pytest.mark.parametrize(
-    "message",
-    [
-        "Found client 3f2b8c1e-9d4a-4c5b-8e7f-426614174000",
-        "Indexed at 2026-12-07T21:30:00.123456+00:00",
-        "Indexed at 2026-12-07 21:30:00,123",
-        '172.20.0.1:46522 - "GET /docs HTTP/1.1" 200',
-        "Connected to 10.100.200.150:9200",
-        "Content hash 25e2858993cd477936f24e412a508b005aa6b59a308301cc69690e4b90cab439",
-        "Model version 1.0.2",
-        "OpenSearch not ready, retrying in 120.0 s",
-        "Found index clients-v1",
-        "Deployed model lHdIxZgBQ3yAx1fSbYzn",
-        "Started server process [1]",
-        "Indexed at 2026-12-07T21:30:00.123456789+00:00",
-        "Pulling qwen2.5:1.5b: pulling 183715c43589: 512 of 986 MB (52%)",
-        "Took 12345678 ms",
-        "Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)",
-    ],
-)
+@pytest.mark.parametrize("message", KEPT)
 def test_the_pattern_net_leaves_ids_and_numbers_alone(
     capsys: pytest.CaptureFixture[str], message: str
 ) -> None:
@@ -341,6 +368,46 @@ def test_the_pattern_net_leaves_ids_and_numbers_alone(
     _, line = log_one(capsys, message)
 
     assert line["event"] == message
+
+
+@pytest.mark.parametrize("value", KEPT)
+def test_ordinary_strings_in_the_context_are_kept(
+    capsys: pytest.CaptureFixture[str], value: str
+) -> None:
+    configure_logging("INFO", redaction())
+
+    _, line = log_one(capsys, "Indexed", {"detail": value})
+
+    assert line["detail"] == value
+
+
+def test_ordinary_values_in_the_context_are_kept(capsys: pytest.CaptureFixture[str]) -> None:
+    configure_logging("INFO", redaction())
+    at = datetime(2026, 12, 7, 21, 30, 0, 123456, tzinfo=UTC)
+
+    _, line = log_one(
+        capsys,
+        "Indexed",
+        {
+            "at": at,
+            "day": date(2026, 12, 7),
+            "clock": time(21, 30),
+            "at_ms": 1733600000000,
+            "took_ms": 123456789.5,
+            "ok": True,
+            "missing": None,
+            "batch": [20261207, "103000"],
+        },
+    )
+
+    assert line["at"] == at.isoformat()
+    assert line["day"] == "2026-12-07"
+    assert line["clock"] == "21:30:00"
+    assert line["at_ms"] == 1733600000000
+    assert line["took_ms"] == 123456789.5
+    assert line["ok"] is True
+    assert line["missing"] is None
+    assert line["batch"] == [20261207, "103000"]
 
 
 def test_the_pattern_net_covers_exception_messages(capsys: pytest.CaptureFixture[str]) -> None:
@@ -472,6 +539,13 @@ def test_an_api_key_or_credential_is_never_shown(
         "password": "key-7",
         "token": "key-8",
         "secret": "key-9",
+        "apikey": "key-13",
+        "access_token": "key-14",
+        "Refresh-Token": "key-15",
+        "client_secret": "key-16",
+        "db_password": "key-17",
+        "PasswordHash": "key-18",
+        "openai_api_key": "key-19",
     }
 
     text, line = log_one(
@@ -500,6 +574,66 @@ def test_an_api_key_or_credential_is_never_shown(
     assert "key-" not in text
     for secret in (b"key-10", b"Bearer key-11"):
         assert base64.b64encode(secret).decode() not in text
+
+
+def test_only_a_pair_named_as_a_credential_is_read_as_a_header(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging("INFO", redaction())
+
+    text, line = log_one(
+        capsys,
+        "Request",
+        {
+            "sort": ("first_name", "asc"),
+            "fields": ("q", 10),
+            "point": (1, 2),
+            "headers": [["x-api-key", "key-1"], ["Accept", "application/json"]],
+            "auth": ("Authorization", "Bearer key-2"),
+            "tokens": [("access-token", "key-3")],
+        },
+    )
+
+    assert line["sort"] == ["first_name", "asc"]
+    assert line["fields"] == ["q", 10]
+    assert line["point"] == [1, 2]
+    assert line["headers"] == [["x-api-key", REDACTED], ["Accept", "application/json"]]
+    assert line["auth"] == ["Authorization", REDACTED]
+    assert line["tokens"] == [["access-token", REDACTED]]
+    assert "key-" not in text
+
+
+@pytest.mark.parametrize(
+    ("message", "args", "expected"),
+    [
+        ("Headers %s", ({"X-API-Key": "key-1"},), f"Headers {{'X-API-Key': '{REDACTED}'}}"),
+        ("Login %(user)s %(token)s", ({"user": "u", "token": "key-1"},), f"Login u {REDACTED}"),
+        (
+            "Updated %s",
+            (ClientModel(first_name="Jane", email=EMAIL),),
+            f"Updated {{'first_name': '{REDACTED}', 'email': '{MASKED}'}}",
+        ),
+        (
+            "Sent %s to %s",
+            ([("x-api-key", "key-1")], EMAIL),
+            f"Sent [['x-api-key', '{REDACTED}']] to {MASKED}",
+        ),
+        ("took %d ns for %s", (123456789, "c-1"), "took 123456789 ns for c-1"),
+        ("Failed: %s", (ValueError("timeout"),), "Failed: timeout"),
+    ],
+    ids=["positional-dict", "named-mapping", "model", "header-list", "numbers", "exception"],
+)
+def test_message_arguments_are_redacted_by_key(
+    capsys: pytest.CaptureFixture[str], message: str, args: tuple[object, ...], expected: str
+) -> None:
+    configure_logging("INFO", redaction())
+
+    logging.getLogger("app.example").info(message, *args)
+
+    [(text, line)] = written(capsys)
+    assert line["event"] == expected
+    assert "key-1" not in text
+    assert "Jane" not in text
 
 
 def test_a_dict_message_is_redacted_by_key(capsys: pytest.CaptureFixture[str]) -> None:
