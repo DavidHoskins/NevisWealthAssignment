@@ -165,8 +165,8 @@ unexpected state stops startup with a clear error (exit non-zero).
 | # | Resource | Missing → | Exists → | Unexpected state → fail |
 |---|---|---|---|---|
 | 1 | OpenSearch reachable (in deployment: over TLS verified against our CA, with the app user), cluster `yellow`+ | bounded retry with backoff, then fail | continue | never becomes healthy; TLS or authentication failure (fails immediately, no retry) |
-| 2 | Cluster setting: ML Commons `only_run_on_ml_node=false` | set it | leave as-is | — |
-| 3 | Embedding model (looked up by name; how the configured pretrained version is confirmed is decided in 0016, since ML Commons' `model_version` is its own counter) | register, deploy, poll the tasks | if `DEPLOYED`, use it; if registered but not deployed, deploy | deploy/register task `FAILED`, or timeout |
+| 2 | Cluster setting: ML Commons `only_run_on_ml_node=false` | set it | leave as-is | set to `true` (transient or persistent): fail, the app doesn't overwrite it |
+| 3 | Embedding model, looked up by exact name. It must be `TORCH_SCRIPT` with `model_content_hash_value` equal to `EMBEDDING_MODEL_CONTENT_HASH` (the hash in the pretrained model's `config.json` for `EMBEDDING_MODEL_VERSION`), since ML Commons' `model_version` is its own counter | register (name, version, `TORCH_SCRIPT`), confirm the hash, deploy, polling each task | `DEPLOYED` → use it; `REGISTERED` or `UNDEPLOYED` → deploy; `REGISTERING` or `DEPLOYING` (ML Commons redeploys by itself after a restart) → wait until it settles | register/deploy task `FAILED`, or a timeout; another hash or format; any other state; more than one model with the name |
 | 4 | Ingest pipeline `documents-ingest` | create | check the version tag | version mismatch |
 | 5 | Search pipeline `documents-hybrid` | create | check the version tag | version mismatch |
 | 6 | Indices `*-v1` and their aliases `clients`, `documents`, `client-emails` | create the index from its versioned mapping, then the alias | check that the alias points at the expected version and `_meta.schema_version` matches | version mismatch (needs a migration/reindex) |
@@ -190,7 +190,9 @@ unexpected state stops startup with a clear error (exit non-zero).
 - **Concurrent starts:** creates are written so that "already exists"
   responses are fine. An index-create race is resolved by re-reading and
   checking the version. Registering the model twice in a race is possible
-  with several replicas. The assignment runs one replica; for production,
+  with several replicas; it leaves two models with the name, and the next
+  start fails until one is deleted (decided in 0016). The assignment runs
+  one replica; for production,
   the model and pipelines would be provisioned before deploying, and the
   check would simply pass.
 - **The model ID stays internal.** The ingest pipeline refers to the model,
@@ -958,7 +960,7 @@ which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
 | `make certs` | **Deployment:** create the CA plus node and admin TLS certificates in `certs/`, with openssl in a container (won't overwrite) |
 | `make deploy-env` | **Deployment:** generate OpenSearch passwords and `internal_users.yml` with bcrypt hashes (won't overwrite) |
 | `make test-deploy-smoke` | Bring up the deployment configuration (security on) locally and run the security checks (8.5) |
-| `make up` / `make down` | Build `api` and start the stack (opensearch, ollama, api), waiting until it's healthy / stop it |
+| `make up` / `make down` | Build `api`, recreate its container and start the stack (opensearch, ollama, api), waiting until opensearch and ollama are healthy / stop it |
 | `make clean` | `docker compose down -v`: **wipes all data and models** (the development reset, section 1.2) |
 | `make logs`, `make ps` | Follow logs; show service status |
 | `make test-unit` | Unit tests (`tools` container, no services needed) |
@@ -1000,7 +1002,8 @@ All runtime settings are environment variables, loaded and validated by
 | `OPENSEARCH_STARTUP_TIMEOUT_SECONDS` | `120` | Longest wait for cluster health at startup |
 | `EMBEDDING_MODEL_NAME` | `huggingface/sentence-transformers/all-MiniLM-L6-v2` | Pretrained model registered in ML Commons |
 | `EMBEDDING_MODEL_VERSION` | `1.0.2` | Version in the pretrained list (registered as `TORCH_SCRIPT`) |
-| `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` | `300` | Longest wait for model register/deploy tasks |
+| `EMBEDDING_MODEL_CONTENT_HASH` | `25e2858993cd477936f24e412a508b005aa6b59a308301cc69690e4b90cab439` | SHA-256 of the pretrained model for `EMBEDDING_MODEL_VERSION` (`TORCH_SCRIPT`), from its `config.json`; confirms a found model is that version |
+| `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` | `300` | Longest wait for each model register/deploy task |
 | `OLLAMA_URL` | `http://ollama:11434` | Ollama endpoint |
 | `SUMMARY_MODEL` | `qwen2.5:1.5b` | Ollama model for summaries |
 | `SUMMARY_MODEL_PULL_TIMEOUT_SECONDS` | `900` | Longest wait for the model download at startup |
@@ -1391,6 +1394,9 @@ test-deploy-smoke` passing before deployment.
   the fixes tried in 0022 did either. LLM query expansion is the next
   candidate (0023, with document search). Notes in
   `meta/notes/2026-12-06-0022-brief-address-proof-example.md`.
+- For a few seconds after OpenSearch restarts, ML Commons reports the model
+  `DEPLOYED` before it redeploys it; the startup check accepts it, and an
+  embedding request in that window fails with `503`.
 - A stray email reservation needs a manual fix (3.4).
 - Python 3.12, held back by opensearch-py (6.3).
 

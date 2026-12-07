@@ -422,16 +422,16 @@ git status --porcelain
 
 #### Automated Verification (agent runs, results recorded):
 
-- [ ] Before: the running container's image isn't the new image, and the
+- [x] Before: the running container's image isn't the new image, and the
       probe file is missing from it (or the deviation is recorded).
-- [ ] After: the container's image equals the tagged image and `cat`
+- [x] After: the container's image equals the tagged image and `cat`
       prints the new timestamp. `opensearch` and `ollama` keep the same
       container IDs and `StartedAt` as before the run.
-- [ ] After removing the probe, `make up` recreates the api again and the
+- [x] After removing the probe, `make up` recreates the api again and the
       file is gone.
-- [ ] From a stopped stack (`make down`), `make up` exits 0 with all three
+- [x] From a stopped stack (`make down`), `make up` exits 0 with all three
       services `running`.
-- [ ] `git status --porcelain` shows no `app/stale_probe.txt`.
+- [x] `git status --porcelain` shows no `app/stale_probe.txt`.
 
 ---
 
@@ -680,12 +680,12 @@ Expected:
 
 #### Automated Verification:
 
-- [ ] The red runs above are recorded with their output and exit codes.
-- [ ] `git status --porcelain app/` is empty (no production code yet).
+- [x] The red runs above are recorded with their output and exit codes.
+- [x] `git status --porcelain app/` is empty (no production code yet).
 
 #### Before state for Phase 4 (agent runs, records)
 
-- [ ] Phase 4's commands, run now: the `api` log has no `setting` or
+- [x] Phase 4's commands, run now: the `api` log has no `setting` or
       `Embedding model` line, and the wrong-hash override leaves the `api`
       running.
 
@@ -797,12 +797,12 @@ container, so code changes take effect.
 
 #### Automated Verification:
 
-- [ ] `make test-unit` passes (exit 0).
-- [ ] `make check` passes: lint, strict mypy, unit and component tests,
+- [x] `make test-unit` passes (exit 0).
+- [x] `make check` passes: lint, strict mypy, unit and component tests,
       coverage at least 90% (exit 0).
-- [ ] `make test-integration` passes: the two new tests and the three
+- [x] `make test-integration` passes: the two new tests and the three
       existing ones (exit 0). AC1, AC2.
-- [ ] `grep -n "decided in 0016" meta/research/2026-12-01-search-api-architecture.md`
+- [x] `grep -n "decided in 0016" meta/research/2026-12-01-search-api-architecture.md`
       finds only the "Concurrent starts" line, not row 3. AC7.
 
 ---
@@ -863,19 +863,19 @@ changed to `1.0.1` with its hash, against a cluster that holds 1.0.2.
 
 #### Automated Verification (agent runs, results recorded):
 
-- [ ] Before (Phase 2): `make up` exits 0, the api log has no step 2 or
+- [x] Before (Phase 2): `make up` exits 0, the api log has no step 2 or
       step 3 line, and with the wrong-hash override the api is still
       `running`.
-- [ ] After: `make up` exits 0; the api log shows the cluster `green`, the
+- [x] After: `make up` exits 0; the api log shows the cluster `green`, the
       setting found at `false`, `Embedding model s1MdTKIBsNrceW0Dntz3 is
       deployed` (the 0009 model), and `Startup check passed` before
       `Application startup complete`. Models and tasks unchanged. **AC6.**
-- [ ] After: with the override, the api is `exited` with code 3; the log
+- [x] After: with the override, the api is `exited` with code 3; the log
       shows `StartupCheckError` naming `s1MdTKIBsNrceW0Dntz3`, both hashes
       and `EMBEDDING_MODEL_CONTENT_HASH`, then `Application startup failed`.
-- [ ] After: the final `make up` brings the api back to `running` with the
+- [x] After: the final `make up` brings the api back to `running` with the
       check passed. The dev stack is left that way.
-- [ ] `git status --porcelain` lists only the files in "Desired End State",
+- [x] `git status --porcelain` lists only the files in "Desired End State",
       this plan and the validation file.
 
 #### Manual Verification:

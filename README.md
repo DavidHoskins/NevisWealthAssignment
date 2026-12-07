@@ -52,6 +52,7 @@ The stack is three services:
     make down   # stop; data is kept
     make clean  # stop and delete all data and models
 
+`make up` recreates the api container, so code changes take effect.
 The first `make up` downloads about 4.5 GB of images (about 7 GB on disk).
 The stack needs about 6 GB of Docker memory.
 
@@ -74,11 +75,28 @@ one, set it in `.env` and run `make up`. An invalid value stops the api;
 
 ## Startup check
 
-Before it serves, the api checks the services it depends on. For now it
-waits up to `OPENSEARCH_STARTUP_TIMEOUT_SECONDS` for OpenSearch to report
-`yellow` or `green`, logging each attempt, and stops if it doesn't. Only
-connection errors and HTTP 5xx are retried; any other HTTP error stops it at
-once.
+Before it serves, the api checks the services it depends on, in order:
+
+1. It waits up to `OPENSEARCH_STARTUP_TIMEOUT_SECONDS` for OpenSearch to
+   report `yellow` or `green`, logging each attempt, and stops if it
+   doesn't. Only connection errors and HTTP 5xx are retried; any other HTTP
+   error stops it at once.
+2. It sets the cluster setting `plugins.ml_commons.only_run_on_ml_node` to
+   `false` if it's missing, and stops if someone set it to `true`.
+3. It finds the embedding model by `EMBEDDING_MODEL_NAME`, and registers
+   and deploys it if needed (about 40 s and a 90 MB download on first
+   start; `make logs` shows each task). It confirms the model is the
+   configured version by `EMBEDDING_MODEL_CONTENT_HASH`. It stops on a
+   failed task, a timeout (`EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` per
+   task), a wrong hash or format, or two models with the name. After an
+   OpenSearch restart, ML Commons redeploys the model by itself and the api
+   waits for it.
+
+To change the embedding model, change `EMBEDDING_MODEL_NAME`,
+`EMBEDDING_MODEL_VERSION` and `EMBEDDING_MODEL_CONTENT_HASH` together (the
+hash is in the model's `config.json` in the OpenSearch pretrained model
+list), then run `make clean`.
+
 `make up` waits for `opensearch` and `ollama` to be healthy, but the `api`
 has no health check yet, so it returns once the `api` container is running,
 before the check finishes. On first start, watch `make logs` for `Startup
