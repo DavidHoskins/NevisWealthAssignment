@@ -417,7 +417,8 @@ Routine decisions in these sketches:
 - **The `output` and `logs` fixtures move** from `test_request_id.py` to
   `tests/component/conftest.py`, with the `Lines` alias. `logs` requests
   `isolated_logging` itself. `test_request_id.py` imports `Lines` and is
-  otherwise unchanged.
+  otherwise unchanged. (In the end its `request_lines` helper also changed;
+  see the validation record's Phase 2 deviation.)
 
 The sketches fix the behaviour. Names, wording and code may change if the
 tests stay as planned.

@@ -478,3 +478,24 @@ Required test coverage of 90.0% reached. Total coverage: 100.00%
 ===================== 474 passed, 41 deselected in 20.30s ======================
 (exit 0)
 ```
+
+## Review round 1 fixes
+
+`test_an_unhandled_error_still_gets_the_id_and_a_request_line` now uses the
+shared `client` fixture, without `raise_app_exceptions=False`, so an
+exception that propagates again fails it. The rest are documentation fixes.
+
+```
+$ docker compose run --rm tools pytest tests/component/test_request_id.py -q -p no:cacheprovider 2>&1 | grep -E 'passed|failed|^FAILED|^E '
+27 passed in 1.00s
+(exit 0)
+
+$ make check 2>&1 | grep -E 'All checks|formatted|Success|Found|TOTAL|Required|passed|failed|Error|^FAILED'
+All checks passed!
+49 files already formatted
+Success: no issues found in 49 source files
+TOTAL     719      0    166      0   100%
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 474 passed, 41 deselected in 23.35s ======================
+(exit 0)
+```

@@ -155,11 +155,9 @@ async def test_error_responses_carry_the_id(
 
 
 async def test_an_unhandled_error_still_gets_the_id_and_a_request_line(
-    app: FastAPI, logs: Lines, raise_route: str
+    client: httpx.AsyncClient, logs: Lines, raise_route: str
 ) -> None:
-    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.get(raise_route)
+    response = await client.get(raise_route)
 
     assert response.status_code == 500
     [handled] = request_lines(logs())

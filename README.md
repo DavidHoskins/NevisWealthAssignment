@@ -170,7 +170,7 @@ Every error is returned as `application/problem+json` (RFC 9457), with
 {"type": "about:blank", "title": "Not Found", "status": 404, "detail": "Not Found"}
 ```
 
-Some status codes differ from FastAPI's defaults:
+The status for each kind of error:
 
 | Situation | Status |
 |---|---|
@@ -180,15 +180,20 @@ Some status codes differ from FastAPI's defaults:
 | An unknown path; a wrong method | `404`; `405` with `Allow` |
 | An unexpected error | `500`, with a generic detail |
 
+`400` and `415` replace FastAPI's `422`, and `415` wins over `400`. The
+`415` detail names only `application/json`, though `application/*+json` is
+accepted too.
+
 Error bodies never echo submitted values, exception text or stack traces.
 A `422`'s `loc` names the field, and an unknown field by the name it was
 sent with.
 
-A `500` is logged once, as `Unhandled error`, with its traceback in
+An unexpected error is logged once, as `Unhandled error`, with its traceback in
 `exception` and the request's `request_id`. The response's `X-Request-ID`
 header finds that line.
 
-`/docs` shows the `400`, `415` and `422` responses of each route.
+`/docs` shows the `422` of each route that takes input, and the `400` and
+`415` of each route with a JSON body.
 
 ## Startup check
 

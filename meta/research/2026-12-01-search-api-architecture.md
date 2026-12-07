@@ -763,10 +763,12 @@ follow standard HTTP meaning, and **the README documents it**:
 | A dependency can't be reached / returns an error / times out | — | `503` / `502` / `504` |
 | Unexpected error | `500` | `500`; no internal details in the body, full details in the logs |
 
-FastAPI 0.165 itself returns `422`, with the body echoed in `input`, for
-malformed JSON and for a body that isn't JSON. The handlers in
-`app/api/errors.py` map them to `400` and `415`, and `415` takes
-precedence.
+FastAPI 0.165 itself returns `422` for both: a `json_invalid` error for
+malformed JSON, and, for a body that isn't JSON, a model error that echoes
+the raw body in `input`. Neither is a validation failure of a JSON body, so
+the handlers in `app/api/errors.py` map them to `400` and `415`, and `415`
+takes precedence. The `415` detail and its OpenAPI description name only
+`application/json`, though `application/*+json` is accepted too.
 
 ### 5.4 Error format: RFC 9457 problem details
 
@@ -1082,11 +1084,11 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
   Starlette's `ServerErrorMiddleware`. It is held in a `contextvars`
   variable, `REQUEST_ID`, and a handler filter that runs before redaction
   copies it into each record as `request_id`, so it goes through the
-  patterns like any context string. An unhandled exception is logged by
-  the middleware, at `ERROR` as `Unhandled error`, with its traceback and
-  the request ID. Once the `500` has been sent, it isn't re-raised, so
-  uvicorn writes no `Exception in ASGI application` line. If no response
-  was sent, it propagates to the server.
+  patterns like any context string. Once a response has started, an
+  unhandled exception is logged by the middleware, at `ERROR` as
+  `Unhandled error`, with its traceback and the request ID, and isn't
+  re-raised, so uvicorn writes no `Exception in ASGI application` line. If
+  nothing was sent, it isn't logged there and propagates to the server.
 - **Request log line:** uvicorn's access log is off, because it writes the
   query string (`?q=…`), and names in it don't match any pattern.
   `configure_logging` turns it off as uvicorn's `--no-access-log` does (no
@@ -1241,7 +1243,7 @@ Four suites, all run in containers through `make` (section 6.6):
 ### 7.2 Component tests (HTTP contract)
 
 - Every status code in 5.3, with an `application/problem+json` body:
-  - `400` for malformed JSON, `415` for a non-JSON `Content-Type`
+  - `400` for malformed JSON, `415` for a non-JSON or missing `Content-Type`
   - `422` with the `errors` array
   - `404` for a non-UUID or unknown client ID
   - `409` with a generic message (no email, no ID)
