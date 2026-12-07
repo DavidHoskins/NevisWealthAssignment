@@ -279,8 +279,10 @@ Review 1 found that the test never showed the garden notes could be found,
 so "the bill alone" at 0.35 would pass even if they were never searchable.
 A fourth check was added: the same `hybrid` query at
 `BELOW_THE_GARDEN_NOTES = -0.5` (Lucene 0.25, far below the garden notes'
-0.0072) returns both documents. The dev stack was stopped before the
-`nevis-test` runs.
+0.0072) returns both documents. The line numbers (91, 100) and the
+SHA-256 (`cc2d2cd6…`) in Phases 1 to 3 are for the file before this fix
+(commit `f620b4c`); the alias guard is now line 92 and the second check
+line 101. The dev stack was stopped before the `nevis-test` runs.
 
 ```
 $ docker compose ps --format "{{.Service}} {{.Status}}"; echo "(ps end)"

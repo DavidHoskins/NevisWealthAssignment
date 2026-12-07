@@ -3,10 +3,23 @@ date: "2026-12-07T22:00:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0021"
-status: approved
+status: complete
 ---
 
 # 0021: Radial Search Integration Test Implementation Plan
+
+## Changes After Review
+
+Review 1 added a fourth check, after the three described below: the same
+`hybrid` query at `BELOW_THE_GARDEN_NOTES = -0.5` cosine (Lucene 0.25, far
+below both documents) returns both, the bill and the garden notes. Since
+the lexical side returns nothing, this shows the neural side reaches the
+garden notes, so their absence at 0.35 comes from the threshold. It also
+puts the "far below" half of acceptance criterion 2 in the test itself.
+The "Round 1 fixes" section of
+`meta/validations/2026-12-07-0021-radial-search-integration-test.md`
+records it, with a mutant that saves no garden notes and fails on the new
+check.
 
 ## Overview
 
@@ -424,7 +437,7 @@ committed yet, so `git diff` can't show it).
 | Criterion | Tests and checks |
 |---|---|
 | AC1: passes in `make test-integration` | Phase 2 green run |
-| AC2: fails if the threshold is far above or below 0012's similarities | Phase 3 runs at 0.9 and −0.5; the test's own third check (0.60 → nothing) |
+| AC2: fails if the threshold is far above or below 0012's similarities | Phase 3 runs at 0.9 and −0.5; the test's own third check (0.60 → nothing); the fourth check (−0.5 → both documents, added after review 1), shown by the Round 1 no-garden mutant |
 | AC3: design 7.3 names the test | Phase 2 change 1 |
 | Req: startup check on `nevis-test`, two documents through `documents` | the test's set-up and alias guard |
 | Req: `multi_match` alone returns nothing | first check |
