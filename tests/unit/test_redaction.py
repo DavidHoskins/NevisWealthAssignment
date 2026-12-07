@@ -13,6 +13,7 @@ from pydantic import BaseModel, SecretStr
 from app.config import DEFAULT_REDACT_FIELDS, Settings
 from app.logging.redaction import RedactionFilter, Strategy
 from app.logging.setup import configure_logging
+from tests.conftest import TEST_API_KEYS
 
 pytestmark = pytest.mark.usefixtures("isolated_logging")
 
@@ -579,8 +580,7 @@ def test_an_api_key_or_credential_is_never_shown(
 def test_the_configured_api_keys_never_reach_a_log_line(
     environment: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    keys = ("key-one-7f3a", "key-two-7f3a")
-    monkeypatch.setenv("API_KEYS", ",".join(keys))
+    monkeypatch.setenv("API_KEYS", ",".join(TEST_API_KEYS))
     settings = Settings()
     configure_logging("INFO", redaction({}))
     logger = logging.getLogger("app.example")
@@ -588,13 +588,13 @@ def test_the_configured_api_keys_never_reach_a_log_line(
     logger.info("Settings %s", settings)
     logger.info("Settings", extra={"settings": settings})
     logger.info(f"Settings {settings!r}")
-    logger.info("Request", extra={"headers": {"X-API-Key": keys[0]}})
-    logger.info("Request", extra={"raw_headers": [(b"x-api-key", keys[0].encode())]})
+    logger.info("Request", extra={"headers": {"X-API-Key": TEST_API_KEYS[0]}})
+    logger.info("Request", extra={"raw_headers": [(b"x-api-key", TEST_API_KEYS[0].encode())]})
 
     lines = written(capsys)
     assert len(lines) == 5
     for text, _ in lines:
-        assert all(key not in text for key in keys)
+        assert all(key not in text for key in TEST_API_KEYS)
     assert lines[1][1]["settings"]["api_keys"] == REDACTED
 
 

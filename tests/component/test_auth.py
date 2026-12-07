@@ -9,10 +9,10 @@ from app.api.errors import PROBLEM_JSON
 from app.config import Settings
 from app.main import create_app
 from tests.component.conftest import Lines
+from tests.conftest import TEST_API_KEYS as KEYS
 
 pytestmark = pytest.mark.usefixtures("isolated_logging")
 
-KEYS = ("key-one-7f3a", "key-two-7f3a")
 BUSINESS = ["/test/business", "/test/business-query", "/test/business-body"]
 
 

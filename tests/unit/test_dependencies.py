@@ -5,8 +5,7 @@ from fastapi import HTTPException
 
 from app.api.dependencies import require_api_key
 from app.config import Settings
-
-KEYS = ("key-one-7f3a", "key-two-7f3a")
+from tests.conftest import TEST_API_KEYS as KEYS
 
 
 @pytest.fixture

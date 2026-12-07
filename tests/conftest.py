@@ -11,6 +11,7 @@ from app.config import Settings
 
 TESTS_DIR = Path(__file__).parent
 TEST_API_KEY = "test-key-7f3a"
+TEST_API_KEYS = ("key-one-7f3a", "key-two-7f3a")
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
