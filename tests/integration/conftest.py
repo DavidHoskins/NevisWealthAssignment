@@ -31,3 +31,20 @@ async def without_the_pipelines(opensearch: AsyncOpenSearch) -> None:
     ):
         with contextlib.suppress(NotFoundError):
             await delete(id=name)
+
+
+@pytest.fixture
+async def without_the_indices(opensearch: AsyncOpenSearch) -> None:
+    for index in ("documents-v1", "client-emails-v1"):
+        with contextlib.suppress(NotFoundError):
+            await opensearch.indices.delete(index=index)
+
+
+@pytest.fixture
+async def without_the_auto_create_setting(opensearch: AsyncOpenSearch) -> None:
+    await opensearch.cluster.put_settings(
+        body={
+            "persistent": {"action.auto_create_index": None},
+            "transient": {"action.auto_create_index": None},
+        }
+    )

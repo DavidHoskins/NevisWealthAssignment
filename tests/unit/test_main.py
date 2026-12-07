@@ -102,7 +102,9 @@ async def test_create_app_runs_the_default_steps(settings: Settings, cluster: Fa
     await start_and_stop(main.create_app(settings))
 
     assert cluster.calls == 1
-    assert cluster.settings_writes == []
+    assert cluster.settings_writes == [
+        {"persistent": {"action.auto_create_index": "-client-emails*,-documents*,+*"}}
+    ]
     assert cluster.ml.registered == []
     assert cluster.ml.deployed == []
     assert cluster.ingest.writes == [
@@ -110,4 +112,8 @@ async def test_create_app_runs_the_default_steps(settings: Settings, cluster: Fa
     ]
     assert cluster.search_pipeline.writes == [
         (SEARCH_PIPELINE.name, SEARCH_PIPELINE.definition(DEPLOYED_MODEL_ID))
+    ]
+    assert [(name, body["aliases"]) for name, body in cluster.indices.created] == [
+        ("client-emails-v1", {"client-emails": {}}),
+        ("documents-v1", {"documents": {}}),
     ]

@@ -3,7 +3,7 @@ import copy
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from opensearchpy import AsyncOpenSearch, NotFoundError
+from opensearchpy import AsyncOpenSearch, NotFoundError, RequestError
 
 from app.bootstrap.checks import ML_NODE_SETTING
 
@@ -145,6 +145,44 @@ class FakePipelines(FakeApi):
         return {"acknowledged": True}
 
 
+class FakeIndices(FakeApi):
+    def __init__(self, errors: dict[str, BaseException]) -> None:
+        super().__init__(errors)
+        self.indices: dict[str, dict[str, Any]] = {}
+        self.reads: list[str] = []
+        self.created: list[tuple[str, dict[str, Any]]] = []
+        self.created_elsewhere: dict[str, dict[str, Any]] = {}
+
+    def add(self, index: str, body: dict[str, Any]) -> None:
+        self.indices[index] = {
+            "aliases": copy.deepcopy(body.get("aliases", {})),
+            "mappings": copy.deepcopy(body.get("mappings", {})),
+            "settings": copy.deepcopy(body.get("settings", {})),
+        }
+
+    async def get(self, *, index: str, **_: object) -> dict[str, Any]:
+        self.fail_if_set("indices.get")
+        self.reads.append(index)
+        found = {
+            name: copy.deepcopy(body)
+            for name, body in self.indices.items()
+            if name == index or index in body["aliases"]
+        }
+        if not found:
+            raise NotFoundError(404, "index_not_found_exception", {})
+        return found
+
+    async def create(self, *, index: str, body: dict[str, Any], **_: object) -> dict[str, Any]:
+        self.fail_if_set("indices.create")
+        if index in self.created_elsewhere:
+            self.add(index, self.created_elsewhere[index])
+        if index in self.indices:
+            raise RequestError(400, "resource_already_exists_exception", {})
+        self.created.append((index, copy.deepcopy(body)))
+        self.add(index, body)
+        return {"acknowledged": True, "shards_acknowledged": True, "index": index}
+
+
 class FakeCluster(FakeApi):
     def __init__(self, client: AsyncOpenSearch, replies: Sequence[object]) -> None:
         super().__init__({})
@@ -161,6 +199,7 @@ class FakeCluster(FakeApi):
         self.search_pipeline = FakePipelines(
             self.errors, "search_pipeline.get", "search_pipeline.put"
         )
+        self.indices = FakeIndices(self.errors)
 
     @property
     def calls(self) -> int:
