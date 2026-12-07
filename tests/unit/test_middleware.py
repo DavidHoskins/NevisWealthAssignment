@@ -1,0 +1,76 @@
+import logging
+
+import pytest
+from starlette.types import Message, Receive, Scope, Send
+
+from app.api.middleware import RequestIdMiddleware
+from app.logging.setup import REQUEST_ID
+
+pytestmark = pytest.mark.usefixtures("isolated_logging")
+
+
+def http_scope() -> Scope:
+    return {"type": "http", "method": "GET", "path": "/x", "headers": []}
+
+
+async def receive() -> Message:
+    return {"type": "http.request", "body": b"", "more_body": False}
+
+
+async def test_other_scopes_pass_through(caplog: pytest.LogCaptureFixture) -> None:
+    scope: Scope = {"type": "lifespan"}
+
+    async def send(message: Message) -> None:
+        pass
+
+    seen: list[tuple[Scope, Receive, Send, str | None]] = []
+
+    async def inner(inner_scope: Scope, inner_receive: Receive, inner_send: Send) -> None:
+        seen.append((inner_scope, inner_receive, inner_send, REQUEST_ID.get()))
+
+    with caplog.at_level(logging.DEBUG):
+        await RequestIdMiddleware(inner)(scope, receive, send)
+
+    [(inner_scope, inner_receive, inner_send, request_id)] = seen
+    assert inner_scope is scope
+    assert inner_receive is receive
+    assert inner_send is send
+    assert request_id is None
+    assert [record for record in caplog.records if record.name == "app.api.middleware"] == []
+
+
+async def test_a_request_with_no_response_is_logged_without_a_status(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def send(message: Message) -> None:
+        raise AssertionError("nothing should be sent")
+
+    async def inner(scope: Scope, receive: Receive, send: Send) -> None:
+        raise RuntimeError("client went away")
+
+    with caplog.at_level(logging.INFO), pytest.raises(RuntimeError, match="client went away"):
+        await RequestIdMiddleware(inner)(http_scope(), receive, send)
+
+    [record] = [record for record in caplog.records if record.getMessage() == "Request handled"]
+    assert vars(record)["status"] is None
+    assert REQUEST_ID.get() is None
+
+
+async def test_the_id_replaces_one_set_by_the_app() -> None:
+    sent: list[Message] = []
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    async def inner(scope: Scope, receive: Receive, send: Send) -> None:
+        await send(
+            {"type": "http.response.start", "status": 200, "headers": [(b"x-request-id", b"inner")]}
+        )
+        await send({"type": "http.response.body", "body": b""})
+
+    await RequestIdMiddleware(inner)(http_scope(), receive, send)
+
+    start = sent[0]
+    values = [value for name, value in start["headers"] if name.lower() == b"x-request-id"]
+    assert len(values) == 1
+    assert values[0] != b"inner"

@@ -62,3 +62,26 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
   VM shuts down after 60 s idle (WSL's default `vmIdleTimeout`). The fix
   is `C:\Users\David\.wslconfig` with `[wsl2]` and `vmIdleTimeout=-1`,
   outside the repo; the user has to apply it.
+
+## 0027: Request IDs and the Request Log Line
+
+- Plan approved by the orchestrator, unchanged. The branch is stacked on
+  `base/after-0026` and merges into it, not into `master`.
+- The planning probe found that in FastAPI 0.165, middleware added with
+  `add_middleware` sits inside `ServerErrorMiddleware`, so a `500` had no
+  `X-Request-ID`. An `Api(FastAPI)` subclass wraps the whole built stack
+  instead.
+- uvicorn's access log is turned off in `configure_logging` (no handlers,
+  no propagation on `uvicorn.access`) rather than with `--no-access-log`,
+  so it stays off however uvicorn is started.
+- Two 0026 tests that logged through `uvicorn.access` were moved to other
+  loggers (`uvicorn` and `app.example`).
+- Review: one round, no critical or major. The documentation minors were
+  fixed; the other minors and the suggestions are left as comments.
+- Open: the request line logs a status even if the client disconnected
+  before the response was sent (review minor 4); design 6.5 says `null`.
+- Open: uvicorn's `Exception in ASGI application` line still has a `null`
+  `request_id` until 0028.
+- Process note: the implementing agent ran a few text-editing scripts with
+  Python on the Windows host. Nothing was installed and all tests ran in
+  WSL, but it broke CLAUDE.md rule 5. Later agents are told not to.

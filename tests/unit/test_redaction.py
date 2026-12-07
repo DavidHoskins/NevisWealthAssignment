@@ -480,7 +480,7 @@ def test_stack_info_is_covered(capsys: pytest.CaptureFixture[str]) -> None:
     ("name", "level"),
     [
         ("uvicorn.error", logging.INFO),
-        ("uvicorn.access", logging.INFO),
+        ("uvicorn", logging.INFO),
         ("httpx", logging.WARNING),
         ("opensearch", logging.WARNING),
     ],
@@ -498,12 +498,12 @@ def test_a_third_party_record_is_redacted(
     assert "jane.doe" not in text
 
 
-def test_an_encoded_email_on_the_access_line_is_masked(
+def test_an_encoded_email_in_a_request_line_is_masked(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     configure_logging("INFO", redaction())
 
-    logging.getLogger("uvicorn.access").info(
+    logging.getLogger("app.example").info(
         '%s - "%s %s HTTP/%s" %d',
         "172.20.0.1:46522",
         "GET",
