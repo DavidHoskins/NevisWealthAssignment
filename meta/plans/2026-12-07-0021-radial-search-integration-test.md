@@ -324,13 +324,13 @@ make typecheck
 
 #### Automated Verification
 
-- [ ] `git status --porcelain app/ Makefile docker-compose.yml
+- [x] `git status --porcelain app/ Makefile docker-compose.yml
       docker-compose.test.yml` is empty.
-- [ ] The red run collects one test, which fails at the alias guard with
+- [x] The red run collects one test, which fails at the alias guard with
       `NotFoundError` (404, `documents`); `make` exits 2. The output shows
       no document was written (the failure is before `create`).
-- [ ] `make lint` and `make typecheck` pass.
-- [ ] All outputs are in the validation file.
+- [x] `make lint` and `make typecheck` pass.
+- [x] All outputs are in the validation file.
 
 ---
 
@@ -354,10 +354,10 @@ default threshold (bill alone) and above the bill's similarity (nothing).
 
 #### Automated Verification
 
-- [ ] `make test-integration` passes, exit 0, with
+- [x] `make test-integration` passes, exit 0, with
       `test_radial_search.py` passing among the others.
-- [ ] `make check` passes.
-- [ ] `git status --porcelain` lists only the test file, the design, the
+- [x] `make check` passes.
+- [x] `git status --porcelain` lists only the test file, the design, the
       plan and the validation file.
 
 ---
@@ -390,12 +390,12 @@ committed yet, so `git diff` can't show it).
 
 #### Automated Verification
 
-- [ ] `0.9`: the test fails on the second check (`[] == [<bill id>]`),
+- [x] `0.9`: the test fails on the second check (`[] == [<bill id>]`),
       exit 2.
-- [ ] `-0.5`: the test fails on the second check (`[<bill id>, <garden
+- [x] `-0.5`: the test fails on the second check (`[<bill id>, <garden
       id>] == [<bill id>]`), exit 2.
-- [ ] The repo's test file has the same `sha256sum` before and after.
-- [ ] Each command and its output, with `(exit N)`, is in the validation
+- [x] The repo's test file has the same `sha256sum` before and after.
+- [x] Each command and its output, with `(exit N)`, is in the validation
       file.
 
 #### Manual Verification
