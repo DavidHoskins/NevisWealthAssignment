@@ -73,7 +73,7 @@ delete endpoint, a document can't end up pointing at a missing client
 ## Dependencies
 
 - Blocked by: 0042
-- Blocks: step 4 (search)
+- Blocks: the README pass
 
 ## Assumptions
 

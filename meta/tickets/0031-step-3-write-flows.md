@@ -62,7 +62,7 @@ from 0029 (an allowlist test, API key parsing, a body size limit).
 
 ## Acceptance Criteria
 
-- [ ] Tickets 0032–0043 are done.
+- [ ] Tickets 0032–0044 are done.
 - [ ] After `make up`, `POST /clients` with a key returns `201` and the
       Client; the same email again, in another case, returns `409` with
       no email in the body.
@@ -83,7 +83,7 @@ from 0029 (an allowlist test, API key parsing, a body size limit).
 ## Dependencies
 
 - Blocked by: 0024
-- Blocks: step 4 (search) onwards
+- Blocks: the README pass
 
 ## Assumptions
 
@@ -110,6 +110,7 @@ Child tickets, in order:
 | 0041 | task | Ollama summariser |
 | 0042 | task | Document schemas and repository |
 | 0043 | task | Create document endpoint |
+| 0044 | task | Search endpoint (added by the scope cut) |
 
 ## Drafting Notes
 
@@ -151,7 +152,7 @@ ticket records its own in more detail):
   `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`.
 - **An empty summary is a `502`** (0041): the dependency answered, but not
   with a usable summary. 3.3 said only that it counts as a failure.
-- **`DocumentSummary` waits for step 4**: only search results use it.
+- **`DocumentSummary` waits for 0044**: only search results use it.
 - **Integration tests run the app in-process with its lifespan** against
   `nevis-test`, as 0030's did; the test project still has no `api`
   service.
@@ -160,12 +161,15 @@ ticket records its own in more detail):
   tidies that the PR documents left for a later tidy. 0029's three
   follow-ups go to 0036 with the body limit, since all three guard routes
   with bodies.
+- **Scope cut (2026-12-08):** to finish today, `GET /search` (0044) joins
+  this step, built in lean mode; a README pass follows. Steps 4–6 become
+  future work (design build order).
 - **Out of scope:**
-  - `GET /search`, the query builders, RRF, `DocumentSummary` and 0023
-    (step 4).
-  - The dataset, `make seed` and `make test-eval` (step 5).
+  - 0023, query expansion (was step 4): future work.
+  - The dataset, `make seed`, `make test-eval` and calibration (was step
+    5): future work.
   - Deployment: TLS and credentials in the OpenSearch client factory,
-    `make certs`, `make test-deploy-smoke` (step 6).
+    `make certs`, `make test-deploy-smoke` (was step 6): future work.
   - Automatic cleanup of stray reservations (3.4, option b) and
     asynchronous summaries: future work.
 - The documentation fixes found while drafting this step are in the same

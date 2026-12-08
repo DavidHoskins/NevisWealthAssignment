@@ -1942,10 +1942,10 @@ The build steps, one epic each:
 | 0 | Project scaffolding (0001, done) |
 | 1 | Search engine foundations: questions 1 and 3, the startup check (0011, done) |
 | 2 | API foundations: JSON logs, redaction, request IDs, problem+json errors, API keys, `/health` (0024, built; 0026 and 0028 awaiting the user's review) |
-| 3 | Write flows (0031): spikes on OpenSearch's write answers and Ollama's summary call, then schemas, repositories, `POST /clients`, summaries, `POST /clients/{id}/documents` (3, 5), with the OpenSearch request policy, a request body limit and domain errors. Includes one tidy ticket: split `app/bootstrap/checks.py`, 0020's simplify follow-ups and the test tidies from the 0016–0021 reviews |
-| 4 | Search: 0023 first, then the client and document queries, RRF and `GET /search` (4) |
-| 5 | Synthetic dataset, `make seed`, `make test-eval` and question 2's threshold calibration (7.4) |
-| 6 | Deployment security: OpenSearch security, `make certs`, `make deploy-env`, `make test-deploy-smoke` (8.5) |
+| 3 | Write flows (0031): spikes on OpenSearch's write answers and Ollama's summary call, then schemas, repositories, `POST /clients`, summaries, `POST /clients/{id}/documents` (3, 5), with the OpenSearch request policy, a request body limit and domain errors. Includes one tidy ticket: split `app/bootstrap/checks.py`, 0020's simplify follow-ups and the test tidies from the 0016–0021 reviews. Since the scope cut (2026-12-08) it also holds `GET /search` (0044: the client and document queries and RRF, 4), then a README pass |
+| 4 | Future work (scope cut, 2026-12-08): query expansion (0023) |
+| 5 | Future work (scope cut, 2026-12-08): synthetic dataset, `make seed`, `make test-eval` and question 2's threshold calibration (7.4); the threshold stays 0.35 |
+| 6 | Future work (scope cut, 2026-12-08): deployment security: OpenSearch security, `make certs`, `make deploy-env`, `make test-deploy-smoke` (8.5) |
 
 | # | Question | Resolve by |
 |---|---|---|
