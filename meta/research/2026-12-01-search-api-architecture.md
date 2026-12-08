@@ -920,8 +920,8 @@ always gives the best result 1.0. Without an *absolute* check, a search for
   errors, margins of 0.005 or less). The user set the default to **0.56**.
   The trade-offs: a wrongly generated use matches in full (the gym
   membership scores 1.0 for "proof of address"), "utility bill" no longer
-  reaches the gas bill (0.477, and keywords alone don't return a
-  document), and whether a document is found by its use depends on the
+  reaches the gas bill (0.477; it has no "utility", so no keyword match
+  either), and whether a document is found by its use depends on the
   model naming it. Like 0.45, it is the best value a small set supports,
   not a calibrated constant (notes in
   `meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md`).

@@ -4,7 +4,7 @@ title: "Correct the Document-Search Explanation"
 date: "2026-12-08T23:30:00+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0051"
 tags: [readme, documentation, search]
@@ -13,7 +13,7 @@ tags: [readme, documentation, search]
 # 0055: Correct the Document-Search Explanation
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -71,13 +71,13 @@ What the docs say instead:
 
 ## Acceptance Criteria
 
-- [ ] Each corrected claim names its evidence in the PR doc: the
+- [x] Each corrected claim names its evidence in the PR doc: the
       `queries.py` lines, the data text, and the radial test's keyword
       check.
-- [ ] `grep` finds no "Keywords don't", "keywords alone don't", "returned
+- [x] `grep` finds no "Keywords don't", "keywords alone don't", "returned
       only when" or "counts only if" in the README, the design or the
       note (command, before and after).
-- [ ] `make check` passes (no code change).
+- [x] `make check` passes (no code change).
 
 ## Open Questions
 
