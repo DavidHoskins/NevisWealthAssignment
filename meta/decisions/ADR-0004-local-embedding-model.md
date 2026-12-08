@@ -119,6 +119,12 @@ deployed in ML Commons.
   ML Commons remote model. That is option 4, which this ADR rejected for
   coupling search to Ollama; ADR-0010 accepts that coupling, only when
   `bge-m3` is chosen.
+- 2026-12-08: ADR-0010 withdrawn (0047). The evaluation on 25 documents
+  and 22 queries found bge-m3 worse than MiniLM on every measure, so its
+  code and `EMBEDDING_MODEL` were removed and MiniLM is again the only
+  model, as this decision says. `SEARCH_DOCUMENT_MIN_SIMILARITY` went from
+  0.35 to 0.45, with the uses line on
+  (`meta/notes/2026-12-08-0047-evaluation.md`).
 
 ## References
 

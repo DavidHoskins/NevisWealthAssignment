@@ -1,7 +1,6 @@
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any, ClassVar
 
-from app.bootstrap.embedding import EmbeddingProfile
 from app.bootstrap.versioned import VersionedResource
 
 
@@ -12,22 +11,14 @@ class Pipeline(VersionedResource):
     processors: str
     processor: str
     field: str
-    suffix: str = ""
-
-    @property
-    def id(self) -> str:
-        return f"{self.name}{self.suffix}"
 
     @property
     def label(self) -> str:
-        return f"{self.kind} pipeline {self.id}"
+        return f"{self.kind} pipeline {self.name}"
 
     @property
     def path(self) -> str:
-        return f"_{self.kind}/pipeline/{self.id}"
-
-    def for_profile(self, profile: EmbeddingProfile) -> "Pipeline":
-        return replace(self, suffix=profile.suffix)
+        return f"_{self.kind}/pipeline/{self.name}"
 
     def definition(self, model_id: str) -> dict[str, Any]:
         body = self.template()

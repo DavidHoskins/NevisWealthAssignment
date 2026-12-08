@@ -2,15 +2,30 @@
 adr_id: ADR-0010
 date: "2026-12-08T21:00:00+00:00"
 author: DavidHoskins
-status: accepted
+status: withdrawn
 tags: [search, embeddings, ml, opensearch, ollama]
 ---
 
 # ADR-0010: Selectable Embedding Model; bge-m3 through Ollama as an ML Commons Remote Model
 
 **Date**: 2026-12-08
-**Status**: Accepted
+**Status**: Withdrawn (0047): bge-m3 lost the evaluation and its code was removed
 **Author**: DavidHoskins
+
+## Withdrawn
+
+0047's evaluation compared MiniLM and bge-m3, with and without the uses
+line, on a held-out set of 25 documents and 22 queries. bge-m3 was worse
+on every measure: more errors at its own threshold (250–407 at 0.375,
+against MiniLM's 35–63 at 0.35) and at its best tuned threshold (38–46
+against 28–35), fewer relevant top hits, and twice the search latency. The
+user kept MiniLM as the only model, and 0047 removed the bge-m3 code: the
+`EMBEDDING_MODEL`, `EMBEDDING_OLLAMA_MODEL`,
+`EMBEDDING_MODEL_PULL_TIMEOUT_SECONDS` and
+`SEARCH_DOCUMENT_MIN_SIMILARITY_BGE_M3` settings, the remote model, the
+per-model index and pipelines, the two cluster settings and the `embed`
+network. ADR-0004 stands as it was before this ADR. The text below is the
+decision as 0046 made it. Notes in `meta/notes/2026-12-08-0047-evaluation.md`.
 
 ## Context
 

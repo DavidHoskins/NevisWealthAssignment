@@ -90,7 +90,7 @@ async def test_search_returns_both_kinds_merged(
     assert response.headers["content-type"] == "application/json"
     assert response.json() == [CLIENT_ITEM, DOCUMENT_ITEM]
     assert clients.searches == [("John Doe", 10)]
-    assert documents.searches == [("John Doe", 10, 0.35)]
+    assert documents.searches == [("John Doe", 10, 0.45)]
 
 
 async def test_a_document_item_has_no_content(

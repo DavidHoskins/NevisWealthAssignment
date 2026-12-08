@@ -1,0 +1,29 @@
+services:
+  tools:
+    networks: [search, llm]
+    environment:
+      EVAL_API_URL: http://api:8000
+      EVAL_API_KEY: evaluation-key
+      OPENSEARCH_URL: http://opensearch:9200
+      DOCUMENT_USES_EXPANSION: ${DOCUMENT_USES_EXPANSION:-true}
+
+  api:
+    image: nevis-search-api:eval
+    env_file: !reset []
+    environment:
+      API_KEYS: evaluation-key
+      DOCUMENT_USES_EXPANSION: ${DOCUMENT_USES_EXPANSION:-true}
+    ports: !reset []
+
+  opensearch:
+    ports: !reset []
+
+  ollama:
+    ports: !reset []
+    volumes: !override
+      - eval-ollama-models:/root/.ollama
+
+volumes:
+  eval-ollama-models:
+    external: true
+    name: nevis-test-ollama-models

@@ -62,6 +62,20 @@ models again.
 Run `make build` after changing dependencies: the other targets use the
 existing `dev` image.
 
+### Evaluation
+
+`make eval DOCUMENT_USES_EXPANSION=true RUN=1` starts a fresh, separate
+stack (`nevis-eval`, no ports, sharing `nevis-test-ollama-models`), uploads
+the labelled documents in `data/evaluation/` through the API, and measures
+each query–document cosine, `/search` results, latency and memory. It
+writes `run.json`, `memory.tsv` and `api.log` to
+`meta/evaluation/0047/minilm-uses-<true|false>-run<RUN>/` (set
+`EVAL_RESULTS` to write elsewhere; the defaults overwrite 0047's recorded
+runs), then removes the stack. `make eval-report` prints the tables from
+every run there. The dev stack isn't touched; don't run it alongside
+`make test-integration`. Results and method:
+`meta/notes/2026-12-08-0047-evaluation.md`.
+
 ## Running the stack
 
 The stack is three services:
@@ -70,10 +84,7 @@ The stack is three services:
 |---|---|---|
 | `api` | http://127.0.0.1:8000 (docs at `/docs`) | The search API |
 | `opensearch` | http://127.0.0.1:9200 | Data store and search engine |
-| `ollama` | http://127.0.0.1:11434 | Local LLM for document summaries, and the embedding model with `EMBEDDING_MODEL=bge-m3` |
-
-OpenSearch and Ollama share a network, `embed`, used only when
-`EMBEDDING_MODEL=bge-m3` (see [Configuration](#configuration)).
+| `ollama` | http://127.0.0.1:11434 | Local LLM for document summaries |
 
     make up     # creates .env with a random API key if missing, builds the api image,
                 # starts the stack, waits for opensearch, ollama and the api
@@ -211,24 +222,6 @@ token limit (`index.analyze.max_token_count`, 25000).
 and stores no `uses` field, so no uses chunk is embedded; everything else
 is unchanged. It applies to documents uploaded while it is set, so compare
 the two modes on documents uploaded in each.
-
-Embedding model: `EMBEDDING_MODEL` is `minilm` (the default: MiniLM inside
-OpenSearch) or `bge-m3` (bge-m3 served by Ollama, which OpenSearch calls
-for every chunk saved and every search). Change it in `.env` and run
-`make up`. Each model has its own `documents` index (`documents-v2`,
-`documents-bge-m3-v2`) and pipelines, and the restart moves the
-`documents` alias to the chosen one: documents uploaded under the other
-model stay in its index, aren't searched, and come back when you switch
-back. With `bge-m3`:
-
-- the threshold is `SEARCH_DOCUMENT_MIN_SIMILARITY_BGE_M3` (0.375,
-  uncalibrated) instead of `SEARCH_DOCUMENT_MIN_SIMILARITY` (0.35);
-- the first start pulls `EMBEDDING_OLLAMA_MODEL` (`bge-m3`, 1.16 GB) within
-  `EMBEDDING_MODEL_PULL_TIMEOUT_SECONDS` (900), and Ollama holds about
-  2.3 GiB more while it is loaded;
-- `OLLAMA_URL` must be reachable from OpenSearch too (it is, over the
-  compose network `embed`);
-- if Ollama is down, uploads and searches fail with `503`.
 
 ## Authentication
 
@@ -417,7 +410,8 @@ document, selected by `type`; documents come without `content`.
   title and content words, or by meaning: a document counts only if one of
   its chunks (its content in pieces, plus its uses line) reaches a cosine
   similarity of
-  `SEARCH_DOCUMENT_MIN_SIMILARITY` (0.35, uncalibrated) with `q`.
+  `SEARCH_DOCUMENT_MIN_SIMILARITY` (0.45, set on 0047's small evaluation
+  set) with `q`.
 - Up to `SEARCH_MAX_CLIENTS` (10) clients and `SEARCH_MAX_DOCUMENTS` (10)
   documents are merged by reciprocal rank fusion (`SEARCH_RRF_K`, 60): the
   two lists alternate, a client first on a tie, cut to `SEARCH_MAX_RESULTS`
@@ -497,13 +491,6 @@ Before it serves, the api checks the services it depends on, in order:
    for, for example after switching to an older build, the api stops, and
    the error says what to do. Any other value of either setting stops the
    api, and the error says what to set.
-   With `EMBEDDING_MODEL=bge-m3` it also adds a pattern for exactly
-   `OLLAMA_URL/v1/embeddings` to
-   `plugins.ml_commons.trusted_connector_endpoints_regex` (keeping every
-   entry already there, or the defaults), and sets
-   `plugins.ml_commons.connector.private_ip_enabled` to `true` if it's
-   missing; `false` set by someone else stops the api. Then it pulls
-   `EMBEDDING_OLLAMA_MODEL` into Ollama if it's missing, as step 7 does.
 3. It finds the embedding model by `EMBEDDING_MODEL_NAME`, and registers
    and deploys it if needed (about 40 s and a 90 MB download on first
    start; `make logs` shows each task). It confirms the model is the
@@ -516,13 +503,6 @@ Before it serves, the api checks the services it depends on, in order:
    The errors for two models and for another state give the fix; a failed
    task or a timeout reports what failed. After an OpenSearch restart, ML Commons
    redeploys the model by itself and the api waits for it.
-   With `bge-m3`, the model is `ollama/<EMBEDDING_OLLAMA_MODEL>`, registered
-   as a remote model whose connector posts to Ollama's `/v1/embeddings`. A
-   found model with another connector (URL, model, body or functions)
-   stops the api with the calls that remove it. After deploying, the api
-   embeds one test text and stops unless it gets one 1024-dimension
-   vector, so a network or setting problem shows at start-up, not at the
-   first upload.
 4. It creates the ingest pipeline `documents-ingest` (chunks of 150
    words with 20% overlap, each embedded) if it's missing, with the
    embedding model's ID filled in.
@@ -554,12 +534,6 @@ one restart recreates them.
    clean`, which deletes all data. A stack started before 0045 has
    `documents-v1` and `documents-ingest` version 1 (without the uses line),
    so the api stops at start-up until `make clean`.
-   With `bge-m3`, the pipelines are `documents-ingest-bge-m3` and
-   `documents-hybrid-bge-m3` and the index is `documents-bge-m3-v2`
-   (1024 dimensions), from the same files. If the `documents` alias is on
-   the other model's index of the same version, the api creates this
-   model's index if needed and moves the alias in one request, logging
-   both names.
 7. It checks that Ollama lists `SUMMARY_MODEL`; a name without a tag
    matches `:latest`. If the model is missing, it pulls it (986 MB, about
    90 s here), logging each stage and the progress every 10 s, and checks
@@ -574,9 +548,7 @@ single transient error, such as a `503` or a dropped connection, stops the
 start. Run `make up` again to resume, since every step reads first (with
 one exception during model registration: see design 8.7).
 
-To switch between MiniLM and bge-m3, change `EMBEDDING_MODEL` and run
-`make up` (see [Configuration](#configuration)). To change the pretrained
-model itself, change `EMBEDDING_MODEL_NAME`,
+To change the embedding model, change `EMBEDDING_MODEL_NAME`,
 `EMBEDDING_MODEL_VERSION` and `EMBEDDING_MODEL_CONTENT_HASH` together (the
 hash is in the model's `config.json` in the OpenSearch pretrained model
 list), then run `make clean`.
@@ -614,8 +586,8 @@ twice.
   The uses line (0045) helps only when `qwen2.5:1.5b` names the use: then
   the bill reaches 0.61 for "address proof" and "NevisWealth" still finds
   nothing. **The brief's "address proof" example isn't met reliably:** the
-  model names "proof of address" for the bill only about 4 times in 10.
-  Its limits:
+  model named "proof of address" for the bill 4 times in 10 in the 0045
+  probe, and 6 times in 6 in 0047's evaluation. Its limits:
   - the line is generated, so it can miss the use or be wrong (the probe
     gave a council tax bill "proof of employment"), and the uploader can
     steer it by prompt injection, making a document match searches it
@@ -623,15 +595,11 @@ twice.
   - it costs a second model call per upload: under a second warm for a
     short document, more for long ones, since the model reads the whole
     document again;
-  - **the 0.35 similarity threshold is uncalibrated.** It hasn't been
-    measured on a dataset, so semantic matches can be missed or let in
-    (the probe let a passport in for "proof of address" at 0.35).
-- **bge-m3 is a trial.** `EMBEDDING_MODEL=bge-m3` separated the brief's
-  pairs by only 0.011 in a probe on five documents, and still ranks the
-  passport above the bill for "address proof"; its 0.375 threshold is
-  uncalibrated. With it, every upload and search depends on Ollama, Ollama
-  needs about 2.3 GiB more memory, and documents uploaded under one model
-  aren't searched by the other (no reindex between them).
+  - **the 0.45 similarity threshold rests on a small set.** 0047 chose it
+    on 25 documents and 22 queries, where no threshold separates every
+    pair; at 0.45 the uses line still lets a gym membership in for "proof
+    of address" and misses most address documents other than the bills
+    (`meta/notes/2026-12-08-0047-evaluation.md`).
 - **aiohttp private attribute.** Resending a request on a dropped
   connection is turned off through aiohttp's private
   `ClientSession._retry_connection`, as there is no public setting. A test
@@ -644,16 +612,16 @@ twice.
 ## Future work
 
 - Better semantic matching, beyond the uses line:
-  - choosing between MiniLM and bge-m3 on an evaluation set (ticket
-    0047), and a reindex between their indices when switching;
-  - a threshold calibrated on an evaluation set (below);
+  - a stronger embedding model: bge-m3 through Ollama was tried and lost
+    on our evaluation (ticket 0047);
+  - a threshold calibrated on a larger evaluation set (below);
   - query-time expansion with the LLM (ticket 0023), if search latency
     allows it;
   - a cross-encoder re-rank on a larger model (MiniLM's failed in 0022);
   - a curated synonym list for common phrases ("address proof" → "utility
     bill", "council tax bill").
-- A synthetic dataset, a search evaluation and calibrating the similarity
-  threshold.
+- A synthetic seed dataset and a pass/fail search evaluation, and a larger
+  labelled set than 0047's to calibrate the similarity threshold.
 - Deployment security: OpenSearch security on, TLS, deployment smoke tests.
 - Search highlights and pagination.
 

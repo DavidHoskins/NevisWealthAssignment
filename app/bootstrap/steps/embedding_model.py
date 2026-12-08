@@ -3,19 +3,11 @@ from typing import Any
 
 from app.bootstrap.context import StartupContext
 from app.bootstrap.runner import NotReady, StartupCheckError, poll_until, request
-from app.bootstrap.steps.remote_embedding_model import (
-    check_prediction,
-    connector_differences,
-    embeddings_url,
-    register_body,
-    remote_model_name,
-)
 from app.config import Settings
 
 logger = logging.getLogger(__name__)
 
 MODEL_FORMAT = "TORCH_SCRIPT"
-REMOTE_ALGORITHM = "REMOTE"
 SETTLING_STATES = frozenset({"REGISTERING", "DEPLOYING"})
 DEPLOYABLE_STATES = frozenset({"REGISTERED", "UNDEPLOYED"})
 RUNNING_TASK_STATES = frozenset({"CREATED", "RUNNING"})
@@ -24,8 +16,7 @@ RUNNING_TASK_STATES = frozenset({"CREATED", "RUNNING"})
 async def ensure_embedding_model(context: StartupContext) -> None:
     settings = context.settings
     ml = context.opensearch.plugins.ml
-    remote = settings.embedding_profile.remote
-    name = remote_model_name(settings) if remote else settings.embedding_model_name
+    name = settings.embedding_model_name
     found = await request(
         "search for the embedding model",
         ml.search_models(
@@ -37,14 +28,7 @@ async def ensure_embedding_model(context: StartupContext) -> None:
                         "must_not": [{"exists": {"field": "chunk_number"}}],
                     }
                 },
-                "_source": [
-                    "name",
-                    "model_state",
-                    "model_format",
-                    "model_content_hash_value",
-                    "algorithm",
-                    "connector",
-                ],
+                "_source": ["name", "model_state", "model_format", "model_content_hash_value"],
             }
         ),
     )
@@ -66,22 +50,17 @@ async def ensure_embedding_model(context: StartupContext) -> None:
         if model.get("model_state") in SETTLING_STATES:
             model = await wait_for_model(context, model_id)
     else:
-        model_id = await register_model(context, name)
+        model_id = await register_model(context)
         model = await request(f"read embedding model {model_id}", ml.get_model(model_id=model_id))
-    if remote:
-        confirm_remote_model(settings, model_id, model)
-    else:
-        confirm_model(settings, model_id, model)
+    confirm_model(settings, model_id, model)
     state = model.get("model_state")
     if state in DEPLOYABLE_STATES:
-        await deploy_model(context, model_id, name)
+        await deploy_model(context, model_id)
     elif state != "DEPLOYED":
         raise StartupCheckError(
             f"Embedding model {model_id} is {state}; expected DEPLOYED, REGISTERED or "
             f"UNDEPLOYED. {redeploy_steps(model_id)}"
         )
-    if remote:
-        await check_prediction(context, model_id)
     context.embedding_model_id = model_id
     logger.info("Embedding model %s is deployed", model_id)
 
@@ -111,23 +90,6 @@ def confirm_model(settings: Settings, model_id: str, model: dict[str, Any]) -> N
         )
 
 
-def confirm_remote_model(settings: Settings, model_id: str, model: dict[str, Any]) -> None:
-    name = remote_model_name(settings)
-    remove = f"Remove it with {removal_steps(model_id)}, and restart to register it again."
-    algorithm = model.get("algorithm")
-    if algorithm != REMOTE_ALGORITHM:
-        raise StartupCheckError(
-            f"Embedding model {model_id} ({name}) is a {algorithm} model, expected "
-            f"{REMOTE_ALGORITHM} (a connector to Ollama). {remove}"
-        )
-    differences = connector_differences(settings, model)
-    if differences:
-        raise StartupCheckError(
-            f"Embedding model {model_id} ({name}) has a connector that differs from this "
-            f"build's: {'; '.join(differences)}. {remove}"
-        )
-
-
 async def wait_for_model(context: StartupContext, model_id: str) -> dict[str, Any]:
     async def settled() -> dict[str, Any]:
         model: dict[str, Any] = await context.opensearch.plugins.ml.get_model(model_id=model_id)
@@ -144,7 +106,7 @@ async def wait_for_model(context: StartupContext, model_id: str) -> dict[str, An
     )
 
 
-async def wait_for_task(context: StartupContext, task_id: str, name: str) -> dict[str, Any]:
+async def wait_for_task(context: StartupContext, task_id: str) -> dict[str, Any]:
     async def completed() -> dict[str, Any]:
         task: dict[str, Any] = await context.opensearch.plugins.ml.get_task(task_id=task_id)
         state = task.get("state")
@@ -153,8 +115,8 @@ async def wait_for_task(context: StartupContext, task_id: str, name: str) -> dic
         if state in RUNNING_TASK_STATES:
             raise NotReady(f"task {state}")
         raise StartupCheckError(
-            f"ML Commons {task.get('task_type')} task {task_id} for {name} ended {state}: "
-            f"{task.get('error')}"
+            f"ML Commons {task.get('task_type')} task {task_id} for "
+            f"{context.settings.embedding_model_name} ended {state}: {task.get('error')}"
         )
 
     return await poll_until(
@@ -166,34 +128,34 @@ async def wait_for_task(context: StartupContext, task_id: str, name: str) -> dic
     )
 
 
-async def register_model(context: StartupContext, name: str) -> str:
+async def register_model(context: StartupContext) -> str:
     settings = context.settings
-    if settings.embedding_profile.remote:
-        logger.info("Registering embedding model %s (remote, %s)", name, embeddings_url(settings))
-        body = register_body(settings)
-    else:
-        logger.info(
-            "Registering embedding model %s version %s", name, settings.embedding_model_version
-        )
-        body = {
-            "name": name,
-            "version": settings.embedding_model_version,
-            "model_format": MODEL_FORMAT,
-        }
-    response = await request(
-        "register the embedding model", context.opensearch.plugins.ml.register_model(body=body)
+    logger.info(
+        "Registering embedding model %s version %s",
+        settings.embedding_model_name,
+        settings.embedding_model_version,
     )
-    task = await wait_for_task(context, str(response["task_id"]), name)
+    response = await request(
+        "register the embedding model",
+        context.opensearch.plugins.ml.register_model(
+            body={
+                "name": settings.embedding_model_name,
+                "version": settings.embedding_model_version,
+                "model_format": MODEL_FORMAT,
+            }
+        ),
+    )
+    task = await wait_for_task(context, str(response["task_id"]))
     return str(task["model_id"])
 
 
-async def deploy_model(context: StartupContext, model_id: str, name: str) -> None:
+async def deploy_model(context: StartupContext, model_id: str) -> None:
     logger.info("Deploying embedding model %s", model_id)
     response = await request(
         f"deploy embedding model {model_id}",
         context.opensearch.plugins.ml.deploy_model(model_id=model_id),
     )
-    await wait_for_task(context, str(response["task_id"]), name)
+    await wait_for_task(context, str(response["task_id"]))
     state = (await wait_for_model(context, model_id)).get("model_state")
     if state != "DEPLOYED":
         raise StartupCheckError(
