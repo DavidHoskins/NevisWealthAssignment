@@ -14,7 +14,7 @@ and GNU make.
 | `make` / `make help` | List the targets |
 | `make build` | Build the `dev` and `runtime` images |
 | `make env` | Create `.env` with a random API key (never overwrites) |
-| `make up` | Create `.env` if it is missing (as `make env`), build the `api` image and start the stack, waiting until OpenSearch, Ollama and the api are healthy; the api is healthy once its startup check has passed (see [Health](#health) and [Startup check](#startup-check)) |
+| `make up` | Create `.env` if it is missing (as `make env`), build the `api` image and start the stack, waiting until OpenSearch, Ollama and the api are healthy; the api is healthy once its startup check has passed and both dependencies are up (see [Health](#health) and [Startup check](#startup-check)) |
 | `make down` | Stop the stack, keeping data |
 | `make clean` | Stop the stack and delete all data and models |
 | `make logs` | Follow the service logs |
@@ -227,8 +227,8 @@ An unexpected error is logged once, as `Unhandled error`, with its traceback in
 header finds that line.
 
 `/docs` shows the `422` of each route that takes input, the `400` and
-`415` of each route with a JSON body, and the `401` of each business
-endpoint.
+`415` of each route with a JSON body, the `401` of each business
+endpoint, and the `503` of `/health`.
 
 ## Health
 
@@ -266,7 +266,9 @@ at `DEBUG`, so `make logs` shows only the failing checks.
 
 Known limitation: for a few seconds after OpenSearch restarts, the model
 reads `DEPLOYED` before ML Commons has redeployed it, so `/health` can
-report up then.
+report up then. `make up` can return healthy in that window, and `/health`
+then answers `503` with `opensearch` down (reason `NotReady: embedding
+model DEPLOYING`) for a few seconds while the model is redeployed.
 
 ## Startup check
 

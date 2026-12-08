@@ -728,3 +728,63 @@ it. It is ollama's own check (`ollama list`, timeout 5 s), not the api's;
 the api stayed `healthy` throughout. Because of it, the first after run's
 final `docker compose up -d --wait` failed, and the final step became a
 poll. At the end of the second run, all three services are `healthy`.
+
+## Close-out
+
+After the documentation fixes from review round 1 (README, design 8.7 and
+the build-order table; no code changed):
+
+```
+$ make check
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+58 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 58 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: respx-0.23.1, anyio-4.16.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 600 items / 42 deselected / 558 selected
+
+tests/component/test_app.py ....                                         [  0%]
+tests/component/test_auth.py ..................                          [  3%]
+tests/component/test_errors.py ........................                  [  8%]
+tests/component/test_health.py ...........                               [ 10%]
+tests/component/test_request_id.py ...........................           [ 15%]
+tests/unit/test_asgi.py .......                                          [ 16%]
+tests/unit/test_checks.py .............................................. [ 24%]
+...............................................................          [ 35%]
+tests/unit/test_config.py .............................................. [ 44%]
+.............................................                            [ 52%]
+tests/unit/test_dependencies.py .........                                [ 53%]
+tests/unit/test_errors.py ..............                                 [ 56%]
+tests/unit/test_health.py .....................                          [ 60%]
+tests/unit/test_indices.py .........................                     [ 64%]
+tests/unit/test_logging.py ...................                           [ 67%]
+tests/unit/test_main.py .........                                        [ 69%]
+tests/unit/test_middleware.py .......                                    [ 70%]
+tests/unit/test_ollama.py ........                                       [ 72%]
+tests/unit/test_pipelines.py .........                                   [ 73%]
+tests/unit/test_redaction.py ........................................... [ 81%]
+........................................................................ [ 94%]
+...............                                                          [ 97%]
+tests/unit/test_summary_model.py ................                        [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL     830      0    192      0   100%
+
+21 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 558 passed, 42 deselected in 24.37s ======================
+(exit 0)
+```

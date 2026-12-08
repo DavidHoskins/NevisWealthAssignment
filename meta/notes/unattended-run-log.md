@@ -153,3 +153,57 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
   `meta/prs/0029-api-key-authentication.md`.
 - The user's `.env` was backed up, restored and checked byte-identical with
   `cmp`.
+
+## 0030: Health Endpoint and API Health Check
+
+- Plan approved by the orchestrator, unchanged. The branch is stacked on
+  `base/after-0028` and the ticket is merged into it, not into `master`.
+- Decisions taken for the user:
+  - A `200` from `/health` logs its request line at DEBUG; every other
+    status logs at INFO.
+  - The startup context lives on `app.state.startup`, not in yielded
+    lifespan state, because yielded state doesn't reach in-process tests.
+  - The checks run concurrently, each bounded by
+    `HEALTH_CHECK_TIMEOUT_SECONDS` (default 5).
+  - Compose health check timings: interval 5s, timeout 30s, retries 3,
+    start_period 20m.
+  - Every documented error response is now under
+    `application/problem+json`.
+- Open:
+  - `start_period: 20m` is shorter than the worst-case first start with
+    default timeouts, about 35 min (review minor 1). On a very slow first
+    pull, `make up --wait` could fail while the startup check is still
+    running. Raising it is a one-line config change.
+  - The dependency list is defined twice (`CHECKS` and the `Dependencies`
+    model).
+  - Shared fakes now live in `tests/unit/fakes.py` but are used across test
+    packages.
+  - `/health` makes three outbound calls per request, with no cache or
+    rate limit; acceptable while bound to 127.0.0.1.
+- Review: one round, no critical or major. The documentation minors were
+  fixed; the other minors and the suggestions are left as comments. See
+  `meta/prs/0030-health-endpoint-and-api-health-check.md`.
+- Process note: the close-out agent ran two short text-editing scripts with
+  Python on the Windows host (string replacements in the README, design
+  and epic). Nothing was installed and `make check` ran in WSL, but it
+  broke CLAUDE.md rule 5, as in 0027.
+
+## Step 2 summary — REVIEW
+
+- All six tickets of epic 0024 are built. 0025, 0027, 0029 and 0030 passed
+  review. 0026 and 0028 are unmerged and marked REVIEW (above). Epic 0024
+  is `review`: every acceptance criterion but "Tickets 0025–0030 are done"
+  is met.
+- `master` is at "Complete ticket 0025". The current base is
+  `base/after-0028`, which carries everything (0026 to 0030).
+- Branches to look at:
+  - `ticket/0026-log-redaction`: one open major (card number followed by
+    expiry or CVV).
+  - `ticket/0028-problem-details-errors`: the plan's UTF-8 statement,
+    fixed in the close-out but not re-reviewed.
+  - `base/after-0026`: 0026 plus 0027.
+  - `base/after-0028`: 0026, 0027, 0028, 0029 and 0030.
+- Suggested merge order once the user accepts them: fix or accept 0026 on
+  its branch (and carry the fix up into `base/after-0026` and
+  `base/after-0028`), accept 0028, then merge `base/after-0028` into
+  `master`.

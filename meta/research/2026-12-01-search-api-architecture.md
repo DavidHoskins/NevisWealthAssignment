@@ -1617,7 +1617,9 @@ test-deploy-smoke` passing before deployment.
 - For a few seconds after OpenSearch restarts, ML Commons reports the model
   `DEPLOYED` before it redeploys it; the startup check accepts it,
   `/health` can report up, and an embedding request in that window fails
-  with `503`.
+  with `503`. `make up` can return healthy in that window, and `/health`
+  then answers `503` (reason `NotReady: embedding model DEPLOYING`) for a
+  few seconds while the model is redeployed.
 - A start that searches for the embedding model in the ~2 s after the
   register call, before its document exists (most likely `make up`
   interrupted and run again during the first start), registers it twice; the start after that stops,
@@ -1662,7 +1664,7 @@ The build steps, one epic each:
 |---|---|
 | 0 | Project scaffolding (0001, done) |
 | 1 | Search engine foundations: questions 1 and 3, the startup check (0011, done) |
-| 2 | API foundations: JSON logs, redaction, request IDs, problem+json errors, API keys, `/health` (0024) |
+| 2 | API foundations: JSON logs, redaction, request IDs, problem+json errors, API keys, `/health` (0024, built; 0026 and 0028 awaiting the user's review) |
 | 3 | Write flows: schemas, repositories, `POST /clients`, summaries, `POST /clients/{id}/documents` (3, 5). Includes one tidy ticket: split `app/bootstrap/checks.py`, 0020's simplify follow-ups and the test tidies from the 0016–0021 reviews |
 | 4 | Search: 0023 first, then the client and document queries, RRF and `GET /search` (4) |
 | 5 | Synthetic dataset, `make seed`, `make test-eval` and question 2's threshold calibration (7.4) |
