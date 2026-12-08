@@ -4,7 +4,7 @@ title: "Create Document Endpoint"
 date: "2026-12-08T00:47:40+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0031"
 tags: [fastapi, documents, summaries, services]
@@ -13,7 +13,7 @@ tags: [fastapi, documents, summaries, services]
 # 0043: Create Document Endpoint
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -51,20 +51,26 @@ delete endpoint, a document can't end up pointing at a missing client
 
 ## Acceptance Criteria
 
-- [ ] With the fakes: a non-UUID ID reaches no repository; an unknown
+- [x] With the fakes: a non-UUID ID reaches no repository; an unknown
       client raises not found; a summary failure saves nothing; a save
       failure after a summary raises `503` (unit).
-- [ ] `POST /clients/{id}/documents` returns `201` with every `Document`
+- [x] `POST /clients/{id}/documents` returns `201` with every `Document`
       key; `404`, `422`, `502`, `503` and `504` come back as problem+json
       with no content, title or summary in the body (component).
-- [ ] On `nevis-test`, an in-process app creates a client and a document;
+- [x] On `nevis-test`, an in-process app creates a client and a document;
       the `201` has a non-empty `summary`, and the document is found by a
       search at once (integration).
-- [ ] On `nevis-test`, an app pointed at an unreachable Ollama returns
+- [x] On `nevis-test`, an app pointed at an unreachable Ollama returns
       `503`, and the document isn't stored (integration, 7.3).
 - [ ] After `make up`, a `curl` upload returns `201` with a summary, and
-      `make logs` shows no part of the content.
-- [ ] `make check` and `make test-integration` pass.
+      `make logs` shows no part of the content. Not run (lean mode, the dev
+      stack is shared); it moves to the orchestrator's final pass after the
+      merge. The component tests check the logs for the title, content and
+      summary.
+- [x] `make check` and `make test-integration` pass.
+
+Skipped: the `make up` check above, and the example request and response in
+design 7.2 (Requirements); the README carries the example.
 
 ## Open Questions
 
