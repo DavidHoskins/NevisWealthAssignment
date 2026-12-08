@@ -1033,7 +1033,11 @@ exception's text (0028 review). A dependency error is raised `from` the
 library's exception and logged once by its handler, at `ERROR` as
 `Dependency error`, with `dependency`, `status`, `cause` (`Type: message`
 of the exception it was raised from, or else of the one being handled when
-it was raised; `null` if neither), `reason` and `context`, all through
+it was raised; `null` if neither; an opensearch-py `TransportError` is
+logged as `Type: status_code error` instead, with `error` cut to 100
+characters and `None` unless it is a string, because its text includes
+OpenSearch's reason, which can quote a field's value (0042 review)),
+`reason` and `context`, all through
 redaction. `reason` (optional text) and `fields` (an optional mapping, such
 as `client_id` or `email`) carry what has no exception to chain, such as
 Ollama's `error` or a failed reply check (0041), or the client ID (0040);

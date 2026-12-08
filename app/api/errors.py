@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
+from opensearchpy import TransportError
 from pydantic import BaseModel
 from pydantic.json_schema import models_json_schema
 from starlette.exceptions import HTTPException
@@ -86,6 +87,13 @@ def refusal(status: int) -> Handler:
     return handle
 
 
+def describe(cause: BaseException) -> str:
+    if isinstance(cause, TransportError):
+        error = cause.error[:100] if isinstance(cause.error, str) else None
+        return f"{type(cause).__name__}: {cause.status_code} {error}"
+    return f"{type(cause).__name__}: {cause}"
+
+
 def dependency_error(status: int, detail: str) -> Handler:
     async def handle(request: Request, exc: DependencyError) -> Response:
         cause = exc.__cause__ or exc.__context__
@@ -94,7 +102,7 @@ def dependency_error(status: int, detail: str) -> Handler:
             extra={
                 "dependency": exc.dependency,
                 "status": status,
-                "cause": None if cause is None else f"{type(cause).__name__}: {cause}",
+                "cause": None if cause is None else describe(cause),
                 "reason": exc.reason,
                 "context": exc.fields,
             },

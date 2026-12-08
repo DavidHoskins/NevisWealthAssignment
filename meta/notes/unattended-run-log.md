@@ -617,3 +617,31 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
   after a decimal point kept as a sentence) and round 2's two majors
   (design 3.3's marker claim, the stale plan) were fixed. Round 3's major
   and minors 2–4 were fixed in the close-out, not re-reviewed.
+
+## 0042: Document Schemas and Repository — REVIEW
+
+- Built in lane B (worktree `F:\Nevis-lanes\laneB`), lean mode. The branch
+  is stacked on `base/after-0041`. See
+  `meta/prs/0042-document-schemas-and-repository.md`.
+- **REVIEW, chunk fold kept as a known limitation** (option 1, chosen by
+  the orchestrator): `text_chunking`'s `max_chunk_limit` (100) folds
+  everything past about 12,030 tokens into the last chunk, so dense text
+  (CJK, emoji) at the cap is about 40% invisible to semantic search; BM25
+  still sees it. Design 2.4 and 8.7.
+- `index.analyze.max_token_count` raised to 25000 in the `documents`
+  mapping; startup refuses a cap whose `200 + cap` tokens exceed it.
+- **Existing dev stacks** keep the old 10,000 limit until `make clean`, or
+  the README's `PUT _settings`; until then documents at the cap can't be
+  stored.
+- The content cap is counted on the text as sent and again after NFC.
+- **Blocker found and fixed:** the shared `Dependency error` handler logged
+  an opensearch-py `TransportError` cause through `str()`, which includes
+  OpenSearch's reason and can quote field values. It now logs
+  `Type: status_code error` (`error` cut to 100 characters, `None` unless a
+  string). Fixed test first; not re-reviewed.
+- Probe: lifting the chunk limit (`-1`) took the heap from 49% to 84% on
+  one document, and ML Commons' memory breaker then refused every
+  embedding with `429` for over a minute.
+- Process: the WSL VM idled out twice during the probe, taking the stack
+  down; `make up` restored it.
+- Review: one round, lean; the blocker fixed, the 5 minors left as comments.

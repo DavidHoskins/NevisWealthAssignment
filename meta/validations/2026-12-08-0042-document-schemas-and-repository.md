@@ -959,3 +959,56 @@ $ git -C F:/Nevis-lanes/laneB status --porcelain
 
 Beyond the plan's list: `tests/component/test_body_limit.py` and
 `tests/unit/test_indices.py`, both explained above.
+
+## Review fixes
+
+Review 1's blocker: the `Dependency error` handler logged an opensearch-py
+`TransportError` cause through `str()`, which quotes OpenSearch's root-cause
+reason. New component tests in `tests/component/test_domain_errors.py`
+(`test_an_opensearch_cause_is_logged_without_its_reason_text`, three cases,
+and `test_any_other_cause_is_logged_with_its_text`). Outputs in `$F`
+(`/mnt/c/Users/David/AppData/Local/Temp/claude/s/983809239710/scratchpad/f42`,
+not under `$S`); each file ends with `exit: N`. File 01, a first red run, used an `info`
+with no `root_cause`, which opensearch-py's `__str__` doesn't print, so
+only one case leaked; the fixture now matches OpenSearch's error shape.
+
+`$F/03-red.out` (*trimmed*: the header, progress lines and tracebacks
+are left out)
+
+```
+$ make test-component
+...
+FAILED tests/component/test_domain_errors.py::test_an_opensearch_cause_is_logged_without_its_reason_text[text]
+FAILED tests/component/test_domain_errors.py::test_an_opensearch_cause_is_logged_without_its_reason_text[long]
+FAILED tests/component/test_domain_errors.py::test_an_opensearch_cause_is_logged_without_its_reason_text[object]
+================ 3 failed, 113 passed, 861 deselected in 11.94s ================
+
+make: *** [Makefile:71: test-component] Error 1
+exit: 2
+```
+
+Each failure is `assert not [line for line in lines if "SECRET" in str(line)]`.
+
+After the fix in `app/api/errors.py` (file 04 passed at 99.86%, with the
+non-OpenSearch branch uncovered; the `OSError` test was added for it):
+
+`$F/05-check.out` (*trimmed*: the pytest header and the per-file
+progress lines are left out)
+
+```
+$ make check
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+96 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 96 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+...
+TOTAL    1174      0    226      0   100%
+
+39 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 927 passed, 51 deselected in 52.52s ======================
+exit: 0
+```
