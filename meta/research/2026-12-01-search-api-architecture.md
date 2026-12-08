@@ -247,9 +247,10 @@ unexpected state stops startup with a clear error (exit non-zero).
 
 ### 1.3 Failure handling during requests (ADR-0008)
 
-- If OpenSearch or Ollama is unreachable, times out or errors during a
-  request → `503 Service Unavailable` with a problem-style error body; the
-  error is logged with context; nothing is half saved.
+- If OpenSearch is unreachable, times out or errors during a request →
+  `503 Service Unavailable` with a problem-style error body. For Ollama's
+  summary call, unreachable → `503`, a timeout → `504`, an error → `502`
+  (3.3). The error is logged with context; nothing is half saved.
 - Readiness and health checks report the status of each dependency (exact
   shape in 5.1, within the "brief's structure only" principle).
 
@@ -1665,7 +1666,7 @@ The build steps, one epic each:
 | 0 | Project scaffolding (0001, done) |
 | 1 | Search engine foundations: questions 1 and 3, the startup check (0011, done) |
 | 2 | API foundations: JSON logs, redaction, request IDs, problem+json errors, API keys, `/health` (0024, built; 0026 and 0028 awaiting the user's review) |
-| 3 | Write flows: schemas, repositories, `POST /clients`, summaries, `POST /clients/{id}/documents` (3, 5). Includes one tidy ticket: split `app/bootstrap/checks.py`, 0020's simplify follow-ups and the test tidies from the 0016–0021 reviews |
+| 3 | Write flows (0031): spikes on OpenSearch's write answers and Ollama's summary call, then schemas, repositories, `POST /clients`, summaries, `POST /clients/{id}/documents` (3, 5), with the OpenSearch request policy, a request body limit and domain errors. Includes one tidy ticket: split `app/bootstrap/checks.py`, 0020's simplify follow-ups and the test tidies from the 0016–0021 reviews |
 | 4 | Search: 0023 first, then the client and document queries, RRF and `GET /search` (4) |
 | 5 | Synthetic dataset, `make seed`, `make test-eval` and question 2's threshold calibration (7.4) |
 | 6 | Deployment security: OpenSearch security, `make certs`, `make deploy-env`, `make test-deploy-smoke` (8.5) |
