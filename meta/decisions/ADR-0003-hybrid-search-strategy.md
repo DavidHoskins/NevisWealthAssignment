@@ -102,7 +102,7 @@ both lists are already filtered for relevance.
 
 ### Positive
 
-- Each kind of data is searched in the way that suits it. "NevisWealth" is handled by design; "address proof" isn't: MiniLM doesn't link it to a utility bill, and none of the fixes tried in 0022 did, and 0045's uses line does only about 4 times in 10 (open question 2)
+- Each kind of data is searched in the way that suits it. "NevisWealth" is handled by design; "address proof" isn't: MiniLM doesn't link it to a utility bill, and none of the fixes tried in 0022 did, and 0045's uses line does only when the summary model names the use: for the bill it did about 4 times in 10 in the 0045 probe, 6 of 6 in 0047's evaluation and 2 of 3 in 0050's (and not in 0050's smoke test). Since 0050 each phrase of the line is its own chunk, so a named use scores about 0.95 (open question 2)
 - Relevance, typo handling, embedding and hybrid ranking all come from the engine
 - No hand-maintained synonym lists
 

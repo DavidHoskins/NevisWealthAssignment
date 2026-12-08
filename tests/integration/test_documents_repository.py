@@ -11,7 +11,8 @@ from app.services.errors import DependencyUnavailable
 from tests.integration.helpers import RunSteps
 
 DEFAULT_MAX_CHUNK_LIMIT = 100
-USES = "Proof of payment, record of energy charges"
+USES = "Proof of payment, record of energy charges, proof of address."
+PHRASES = ["Proof of payment", "record of energy charges", "proof of address"]
 
 
 def cjk(length: int) -> str:
@@ -77,11 +78,10 @@ async def test_a_saved_document_has_chunks_and_vectors_and_is_found_at_once(
     assert [hit["_id"] for hit in found["hits"]["hits"]] == [saved.id]
     source = await source_of(opensearch, saved)
     chunks = assert_embedded(source)
-    assert len(chunks) == 2
-    assert chunks[-1] == USES
+    assert chunks == [f"{saved.title}\n\n{saved.content}", *PHRASES]
     sent = saved.model_dump(mode="json")
     assert {name: source[name] for name in sent} == sent
-    assert source["uses"] == USES
+    assert source["uses"] == PHRASES
     assert set(source) == set(sent) | {"uses", "embedding_chunks", "embedding_chunks_vector"}
 
 
@@ -106,7 +106,7 @@ async def test_title_and_content_at_their_maximums_in_one_letter_words_are_store
     await documents.save(saved, USES)
 
     chunks = assert_embedded(await source_of(opensearch, saved))
-    assert len(chunks) == 85
+    assert len(chunks) == 84 + len(PHRASES)
     assert max(len(chunk.split()) for chunk in chunks) <= 150
 
 
@@ -118,7 +118,8 @@ async def test_title_and_content_at_their_maximums_in_cjk_are_stored_with_the_ta
     await documents.save(saved, USES)
 
     chunks = assert_embedded(await source_of(opensearch, saved))
-    assert chunks.pop() == USES
+    assert chunks[-len(PHRASES) :] == PHRASES
+    del chunks[-len(PHRASES) :]
     assert len(chunks) == DEFAULT_MAX_CHUNK_LIMIT, (
         "text_chunking's max_chunk_limit (default 100) folds the tail into the last chunk "
         "(known limitation, design 2.4); a different count means OpenSearch changed"

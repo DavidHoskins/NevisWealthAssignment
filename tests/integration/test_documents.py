@@ -81,7 +81,7 @@ async def found_documents(api: httpx.AsyncClient, q: str) -> list[str]:
     return [item["document"]["id"] for item in response.json() if item["type"] == "document"]
 
 
-async def test_an_uploaded_bill_gets_a_uses_line_embedded_as_its_last_chunk(
+async def test_an_uploaded_bill_gets_its_uses_phrases_embedded_as_its_last_chunks(
     api: httpx.AsyncClient, opensearch: AsyncOpenSearch
 ) -> None:
     client_id = await new_client(api)
@@ -95,13 +95,12 @@ async def test_an_uploaded_bill_gets_a_uses_line_embedded_as_its_last_chunk(
     assert "uses" not in created
     source = (await opensearch.get(index="documents", id=created["id"]))["_source"]
     uses = source["uses"]
-    assert uses.strip() == uses
-    assert uses
-    assert "\n" not in uses
-    assert source["embedding_chunks"][-1] == uses
+    assert 1 <= len(uses) <= 5
+    assert all(phrase and phrase.strip() == phrase for phrase in uses)
+    assert not any("," in phrase or "\n" in phrase for phrase in uses)
+    assert source["embedding_chunks"][-len(uses) :] == uses
     assert len(source["embedding_chunks_vector"]) == len(source["embedding_chunks"])
-    first_phrase = uses.split(",")[0]
-    assert created["id"] in await found_documents(api, first_phrase), uses
+    assert created["id"] in await found_documents(api, uses[0]), uses
     assert await found_documents(api, "NevisWealth") == []
 
 

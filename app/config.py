@@ -137,7 +137,7 @@ class Settings(BaseSettings):
     search_max_documents: PositiveInt = 10
     search_max_results: PositiveInt = 20
     search_rrf_k: PositiveInt = 60
-    search_document_min_similarity: Similarity = 0.45
+    search_document_min_similarity: Similarity = 0.56
     log_level: LogLevel = "INFO"
     log_redact_fields: RedactFields = DEFAULT_REDACT_FIELDS
     log_redact_hmac_key: Annotated[SecretStr | None, BeforeValidator(_blank_as_none)] = Field(

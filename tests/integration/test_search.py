@@ -44,7 +44,7 @@ BILL = Document(
     created_at=datetime(2026, 12, 7, tzinfo=UTC),
     summary="A fixed summary sentence for the test.",
 )
-BILL_USES = "Proof of payment, proof of address, billing information"
+BILL_USES = "Record of payment, proof of address, billing information, utility usage."
 GARDEN = Document(
     id=str(uuid4()),
     client_id=JOHN.id,
@@ -127,7 +127,7 @@ async def test_neviswealth_returns_no_documents(http: httpx.AsyncClient) -> None
     assert ids(items, "document") == []
 
 
-async def test_address_proof_returns_the_bill_through_its_uses_line(
+async def test_address_proof_returns_the_bill_through_one_phrase_of_its_uses_line(
     http: httpx.AsyncClient,
 ) -> None:
     items = await search(http, "address proof")

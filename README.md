@@ -309,8 +309,9 @@ The summary is made during the request, so an upload takes seconds: about
 model's context, plus any wait behind other uploads (Ollama handles one at
 a time). A second, shorter call then asks the same model what the document
 can be used as (a "uses" line such as "proof of payment, proof of address,
-billing information"); it is stored and embedded with the content, but
-not returned. When the line names a use, a search for it can find the
+billing information"). The line is split at its commas into up to 5
+phrases, and each phrase is stored and embedded as its own chunk next to
+the content, but not returned. When a phrase names a use, a search for it can find the
 document even if its text never says so; the model often doesn't name it
 (see [Known limitations](#known-limitations)). `DOCUMENT_USES_EXPANSION`
 turns it off. A client ID that isn't a known client, or isn't a UUID as
@@ -396,10 +397,11 @@ document, selected by `type`; documents come without `content`. See
 - Clients match on name and email (exact, whole words, prefixes, one or two
   typos, the middle of a word) and on description words. Documents match on
   title and content words, or by meaning: a document counts only if one of
-  its chunks (its content in pieces, plus its uses line) reaches a cosine
-  similarity of
-  `SEARCH_DOCUMENT_MIN_SIMILARITY` (0.45, set on 0047's small evaluation
-  set) with `q`.
+  its chunks (its content in pieces, plus one per phrase of its uses line)
+  reaches a cosine similarity of `SEARCH_DOCUMENT_MIN_SIMILARITY` (0.56)
+  with `q`. 0.56 comes from 0050's evaluation of one chunk per uses
+  phrase: the tuned value was 0.564–0.569 in three runs, with a margin of
+  0.005 or less, on a small set (25 documents, 22 queries).
 - Up to `SEARCH_MAX_CLIENTS` (10) clients and `SEARCH_MAX_DOCUMENTS` (10)
   documents are merged by reciprocal rank fusion (`SEARCH_RRF_K`, 60): the
   two lists alternate, a client first on a tie, cut to `SEARCH_MAX_RESULTS`
@@ -417,14 +419,15 @@ three clients and four documents. The clients are John Doe
 description is "Sent a utility bill as proof of her new address". The
 documents are Anika's electricity bill with her name and address, a
 passport scan, a portfolio review and garden notes, from
-`data/evaluation/documents.json`. Every call is in
-`meta/validations/2026-12-08-0049-readme-examples-and-smoke.md`.
+`data/evaluation/documents.json`. The searches were run at the 0.56
+threshold (and gave the same results at 0.45). Every call is in
+`meta/validations/2026-12-08-0050-per-phrase-uses-chunks.md`.
 
     curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=NevisWealth'
 
 ```json
 [
-  {"type": "client", "client": {"id": "16b2161f-…", "first_name": "John", "last_name": "Doe",
+  {"type": "client", "client": {"id": "bb9f6490-…", "first_name": "John", "last_name": "Doe",
     "email": "john.doe@neviswealth.com", "description": "Advisor at Nevis Wealth",
     "social_links": ["https://www.linkedin.com/in/johndoe"]}}
 ]
@@ -436,27 +439,29 @@ The email is split into words, so `neviswealth` matches its domain.
 
 ```json
 [
-  {"type": "client", "client": {"id": "7301811a-…", "first_name": "Mary", "last_name": "Smith",
+  {"type": "client", "client": {"id": "4fedc5ae-…", "first_name": "Mary", "last_name": "Smith",
     "email": "mary.smith@example.com",
     "description": "Sent a utility bill as proof of her new address", "social_links": []}}
 ]
 ```
 
 Mary matches on her description's words. The bill can only match by
-meaning, through the LLM's uses line, so whether it is returned varies
-from upload to upload. Here it wasn't: its line was "Record of payment, proof of
-address, billing information, utility usage.", which reached a cosine of
-0.396, under the 0.45 threshold. See [Known limitations](#known-limitations).
+meaning, through a phrase of the LLM's uses line, so whether it is
+returned varies from upload to upload. Here it wasn't: the model gave the
+bill "Record of electricity usage, billing details, payment method", with
+no "proof of address", and the closest phrase reached a cosine of 0.277.
+When the line does name "proof of address", that phrase alone scores
+0.948 and the bill is returned. See [Known limitations](#known-limitations).
 
     curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=utility%20bill'
 
 ```json
 [
-  {"type": "client", "client": {"id": "7301811a-…", "first_name": "Mary", "last_name": "Smith",
+  {"type": "client", "client": {"id": "4fedc5ae-…", "first_name": "Mary", "last_name": "Smith",
     "email": "mary.smith@example.com",
     "description": "Sent a utility bill as proof of her new address", "social_links": []}},
-  {"type": "document", "document": {"id": "7d5cc989-…", "client_id": "1dc02e83-…",
-    "title": "Electricity bill, March 2026", "created_at": "2026-12-08T18:32:30.671938Z",
+  {"type": "document", "document": {"id": "f374ce11-…", "client_id": "5f58162a-…",
+    "title": "Electricity bill, March 2026", "created_at": "2026-12-08T19:15:35.834817Z",
     "summary": "Ms Anika Patel's electricity bill for March 2026 shows usage of 312 kWh …"}}
 ]
 ```
@@ -470,7 +475,7 @@ title.
 []
 ```
 
-No word matches and no document chunk reaches the 0.45 threshold.
+No word matches and no document chunk reaches the 0.56 threshold.
 
 ## Health
 
@@ -584,7 +589,13 @@ one restart recreates them.
    There are no migrations yet, so in development the fix is `make
    clean`, which deletes all data. A stack started before 0045 has
    `documents-v1` and `documents-ingest` version 1 (without the uses line),
-   so the api stops at start-up until `make clean`.
+   so the api stops at start-up until `make clean`. A stack started before
+   0050 has `documents-ingest` version 2 (the uses line as one chunk), so
+   the api stops too: run `make clean`, so that every document is embedded
+   with one chunk per phrase. `make clean` keeps `.env`, and a `.env` made
+   by `make env` before 0050 sets `SEARCH_DOCUMENT_MIN_SIMILARITY=0.45`,
+   which overrides the new 0.56 default: change it to 0.56 or delete the
+   line.
 7. It checks that Ollama lists `SUMMARY_MODEL`; a name without a tag
    matches `:latest`. If the model is missing, it pulls it (986 MB, about
    90 s here), logging each stage and the progress every 10 s, and checks
@@ -634,26 +645,40 @@ twice.
   embedding model (MiniLM) is small and general-purpose: it doesn't know
   what documents are used for, so on its own it scores a utility bill lower
   for "address proof" (0.093) than for the unrelated "NevisWealth" (0.226).
-  The uses line (0045) helps only when `qwen2.5:1.5b` names the use: then
-  the bill can reach 0.61 for "address proof" and "NevisWealth" still finds
-  nothing. **The brief's "address proof" example isn't met reliably:** the
-  model named "proof of address" for the bill 4 times in 10 in the 0045
-  probe, and 6 times in 6 in 0047's evaluation. Naming it isn't always
-  enough: in 0049's smoke test the line listed it among three other uses
-  and reached only 0.396, so the bill wasn't returned
-  ([Example queries](#example-queries)). Its limits:
-  - the line is generated, so it can miss the use or be wrong (the probe
-    gave a council tax bill "proof of employment"), and the uploader can
-    steer it by prompt injection, making a document match searches it
-    shouldn't;
+  The uses line (0045) helps only when `qwen2.5:1.5b` names the use. Since
+  0050 each phrase of the line is its own chunk, so when the line names
+  "proof of address" the bill scores 0.948 for "address proof" (as one
+  chunk, the whole line reached only 0.396 in 0049's smoke test) and
+  "NevisWealth" still finds nothing. **The brief's "address proof" example
+  isn't met reliably:** the model named "proof of address" for the bill 4
+  times in 10 in the 0045 probe, 6 times in 6 in 0047's evaluation, 2 times
+  in 3 in 0050's, and not in 0050's smoke test, so there the bill wasn't
+  returned ([Example queries](#example-queries)). Its limits:
+  - **whether a document is found by its use depends on the model naming
+    it.** A phrase that names the use scores about 0.95; when the line
+    doesn't name it, the document's best chunk usually stays under 0.35
+    and it isn't returned;
+  - **a wrongly generated use matches in full.** The line is generated,
+    so it can be wrong (the probe gave a council tax bill "proof of
+    employment"), and as its own chunk a wrong phrase scores as if it were
+    true: the gym membership, which shows no address, was given "proof of
+    address" in every evaluation run and scores 1.0 for that query. No
+    threshold removes it. The uploader can also steer the line by prompt
+    injection, making a document match searches it shouldn't;
   - it costs a second model call per upload: under a second warm for a
     short document, more for long ones, since the model reads the whole
     document again;
-  - **the 0.45 similarity threshold rests on a small set.** 0047 chose it
-    on 25 documents and 22 queries, where no threshold separates every
-    pair; at 0.45 the uses line still lets a gym membership in for "proof
-    of address" and misses most address documents other than the bills
-    (`meta/notes/2026-12-08-0047-evaluation.md`).
+  - **the 0.56 similarity threshold rests on a small set.** 0050 tuned it
+    on 25 documents and 22 queries (0.564–0.569 in three runs, 33–36
+    errors of 526 pairs, a margin of 0.005 or less); no threshold
+    separates every pair. The threshold is higher than 0047's 0.45
+    because short "proof of …" phrases match each other at 0.45–0.65 (for
+    example "proof of employment" scores 0.55 for "proof of residence";
+    0.56 removes the weaker ones, not all of them).
+    The cost: "utility bill" no longer reaches the gas bill, whose best
+    chunk scores 0.477. Keywords don't bring it back, since a document is
+    returned only when a chunk reaches the threshold
+    (`meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md`).
 - **aiohttp private attribute.** Resending a request on a dropped
   connection is turned off through aiohttp's private
   `ClientSession._retry_connection`, as there is no public setting. A test

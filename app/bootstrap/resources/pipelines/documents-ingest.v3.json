@@ -1,6 +1,6 @@
 {
-  "description": "documents-ingest v2",
-  "version": 2,
+  "description": "documents-ingest v3",
+  "version": 3,
   "processors": [
     {
       "script": {
@@ -22,7 +22,7 @@
     },
     {
       "script": {
-        "source": "if (ctx.uses != null) { ctx.embedding_chunks.add(ctx.uses) }"
+        "source": "if (ctx.uses != null) { ctx.embedding_chunks.addAll(ctx.uses) }"
       }
     },
     {
