@@ -242,9 +242,12 @@ header finds that line.
 A dependency failure during a request on a business endpoint is logged
 once, at `ERROR` as `Dependency error`, with the dependency, the status, the
 cause, the request's `request_id`, any `reason` the error carries, and its
-extra fields as one `context` object. Each `context` key is redacted by its
-name. `reason` is free text that only gets the pattern scrubbing, so it
-never holds a document, summary or client value.
+extra fields as one `context` object. A `context` key named in
+`LOG_REDACT_FIELDS`, or a credential name, is redacted by its name; any
+other key's value only gets the pattern scrubbing. `reason` is free text
+that only gets the pattern scrubbing, so it never holds a document, summary
+or client value; such a value goes in `context` under a name that is
+redacted.
 
 `/docs` shows the `422` of each route that takes input, the `400`, the
 `413` and the `415` of each route with a JSON body, the `401` of each business

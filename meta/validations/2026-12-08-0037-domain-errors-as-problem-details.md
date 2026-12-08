@@ -834,8 +834,13 @@ The new recursion test passes: the walk already recursed (round 1). That
 it would catch a non-recursive walk is shown by block 39.
 
 `$S/out/37-make-test-component.txt` (*trimmed*: each failure's fixture
-values and source above the failing line, and the `Unhandled error`
-traceback except its first and last frames)
+values, source and intermediate frames above the innermost failing line
+(for the colliding test, its own `assert_problem` line, its
+`test_domain_errors.py:208:` location and the `_ _ _` separator), and the
+`Unhandled error` tracebacks except the outer one's first frame and the
+inner one's last frame, the chained `DependencyUnavailable` line, the
+`During handling of the above exception` line and the second `Traceback`
+header included)
 
 ```
 $ make test-component 2>&1
@@ -1124,4 +1129,92 @@ $ git status --porcelain
 ```
 
 `meta/plans/...` and `meta/validations/...` (finding 7's trim note) were
-edited before the run.
+edited after the red run (block 35) and before the green run.
+
+## Close-out
+
+Review round 3 (`meta/reviews/prs/0037-domain-errors-as-problem-details-review-3.md`)
+found no critical or major issue. Its findings 1–4 are fixed in the
+documentation only: design 5.4 and the README say which `context` keys are
+redacted by name (finding 1), block 37's trim note and the note under
+block 46 are corrected (findings 2 and 4), and the plan's test descriptions
+name the qualified modules and the six cases (finding 3). No code or test
+changed. Numbering goes on from 46.
+
+`$S/out/47-make-check.txt`
+
+```
+$ make check 2>&1
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+81 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 81 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: respx-0.23.1, anyio-4.16.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 666 items / 43 deselected / 623 selected
+
+tests/component/test_app.py .....                                        [  0%]
+tests/component/test_auth.py ..................                          [  3%]
+tests/component/test_body_limit.py .................                     [  6%]
+tests/component/test_domain_errors.py ...........                        [  8%]
+tests/component/test_errors.py ........................                  [ 12%]
+tests/component/test_health.py ...........                               [ 13%]
+tests/component/test_request_id.py ...........................           [ 18%]
+tests/unit/steps/test_cluster.py ....................................    [ 23%]
+tests/unit/steps/test_embedding_model.py ........................        [ 27%]
+tests/unit/steps/test_indices.py ......................                  [ 31%]
+tests/unit/steps/test_order.py .                                         [ 31%]
+tests/unit/steps/test_pipelines.py .................                     [ 34%]
+tests/unit/steps/test_summary_model.py ................                  [ 36%]
+tests/unit/test_asgi.py .......                                          [ 37%]
+tests/unit/test_config.py .............................................. [ 45%]
+...........................................................              [ 54%]
+tests/unit/test_context.py ..                                            [ 55%]
+tests/unit/test_dependencies.py .........                                [ 56%]
+tests/unit/test_domain_errors.py ........                                [ 57%]
+tests/unit/test_errors.py ...............                                [ 60%]
+tests/unit/test_health.py ....................                           [ 63%]
+tests/unit/test_indices.py .........................                     [ 67%]
+tests/unit/test_logging.py ...................                           [ 70%]
+tests/unit/test_main.py ..........                                       [ 72%]
+tests/unit/test_middleware.py ...............                            [ 74%]
+tests/unit/test_ollama.py ........                                       [ 75%]
+tests/unit/test_opensearch.py ....                                       [ 76%]
+tests/unit/test_pipelines.py .........                                   [ 77%]
+tests/unit/test_redaction.py ........................................... [ 84%]
+........................................................................ [ 96%]
+...............                                                          [ 98%]
+tests/unit/test_runner.py ........                                       [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL     928      0    190      0   100%
+
+30 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 623 passed, 43 deselected in 36.59s ======================
+(exit 0)
+```
+
+`$S/out/48-git-status.txt` (before this section, the PR document, the run
+log entry and the ticket were written)
+
+```
+$ git status --porcelain
+ M README.md
+ M meta/plans/2026-12-08-0037-domain-errors-as-problem-details.md
+ M meta/research/2026-12-01-search-api-architecture.md
+ M meta/validations/2026-12-08-0037-domain-errors-as-problem-details.md
+(exit 0)
+```

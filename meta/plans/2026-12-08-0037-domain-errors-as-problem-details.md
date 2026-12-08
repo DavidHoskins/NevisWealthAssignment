@@ -3,7 +3,7 @@ date: "2026-12-08T05:53:53+00:00"
 type: plan
 skill: create-plan
 ticket: "0037"
-status: approved
+status: complete
 ---
 
 # 0037: Domain Errors as Problem Details Implementation Plan
@@ -393,8 +393,10 @@ No file under `app/` changes in this phase.
   `sys.executable -c` with a script that imports every module of
   `app.services`, subpackages included (`pkgutil.walk_packages`), and
   prints the names found and any `sys.modules` entry whose top-level
-  package is `fastapi` or `starlette`. Asserts exit 0, `{"errors",
-  "health"}` among the names, and no such module.
+  package is `fastapi` or `starlette`. Asserts exit 0,
+  `app.services.errors` and `app.services.health` among the qualified
+  names, and no such module. Both import tests share one helper,
+  `imports_of`.
   `test_the_import_check_finds_fastapi_in_a_subpackage` runs the same
   script on a temporary package whose `sub.leaf` imports `fastapi`, and
   expects it found.
@@ -411,7 +413,8 @@ An autouse fixture adds test routes to the component `app`, as
   `not-found` → `NotFound("Client not found")`, `conflict` →
   `Conflict("A client with this email already exists")`, `unavailable` →
   `DependencyUnavailable("opensearch")`, `timeout` →
-  `DependencyTimeout("ollama")`, `failed` → `DependencyFailed("ollama")`.
+  `DependencyTimeout("ollama")`, `failed` → `DependencyFailed("ollama")`,
+  `base` → `DependencyError("opensearch")` (review round 1).
 - `/test/domain/caused` raises `opensearchpy.ConnectionError("N/A",
   "Cannot connect to host opensearch.internal:9200 for
   jane.doe@neviswealth.com", OSError("refused"))` and, in its `except`,
@@ -420,8 +423,9 @@ An autouse fixture adds test routes to the component `app`, as
 
 Tests:
 
-- `test_each_domain_error_becomes_its_problem`, parametrised over the five
-  names (with `logs`): status; `content-type` is
+- `test_each_domain_error_becomes_its_problem`, parametrised over the six
+  names (with `logs`; `base` raises a bare `DependencyError`, `503` like
+  `unavailable`): status; `content-type` is
   `application/problem+json`; the whole body equals `{"type":
   "about:blank", "title": ..., "status": ..., "detail": ...}` with
   `Not Found`/`Client not found`, `Conflict`/`A client with this email

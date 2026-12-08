@@ -936,11 +936,14 @@ redaction. `reason` (optional text) and `fields` (an optional mapping, such
 as `client_id` or `email`) carry what has no exception to chain, such as
 Ollama's `error` or a failed reply check (0041), or the client ID (0040);
 neither reaches the body. `fields` is logged as one object, `context`, so
-its keys can't clash with the line's own; each is redacted by its name
-(`email` masked, credential names `[REDACTED]`). `reason` is free text and
-only gets the pattern scrubbing, so it holds a constant description or the
-dependency's own error text, never a document, summary or client value:
-those go in `fields`. Which error a
+its keys can't clash with the line's own. A key named in
+`LOG_REDACT_FIELDS` (6.5) or a credential name is redacted by its name
+(`email` masked, credential names `[REDACTED]`); any other key, such as
+`name` or `client_id`, only gets the pattern scrubbing. `reason` is free
+text and only gets the pattern scrubbing, so it holds a constant
+description or the dependency's own error text, never a document, summary
+or client value: those go in `fields` under a name `LOG_REDACT_FIELDS`
+lists, or a credential name. Which error a
 failure becomes: every OpenSearch failure, a timeout and its `400`/`500`
 answers included, is `DependencyUnavailable` (1.3, 0032), except the
 reservation's `ConflictError` on `_create`, which is `Conflict` (`409`),
