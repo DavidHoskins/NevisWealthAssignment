@@ -12,7 +12,7 @@ from app.bootstrap.ollama import TAGS_PATH
 from app.bootstrap.steps.cluster import ML_NODE_SETTING
 from app.repositories.emails import EmailTaken
 from app.schemas.clients import Client
-from app.schemas.documents import Document
+from app.schemas.documents import Document, DocumentSummary
 from app.services.errors import DependencyUnavailable
 
 HANG = object()
@@ -87,6 +87,8 @@ class FakeClients(FakeApi):
     def __init__(self, errors: dict[str, BaseException] | None = None) -> None:
         super().__init__(errors or {})
         self.clients: dict[str, Client] = {}
+        self.found: list[Client] = []
+        self.searches: list[tuple[str, int]] = []
 
     async def save(self, client: Client) -> None:
         self.fail_if_set("save")
@@ -97,6 +99,11 @@ class FakeClients(FakeApi):
     async def exists(self, client_id: str) -> bool:
         self.fail_if_set("exists")
         return client_id in self.clients
+
+    async def search(self, q: str, size: int) -> list[Client]:
+        self.searches.append((q, size))
+        self.fail_if_set("search")
+        return list(self.found)
 
 
 class FakeMLCommons(FakeApi):
@@ -306,6 +313,8 @@ class FakeDocuments:
         self.saved: dict[str, Document] = {}
         self.error: BaseException | None = None
         self.calls: list[Document] = []
+        self.found: list[DocumentSummary] = []
+        self.searches: list[tuple[str, int, float]] = []
 
     async def save(self, document: Document) -> None:
         self.calls.append(document)
@@ -314,6 +323,12 @@ class FakeDocuments:
         if document.id in self.saved:
             raise DependencyUnavailable("opensearch", "The document save failed")
         self.saved[document.id] = document
+
+    async def search(self, q: str, size: int, min_similarity: float) -> list[DocumentSummary]:
+        self.searches.append((q, size, min_similarity))
+        if self.error is not None:
+            raise self.error
+        return list(self.found)
 
 
 class FakeOllama:

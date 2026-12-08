@@ -82,6 +82,7 @@ HttpUrlText = Annotated[
 ]
 Timeout = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 Temperature = Annotated[float, Field(ge=0, le=2, allow_inf_nan=False)]
+Similarity = Annotated[float, Field(ge=-1, le=1, allow_inf_nan=False)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Sha256 = Annotated[
     str, StringConstraints(strip_whitespace=True, to_lower=True), AfterValidator(_require_sha256)
@@ -129,6 +130,13 @@ class Settings(BaseSettings):
     summary_temperature: Temperature = 0.2
     summary_timeout_seconds: Timeout = 110
     document_content_max_chars: PositiveInt = 20000
+    search_query_max_chars: PositiveInt = 256
+    search_query_max_terms: PositiveInt = 10
+    search_max_clients: PositiveInt = 10
+    search_max_documents: PositiveInt = 10
+    search_max_results: PositiveInt = 20
+    search_rrf_k: PositiveInt = 60
+    search_document_min_similarity: Similarity = 0.35
     log_level: LogLevel = "INFO"
     log_redact_fields: RedactFields = DEFAULT_REDACT_FIELDS
     log_redact_hmac_key: Annotated[SecretStr | None, BeforeValidator(_blank_as_none)] = Field(

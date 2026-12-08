@@ -29,6 +29,13 @@ DEFAULTS = {
     "summary_temperature": 0.2,
     "summary_timeout_seconds": 110,
     "document_content_max_chars": 20000,
+    "search_query_max_chars": 256,
+    "search_query_max_terms": 10,
+    "search_max_clients": 10,
+    "search_max_documents": 10,
+    "search_max_results": 20,
+    "search_rrf_k": 60,
+    "search_document_min_similarity": 0.35,
     "log_level": "INFO",
     "log_redact_fields": {
         "email": "mask",
@@ -160,6 +167,44 @@ def test_rejects_a_content_cap_that_is_not_a_positive_integer(
     monkeypatch.setenv("DOCUMENT_CONTENT_MAX_CHARS", value)
 
     assert_rejected("DOCUMENT_CONTENT_MAX_CHARS")
+
+
+SEARCH_COUNTS = [
+    "SEARCH_QUERY_MAX_CHARS",
+    "SEARCH_QUERY_MAX_TERMS",
+    "SEARCH_MAX_CLIENTS",
+    "SEARCH_MAX_DOCUMENTS",
+    "SEARCH_MAX_RESULTS",
+    "SEARCH_RRF_K",
+]
+
+
+@pytest.mark.parametrize("variable", SEARCH_COUNTS)
+@pytest.mark.parametrize("value", ["0", "-1", "1.5", "abc", ""])
+def test_rejects_a_search_count_that_is_not_a_positive_integer(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    monkeypatch.setenv(variable, value)
+
+    assert_rejected(variable)
+
+
+@pytest.mark.parametrize("value", ["-1.01", "1.01", "nan", "inf", "abc", ""])
+def test_rejects_a_min_similarity_outside_minus_1_to_1(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("SEARCH_DOCUMENT_MIN_SIMILARITY", value)
+
+    assert_rejected("SEARCH_DOCUMENT_MIN_SIMILARITY")
+
+
+@pytest.mark.parametrize("value", ["-1", "1", "0"])
+def test_a_min_similarity_from_minus_1_to_1_is_accepted(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("SEARCH_DOCUMENT_MIN_SIMILARITY", value)
+
+    assert Settings().search_document_min_similarity == float(value)
 
 
 def refused_cap(monkeypatch: pytest.MonkeyPatch, body_limit: str, cap: str | None) -> str:
