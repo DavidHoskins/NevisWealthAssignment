@@ -111,6 +111,36 @@ async def test_lifespan_closes_the_client_when_the_check_fails(
     assert context.ollama.is_closed
 
 
+async def test_lifespan_keeps_the_startup_context_on_the_app(
+    settings: Settings, cluster: FakeCluster
+) -> None:
+    seen: list[StartupContext] = []
+
+    async def set_model_id(context: StartupContext) -> None:
+        context.embedding_model_id = DEPLOYED_MODEL_ID
+
+    app = main.create_app(settings, steps=(recorder(seen), set_model_id))
+
+    async with app.router.lifespan_context(app):
+        [context] = seen
+        assert app.state.startup is context
+        assert context.settings is settings
+        assert context.opensearch is cluster.client
+        assert isinstance(context.ollama, httpx.AsyncClient)
+        assert context.embedding_model_id == DEPLOYED_MODEL_ID
+
+
+async def test_a_failed_check_keeps_no_startup_context(
+    settings: Settings, cluster: FakeCluster
+) -> None:
+    app = main.create_app(settings, steps=(recorder([], fail=True),))
+
+    with pytest.raises(StartupCheckError):
+        await start_and_stop(app)
+
+    assert not hasattr(app.state, "startup")
+
+
 async def test_create_app_runs_the_default_steps(settings: Settings, cluster: FakeCluster) -> None:
     with respx.mock(base_url=settings.ollama_url) as ollama:
         tags = ollama.get(TAGS_PATH).respond(

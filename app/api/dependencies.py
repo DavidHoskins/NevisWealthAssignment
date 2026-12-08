@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request, Security
 from fastapi.security import APIKeyHeader
 
+from app.bootstrap.checks import StartupContext
 from app.config import Settings
 
 API_KEY_HEADER = APIKeyHeader(name="X-API-Key", scheme_name="ApiKey", auto_error=False)
@@ -12,6 +13,11 @@ API_KEY_HEADER = APIKeyHeader(name="X-API-Key", scheme_name="ApiKey", auto_error
 def get_settings(request: Request) -> Settings:
     settings: Settings = request.app.state.settings
     return settings
+
+
+def get_startup(request: Request) -> StartupContext:
+    context: StartupContext = request.app.state.startup
+    return context
 
 
 async def require_api_key(

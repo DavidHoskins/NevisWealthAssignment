@@ -10,6 +10,7 @@ from starlette.types import ASGIApp
 from app.api.dependencies import require_api_key
 from app.api.errors import ERROR_HANDLERS, document_problems
 from app.api.middleware import RequestIdMiddleware
+from app.api.routes import health
 from app.bootstrap.checks import STEPS, StartupContext, Step, run_startup_check
 from app.config import Settings
 
@@ -32,16 +33,19 @@ def create_app(
     routers: Sequence[APIRouter] = BUSINESS_ROUTERS,
 ) -> FastAPI:
     @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with (
             AsyncOpenSearch(hosts=[settings.opensearch_url]) as opensearch,
             httpx.AsyncClient(base_url=settings.ollama_url) as ollama,
         ):
-            await run_startup_check(StartupContext(settings, opensearch, ollama), steps)
+            context = StartupContext(settings, opensearch, ollama)
+            await run_startup_check(context, steps)
+            app.state.startup = context
             yield
 
     app = Api(lifespan=lifespan, exception_handlers=ERROR_HANDLERS)
     app.state.settings = settings
+    app.include_router(health.router)
     business = APIRouter(dependencies=[Depends(require_api_key)])
     for router in routers:
         business.include_router(router)

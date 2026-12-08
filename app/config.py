@@ -101,6 +101,7 @@ class Settings(BaseSettings):
         "25e2858993cd477936f24e412a508b005aa6b59a308301cc69690e4b90cab439"
     )
     embedding_model_deploy_timeout_seconds: Timeout = 300
+    health_check_timeout_seconds: Timeout = 5
     ollama_url: HttpUrlText = "http://ollama:11434"
     summary_model: Name = "qwen2.5:1.5b"
     summary_model_pull_timeout_seconds: Timeout = 900
