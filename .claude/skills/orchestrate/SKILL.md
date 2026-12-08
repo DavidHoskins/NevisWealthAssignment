@@ -108,6 +108,18 @@ Read the frontmatter of `meta/tickets/*.md` and `meta/plans/*.md`, and run
 An argument (step or ticket number) overrides this. Tell the user where
 you're resuming and why before starting.
 
+## Lean mode
+
+When the user asks for lean mode, the stages shrink to:
+
+- Plan (short), implement tests first, `make check` and `make test-integration`.
+- One review round. Fix only blockers: bugs that break an endpoint or leak
+  data. Everything else stays a comment.
+- No simplify, no spikes, no validation records beyond the `make check`
+  and integration output, a short PR doc.
+- Merge straight into the current base; no new base branches. Log open
+  findings in the run log.
+
 ## Lanes
 
 Run up to two tickets at once when their `Blocked by` tickets are done and
