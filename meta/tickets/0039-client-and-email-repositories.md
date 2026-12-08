@@ -4,7 +4,7 @@ title: "Client and Email Repositories"
 date: "2026-12-08T00:47:40+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0031"
 tags: [opensearch, repositories, clients]
@@ -13,7 +13,7 @@ tags: [opensearch, repositories, clients]
 # 0039: Client and Email Repositories
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -63,17 +63,17 @@ checks the client with a real-time `GET` (3.2).
 
 ## Acceptance Criteria
 
-- [ ] On `nevis-test`, a reserved key can't be reserved again, a released
+- [x] On `nevis-test`, a reserved key can't be reserved again, a released
       one can, and a saved client is found by a `term` search straight
       after `save` returns (integration).
-- [ ] `exists` is true for a saved client and false for an unknown ID
+- [x] `exists` is true for a saved client and false for an unknown ID
       (integration).
-- [ ] An email key with `/`, `?` or `#` is stored as exactly that `_id`
+- [x] An email key with `/`, `?` or `#` is stored as exactly that `_id`
       (integration, following 0032).
-- [ ] Given a timeout or a refused connection, each method raises
+- [x] Given a timeout or a refused connection, each method raises
       `DependencyUnavailable` (unit).
-- [ ] The fakes behave like the repositories on the same cases (unit).
-- [ ] `make check` and `make test-integration` pass.
+- [x] The fakes behave like the repositories on the same cases (unit).
+- [x] `make check` and `make test-integration` pass.
 
 ## Open Questions
 

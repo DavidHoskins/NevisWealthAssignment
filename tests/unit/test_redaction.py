@@ -3,6 +3,7 @@ import dataclasses
 import hmac
 import json
 import logging
+import time as clock
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, time
 from typing import Any
@@ -11,7 +12,7 @@ import pytest
 from pydantic import BaseModel, SecretStr
 
 from app.config import DEFAULT_REDACT_FIELDS, Settings
-from app.logging.redaction import RedactionFilter, Strategy
+from app.logging.redaction import RedactionFilter, Strategy, scrub
 from app.logging.setup import configure_logging
 from tests.conftest import TEST_API_KEYS
 
@@ -539,6 +540,15 @@ def test_opensearch_s_failed_request_line_masks_an_encoded_international_email(
         " [status:409 request:0.004s]"
     )
     assert "zo%C3%AB" not in text
+
+
+def test_a_long_run_of_encoded_at_signs_is_scrubbed_quickly() -> None:
+    text = "a%40" * 1000
+    start = clock.perf_counter()
+
+    scrub(text)
+
+    assert clock.perf_counter() - start < 0.5
 
 
 @pytest.mark.parametrize(

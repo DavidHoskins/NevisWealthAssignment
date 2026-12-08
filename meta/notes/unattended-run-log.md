@@ -560,3 +560,31 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
   boundary) were fixed test-first after round 2 without another review,
   because the key becomes a stored format in 0039; its documentation minors
   were fixed in the closing change. See `meta/prs/0038-client-schemas.md`.
+
+## 0039: Client and Email Repositories — REVIEW
+
+- Built in lane A (`F:\Nevis-lanes\laneA`), on `base/after-0028`; closed
+  in lean mode.
+- **REVIEW**, decisions taken for the user:
+  - `release(key, client_id)` deletes only while the reservation holds
+    `client_id`, conditional on `_seq_no`/`_primary_term`. This changes the
+    ticket's `release(key)` interface (ticket 0039 updated).
+  - A write that timed out or lost its connection after it may have been
+    sent raises `WriteOutcomeUnknown`; a connect timeout counts too (the
+    safe side, at worst a stray reservation).
+  - aiohttp's silent resend of idempotent requests is turned off through
+    the private `ClientSession._retry_connection`, guarded by
+    `test_a_dropped_connection_is_not_resent`. A request on a stale
+    keep-alive connection now fails: a `503` for a read.
+  - Percent-encoded email masking (IDN domains) changes 0026's redaction
+    code. Review round 2 found the widened pattern cubic (72 s on 4 KB,
+    reachable through the request log); fixed by excluding `%40`, with a
+    timing test.
+- Process slips: one host `/dev/null` redirect; two retyped validation
+  numbers (blocks 57 and 59, fixed in round 1). The closing agent also read
+  the validation and output files with host Git Bash (`ls`, `grep`, `sed -n`,
+  `wc`), read-only.
+- Open minors (review 2): 4–12 and S1–S7 (3 fixed with major 2), among them the resend's cost in
+  6.2/8.7, `~`/`*` in local parts, a malformed `2xx` on a write, the resend
+  guard's fresh connection, and 0040's handling of an unknown `reserve`.
+  See `meta/prs/0039-client-and-email-repositories.md`.

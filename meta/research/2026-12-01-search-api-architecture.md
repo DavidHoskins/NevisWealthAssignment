@@ -508,7 +508,9 @@ the deployed model, startup fails (section 1.2).
    the client gave up on it (0032), or before a connection drops
    mid-request, so a save that timed out or lost its connection after it
    may have been sent is "outcome unknown" (`WriteOutcomeUnknown`, 5.4); a
-   connection that was never made is not (0039). The
+   save that failed while connecting is not (0039). A connect that times
+   out still counts as outcome unknown, since it can't be told from a
+   later timeout: the safe side, at worst a stray reservation. The
    reservation is kept (no compensating delete), the failure is logged at
    **ERROR** with the email and client ID as above, and the answer is
    `503`. The worst case is a stray reservation (3.4), never a client whose
@@ -1008,11 +1010,12 @@ released (2.3): normal answers, not failures. A write whose outcome is
 unknown (`reserve`, `save` or `release`'s delete that timed out, or lost
 its connection after the request may have been sent) raises
 `WriteOutcomeUnknown`, a `DependencyUnavailable` (`503`), so a service can
-tell the write may have been applied (0039). A write whose connection was
-never made (refused, or a DNS failure: aiohttp's `ClientConnectorError`)
-and any failed read are plain `DependencyUnavailable`, and so are a
-missing index's `404` and a
-`2xx` without what the call reads. Ollama's are the three of 3.3 (0033), so
+tell the write may have been applied (0039). A write that failed while
+connecting (aiohttp's `ClientConnectorError`: refused, DNS, proxy or TLS)
+and any failed read are plain `DependencyUnavailable`; any timeout on a
+write, even while connecting, is `WriteOutcomeUnknown`, since the two
+can't be told apart (the safe side). A missing index's `404` and a `2xx`
+without what the call reads are plain `DependencyUnavailable` too. Ollama's are the three of 3.3 (0033), so
 `DependencyTimeout` and `DependencyFailed` are Ollama's alone. A route declares the statuses it can
 return in `responses`, which `document_problems` documents as
 problem+json.
@@ -1293,8 +1296,11 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
   - a URL's userinfo (`scheme://user:password@`, any host) becomes
     `[REDACTED]@`;
   - emails, with `@` or `%40`, are masked: ASCII letters, digits and
-    `._%+-` before it, in any case, and a domain with a dot and a final
-    label of two or more letters;
+    `._%+-` before it, in any case, and a domain with a dot whose labels
+    are ASCII letters, digits, `-` or `%XX` escapes other than `%40`,
+    ending in a label of two or more letters or escapes (an IDN domain as
+    opensearch-py percent-encodes it, 0039). Excluding `%40` keeps the
+    pattern from backtracking cubically on a run of `%40`s (0039);
   - IBANs, upper case only (two letters, two digits, then 11-30 letters or
     digits, single spaces allowed), become `[REDACTED]`;
   - card numbers become `[REDACTED]`: 13-19 digits starting with 2-6,

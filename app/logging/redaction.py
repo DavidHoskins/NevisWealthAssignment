@@ -33,8 +33,8 @@ REDACTED = "[REDACTED]"
 UNREDACTABLE = "Log record could not be redacted"
 
 USERINFO = re.compile(r"(?<=://)[^\s/?#]+@")
-DOMAIN_CHAR = r"(?:[A-Za-z0-9-]|%[0-9A-Fa-f]{2})"
-TLD_CHAR = r"(?:[A-Za-z]|%[0-9A-Fa-f]{2})"
+DOMAIN_CHAR = r"(?:[A-Za-z0-9-]|%(?!40)[0-9A-Fa-f]{2})"
+TLD_CHAR = r"(?:[A-Za-z]|%(?!40)[0-9A-Fa-f]{2})"
 EMAIL = re.compile(
     r"\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*(?:@|%40)"
     rf"({DOMAIN_CHAR}+(?:\.{DOMAIN_CHAR}+)*\.{TLD_CHAR}{{2,}})\b"

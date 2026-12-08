@@ -1383,3 +1383,67 @@ $ docker compose run --rm -T -v "$S:/s:ro" tools python /s/compare_blocks.py met
 [90] OK (exact)
 (exit 0)
 ```
+
+## Review round 2 fixes
+
+Finding 1 (major): `%40` as a domain character made `EMAIL` cubic.
+A timing test went in first and ran red on the old pattern (71 s for
+`"a%40" * 1000`). `DOMAIN_CHAR` and `TLD_CHAR` then excluded `%40`
+(`%(?!40)[0-9A-Fa-f]{2}`), and `make check` passed. The repeats were
+not bounded: a bounded local part would leave the prefix of a long
+percent-encoded local part unmasked. Finding 2 (major) is a document
+edit to design 6.5, with 3.1 and 5.4 (finding 3).
+
+`$S/out/92-make-test-unit-red.txt` (trimmed: progress lines)
+
+```
+$ make test-unit 2>&1
+docker compose run --rm tools pytest -m unit
+collected 905 items / 169 deselected / 736 selected
+=================================== FAILURES ===================================
+___________ test_a_long_run_of_encoded_at_signs_is_scrubbed_quickly ____________
+
+    def test_a_long_run_of_encoded_at_signs_is_scrubbed_quickly() -> None:
+        text = "a%40" * 1000
+        start = clock.perf_counter()
+    
+        scrub(text)
+    
+>       assert clock.perf_counter() - start < 0.5
+E       assert (495.894607605 - 424.409517666) < 0.5
+E        +  where 495.894607605 = <built-in function perf_counter>()
+E        +    where <built-in function perf_counter> = clock.perf_counter
+
+tests/unit/test_redaction.py:551: AssertionError
+=========================== short test summary info ============================
+FAILED tests/unit/test_redaction.py::test_a_long_run_of_encoded_at_signs_is_scrubbed_quickly
+=========== 1 failed, 735 passed, 169 deselected in 96.41s (0:01:36) ===========
+
+make: *** [Makefile:68: test-unit] Error 1
+(exit 2)
+```
+
+`$S/out/94-make-check.txt` (trimmed: progress lines)
+
+```
+$ make check 2>&1
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+93 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 93 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+collected 905 items / 55 deselected / 850 selected
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL    1102      0    218      0   100%
+
+36 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 850 passed, 55 deselected in 36.99s ======================
+(exit 0)
+```
