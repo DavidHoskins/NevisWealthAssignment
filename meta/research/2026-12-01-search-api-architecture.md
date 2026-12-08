@@ -259,7 +259,7 @@ unexpected state stops startup with a clear error (exit non-zero).
 - If OpenSearch is unreachable, times out or errors during a request →
   `503 Service Unavailable` with a problem-style error body. For Ollama's
   summary call, unreachable → `503`, a timeout → `504`, an error → `502`
-  (3.3). The error is logged with context; nothing is half saved.
+  (3.3). The error is logged with context (5.4); nothing is half saved.
 - OpenSearch requests are bounded by `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`
   and never retried by the client (0035). A retried `_create` whose first
   try was applied would answer `409` to its own request, and a timed-out
@@ -916,6 +916,26 @@ with its `dependencies` member). The OpenAPI schema documents the `400`,
 response a route declares (status `400` or above) under
 `application/problem+json`, never `application/json`.
 
+Services signal errors by raising the domain errors in
+`app/services/errors.py`, never `HTTPException`; the module imports nothing
+from FastAPI or Starlette (a unit test checks every module in
+`app/services`, transitively). Handlers in `ERROR_HANDLERS` map `NotFound`
+→ `404` and `Conflict` → `409` with the detail they carry, and
+`DependencyUnavailable` → `503` (`A dependency is unavailable`),
+`DependencyTimeout` → `504` (`A dependency timed out`) and
+`DependencyFailed` → `502` (`A dependency failed`) with that fixed, generic
+detail. Details are constant strings, never values from the request or an
+exception's text (0028 review). A dependency error is raised `from` the
+library's exception and logged once by its handler, at `ERROR` as
+`Dependency error`, with `dependency`, `status` and `cause` (`Type:
+message` of the exception it was raised from), through redaction. Which
+error a failure becomes: every OpenSearch failure, a timeout and its
+`400`/`500` answers included, is `DependencyUnavailable` (1.3, 0032);
+Ollama's are the three of 3.3 (0033), so `DependencyTimeout` and
+`DependencyFailed` are Ollama's alone. A route declares the statuses it can
+return in `responses`, which `document_problems` documents as
+problem+json.
+
 ### 5.5 IDs and not-found handling
 
 - The spec types `id` as any string, so a non-UUID `id` is **`404`**, not
@@ -994,13 +1014,14 @@ Rate limiting on creates would slow down anyone probing emails.
 │   ├── logging/                # JSON logging, request IDs, redaction (6.5)
 │   ├── api/
 │   │   ├── routes/             # health.py; later clients.py, documents.py, search.py
-│   │   ├── errors.py           # problem+json handlers and helper; 400/415 overrides; OpenAPI error responses
+│   │   ├── errors.py           # problem+json handlers and helper; 400/415 overrides; the domain error handlers; OpenAPI error responses
 │   │   ├── middleware.py       # X-Request-ID; the `Content-Length` limit
 │   │   └── dependencies.py     # FastAPI Depends: settings, the startup context, the API key check; later the services
 │   ├── schemas/                # Pydantic request/response models (5.2)
 │   ├── services/
 │   │   ├── clients.py          # reserve email → save → compensate (3.1)
 │   │   ├── documents.py        # client exists → summarise → save (3.2)
+│   │   ├── errors.py           # the domain errors and nothing else; no FastAPI imports (5.4)
 │   │   ├── health.py           # the dependency checks behind /health (5.1)
 │   │   └── search.py           # parallel queries → RRF merge (4)
 │   ├── search/
@@ -1040,7 +1061,8 @@ schemas
   HTTP. No OpenSearch or Ollama code.
 - **Services** hold the business rules: the email reservation and its
   compensating step, the client-exists check, summarise-then-save, and the
-  parallel search and merge.
+  parallel search and merge. They signal failures by raising the domain
+  errors (5.4), never `HTTPException`.
 - **Repositories and the summariser** sit behind `typing.Protocol`
   interfaces. Tests use in-memory fakes, and this is the boundary the future
   Postgres-as-system-of-record split plugs into (ADR-0007).
@@ -1231,7 +1253,9 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
   background task included, stops at this middleware, and an
   error-reporting (APM) wrapper added around the app later wouldn't see
   it: the middleware must stay the outermost layer, and error reporting
-  hooks in there or in `server_error`.
+  hooks in there or in `server_error`. A dependency error is logged once by
+  its handler, at `ERROR` as `Dependency error` (5.4); its response isn't
+  an unhandled error, so no traceback is logged.
 - **Request log line:** uvicorn's access log is off, because it writes the
   query string (`?q=…`), and names in it don't match any pattern.
   `configure_logging` turns it off as uvicorn's `--no-access-log` does (no

@@ -385,8 +385,8 @@ Tests:
 
 #### Automated Verification
 
-- [ ] `git status --porcelain app/` is empty at the end of the phase.
-- [ ] **Red run** (validation, Phase 1):
+- [x] `git status --porcelain app/` is empty at the end of the phase.
+- [x] **Red run** (validation, Phase 1):
   - `make test-unit` exits 2: both new files fail to collect
     (`ModuleNotFoundError: No module named 'app.services.errors'`). Show
     the rest with `docker compose run --rm -T tools pytest -m unit
@@ -456,23 +456,23 @@ Make Phase 1's tests pass, then bring the design and the README up to date.
 
 #### Automated Verification
 
-- [ ] `make check` passes, coverage at least 90% (expected 100%).
-- [ ] `make test-integration` passes (43), recorded in full.
-- [ ] Counts: unit 508 (502 + 2 + 3 + 1), component 110 (102 + 5 + 1 + 1),
+- [x] `make check` passes, coverage at least 90% (expected 100%).
+- [x] `make test-integration` passes (43), recorded in full.
+- [x] Counts: unit 508 (502 + 2 + 3 + 1), component 110 (102 + 5 + 1 + 1),
       integration 43. If the implementation splits or merges cases, the
       validation states the new counts and why.
-- [ ] `grep -rnE "^\s*(from|import) (fastapi|starlette)" app/services`
+- [x] `grep -rnE "^\s*(from|import) (fastapi|starlette)" app/services`
       finds nothing (exit 1), recorded (acceptance criterion 3).
-- [ ] `grep -n "Dependency error" README.md
+- [x] `grep -n "Dependency error" README.md
       meta/research/2026-12-01-search-api-architecture.md` lists the
       README sentence and design 5.4 and 6.5.
-- [ ] `git status --porcelain` shows only this ticket's files: the plan,
+- [x] `git status --porcelain` shows only this ticket's files: the plan,
       the validation, `app/services/errors.py`, `app/api/errors.py`, the
       two test files, the design and the README.
 
 #### Manual Verification
 
-- [ ] None. No route raises the errors yet; 0040 and 0043 check them end
+- [x] None. No route raises the errors yet; 0040 and 0043 check them end
       to end.
 
 ---

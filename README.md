@@ -221,6 +221,7 @@ The status for each kind of error:
 | Valid JSON, or a request parameter, that fails validation | `422`, with `errors: [{"loc": [...], "msg": "..."}]` |
 | An unknown path; a wrong method | `404`; `405` with `Allow` |
 | A dependency is down (`/health`) | `503`, with `dependencies` (see [Health](#health)) |
+| A dependency fails during a request on a business endpoint | `503` unavailable, `504` timed out, `502` failed, with a generic detail |
 | An unexpected error | `500`, with a generic detail |
 
 `413` comes first: a body over the limit isn't read to the end or parsed.
@@ -236,6 +237,9 @@ sent with.
 An unexpected error is logged once, as `Unhandled error`, with its traceback in
 `exception` and the request's `request_id`. The response's `X-Request-ID`
 header finds that line.
+
+A dependency failure is logged once, at `ERROR` as `Dependency error`, with
+the dependency, the status and the cause, and the request's `request_id`.
 
 `/docs` shows the `422` of each route that takes input, the `400`, the
 `413` and the `415` of each route with a JSON body, the `401` of each business
