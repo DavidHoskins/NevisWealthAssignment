@@ -91,7 +91,18 @@ delete endpoint, a document can't end up pointing at a missing client
   and, just after a restart, with `500` then that `400` (0032). The
   endpoint answers `503` for all of them, never `400`.
 - Concurrent uploads queue in Ollama (`OLLAMA_NUM_PARALLEL`, 3.3); no test
-  depends on their order.
+  depends on their order. A summary takes 5–8 s for a bill and up to
+  about 50 s at the context limit (0033); `SUMMARY_TIMEOUT_SECONDS` is
+  110.
+- Dense content under the 20,000 cap (digits, non-Latin scripts, emoji)
+  can exceed the 8192-token context and fails with `502`, nothing stored
+  (0033, 8.7). The README says so.
+- Prompt injection works (0033: 6 of 6 runs): content that tells the model
+  what to reply replaces the stored summary with text the uploader
+  controls. In scope: the summariser escapes the markers and checks the
+  reply (0041), and the summary is stored and returned as plain text,
+  never executed. The rest is a known limitation (design 8.7) that the
+  README names.
 
 ## Drafting Notes
 

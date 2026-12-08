@@ -3,7 +3,7 @@ date: "2026-12-08T01:38:27+00:00"
 type: plan
 skill: create-plan
 ticket: "0033"
-status: approved
+status: complete
 ---
 
 # 0033: Ollama Summary Call Behaviour Implementation Plan
@@ -1067,8 +1067,9 @@ scratchpad (0032's lesson).
 
 #### Manual Verification:
 
-- [ ] The user reads the notes, the recommendation and the design change
-      in the PR walkthrough.
+- [x] The user reads the notes, the recommendation and the design change
+      in the PR walkthrough. (Unattended run: the orchestrator read them; the user
+      reviews them through `meta/notes/unattended-run-log.md`.)
 
 ---
 

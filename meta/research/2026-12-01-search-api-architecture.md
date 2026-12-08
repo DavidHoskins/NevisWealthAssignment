@@ -566,11 +566,11 @@ full, and search results return it without `content`.
   failure. 0033's recommendation for 0041, from what it measured:
   - any status but `200` is a failure (`502`), logging Ollama's `error`;
   - `done` must be `true`;
-  - `done_reason` `stop` is accepted. `length` is open for review: with
-    `num_predict` 150, about half of the summaries reached it, cut
-    mid-sentence, because the model doesn't keep to 2–3 sentences. The
-    recommended handling is to keep the summary up to its last full
-    sentence and log it;
+  - `done_reason` `stop` is accepted. With `num_predict` 150, about half
+    of the summaries reached `length`, cut mid-sentence, because the model
+    doesn't keep to 2–3 sentences. Decided (REVIEW): on `length`, keep the
+    summary up to its last full sentence and log it; if no full sentence
+    is left, `502`;
   - the option names are unit-tested exactly: a misspelt option is
     accepted with `200` and ignored (only a log warning), so `num_ctx`
     would silently fall back to the default;
@@ -587,7 +587,8 @@ full, and search results return it without `content`.
   summariser builds the request. A client timeout makes Ollama stop the
   abandoned summary, so it doesn't hold the queue. 0033 measured the
   slowest allowed summary (a full 8192 context, model unloaded) at 51 s
-  and recommends `SUMMARY_TIMEOUT_SECONDS` 110 for 0041, twice that.
+  and recommends `SUMMARY_TIMEOUT_SECONDS` 110, twice that; 0041 sets
+  that default (decided, REVIEW).
   The error body format is in section 5.
 - **Throughput:** Ollama handles requests one at a time by default
   (`OLLAMA_NUM_PARALLEL`), so concurrent uploads wait in a queue.
