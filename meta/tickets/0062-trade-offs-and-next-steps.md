@@ -4,7 +4,7 @@ title: "Trade-offs and Next Steps Document"
 date: "2026-12-08T23:59:00+00:00"
 author: DavidHoskins
 type: task
-status: todo
+status: done
 priority: high
 parent: "0060"
 tags: [documentation, trade-offs, future-work, ste]
@@ -13,7 +13,7 @@ tags: [documentation, trade-offs, future-work, ste]
 # 0062: Trade-offs and Next Steps Document
 
 **Type**: Task
-**Status**: Todo
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -88,14 +88,14 @@ summary gates the required upload.
 
 ## Acceptance Criteria
 
-- [ ] The five sections and the contract anchors exist.
-- [ ] Each README Trade-offs row, Known limitations bullet and Future work
+- [x] The five sections and the contract anchors exist.
+- [x] Each README Trade-offs row, Known limitations bullet and Future work
       item maps to a place in this document (map in the validation
       record).
-- [ ] Each figure maps to its source note, ADR or code line.
-- [ ] The STE check has no blocking finding; the link check has 0 broken
+- [x] Each figure maps to its source note, ADR or code line.
+- [x] The STE check has no blocking finding; the link check has 0 broken
       links (lane A's contract `pending`).
-- [ ] `make check` passes.
+- [x] `make check` passes.
 
 ## Open Questions
 
