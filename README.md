@@ -162,6 +162,19 @@ into the message is text, and goes through the patterns like any other.
 A line that can't be redacted is replaced by
 `Log record could not be redacted`.
 
+Summaries: a document's summary comes from Ollama's `SUMMARY_MODEL` with
+`SUMMARY_NUM_CTX` (8192), `SUMMARY_MAX_TOKENS` (150, below
+`SUMMARY_NUM_CTX`) and `SUMMARY_TEMPERATURE` (0.2, 0 to 2), within
+`SUMMARY_TIMEOUT_SECONDS` (110). Input too long for the context is
+refused, never cut (`502`). A summary that runs out of room
+(`SUMMARY_MAX_TOKENS`, or the end of the context) is cut back to its last
+full sentence. A sentence counts as full only if whitespace follows it, so
+a complete last sentence with nothing after it is dropped, and a reply that
+is one such sentence is a `502`. A summary with no full sentence, or an
+empty one, is a `502`. Ollama refusing the connection, or a host name that
+can't be resolved, is a `503`; a connect that hangs is a `504` after
+`SUMMARY_TIMEOUT_SECONDS`.
+
 ## Authentication
 
 Business endpoints need the header `X-API-Key: <key>`. `/docs`,

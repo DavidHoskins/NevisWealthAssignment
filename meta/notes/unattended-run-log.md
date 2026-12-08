@@ -560,3 +560,60 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
   boundary) were fixed test-first after round 2 without another review,
   because the key becomes a stored format in 0039; its documentation minors
   were fixed in the closing change. See `meta/prs/0038-client-schemas.md`.
+
+## 0041: Ollama Summariser — REVIEW
+
+- **REVIEW, not merged:** review round 3 still had one major. The marker
+  regex had two adjacent gap loops, so a `<` followed by a long run of
+  whitespace backtracked in quadratic time (2.2 s of blocked event loop
+  for one 20,000-character content). It was fixed in the close-out, test
+  first, by grouping the `/` with its gap (`<(?={GAP}(?:/{GAP})?{WORD})`),
+  but not re-reviewed. The orchestrator recommends accepting it. See
+  `meta/prs/0041-ollama-summariser.md`.
+- The base is now `base/after-0041`: `base/after-0028` plus 0041, stacked
+  on `base/after-0028`. Later tickets branch from it and merge into it.
+  `master` is unchanged.
+- Plan approved by the orchestrator.
+- Decisions taken for the user:
+  - The summariser lives in `app/summarizer/` (`Summarizer` protocol,
+    `OllamaSummarizer`).
+  - `asyncio.timeout(SUMMARY_TIMEOUT_SECONDS)` wraps a request sent with
+    `timeout=None`, so the bound covers the whole call and the shared
+    client's 5 s default doesn't cut it.
+  - `SUMMARY_TIMEOUT_SECONDS` defaults to 110 (0033's slowest allowed
+    summary, 50.9 s cold, doubled).
+  - In a `length` reply, a sentence end counts only if whitespace follows
+    it, so a final sentence with nothing after it is dropped (shorter,
+    never wrong; a reply that is one such sentence is a `502`).
+  - Marker escaping works on the joined title and content, once, and skips
+    whitespace, format characters (`Cf`) and other invisible characters
+    (U+034F, U+115F, U+1160, U+180B–U+180F, U+2800, U+3164,
+    U+FE00–U+FE0F).
+  - Strings in the errors' `fields` (`ollama_error`, `done_reason`) are
+    capped at 500 characters; `eval_count` is kept only as an `int` (not a
+    `bool`).
+  - A connect that hangs is a `504` after the timeout, not a `503`.
+  - `SUMMARY_MAX_TOKENS` must be below `SUMMARY_NUM_CTX`, checked at
+    startup.
+- Open:
+  - Lookalike letters (a full-width `<`, a Cyrillic letter in `document`)
+    can still form a marker; plain-text injection works anyway (4.1).
+  - Abbreviations ("Dr. Smith") count as sentence ends.
+  - Time queued in Ollama counts against the timeout; left to 0043.
+- Process notes:
+  - Built in lane B (worktree `F:\Nevis-lanes\laneB`).
+  - The first integration run failed on Ollama's other refusal wording
+    for an over-long prompt ("the prompt is longer than the context
+    length…"); the test now accepts exactly the two known messages.
+  - The implementing agent read files with Git Bash on the host at the
+    start (read-only). The close-out agent also ran read-only `ls`,
+    `cat`, `grep`, `sed -n` and `od` in Git Bash on the host, on the
+    scratchpad and worktree files.
+  - The Write and Edit tools turn `\u` escapes into literal characters;
+    the close-out caught this in `ollama.py` (a passing `make check`,
+    file 46) and put the escapes back with `sed` in WSL.
+  - The accelerator's config scripts have CRLF line endings.
+- Review: three rounds, COMMENT each time. Round 1's major (a cut right
+  after a decimal point kept as a sentence) and round 2's two majors
+  (design 3.3's marker claim, the stale plan) were fixed. Round 3's major
+  and minors 2–4 were fixed in the close-out, not re-reviewed.

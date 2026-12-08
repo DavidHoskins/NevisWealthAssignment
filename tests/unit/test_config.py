@@ -23,6 +23,10 @@ DEFAULTS = {
     "ollama_url": "http://ollama:11434",
     "summary_model": "qwen2.5:1.5b",
     "summary_model_pull_timeout_seconds": 900,
+    "summary_num_ctx": 8192,
+    "summary_max_tokens": 150,
+    "summary_temperature": 0.2,
+    "summary_timeout_seconds": 110,
     "log_level": "INFO",
     "log_redact_fields": {
         "email": "mask",
@@ -62,6 +66,10 @@ def test_values_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("SUMMARY_MODEL", "llama3.2:1b")
     monkeypatch.setenv("HEALTH_CHECK_TIMEOUT_SECONDS", "0.5")
     monkeypatch.setenv("REQUEST_BODY_MAX_BYTES", "1024")
+    monkeypatch.setenv("SUMMARY_NUM_CTX", "4096")
+    monkeypatch.setenv("SUMMARY_MAX_TOKENS", "99")
+    monkeypatch.setenv("SUMMARY_TEMPERATURE", "0.7")
+    monkeypatch.setenv("SUMMARY_TIMEOUT_SECONDS", "30.5")
 
     settings = Settings()
 
@@ -71,6 +79,10 @@ def test_values_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> No
     assert settings.summary_model == "llama3.2:1b"
     assert settings.health_check_timeout_seconds == 0.5
     assert settings.request_body_max_bytes == 1024
+    assert settings.summary_num_ctx == 4096
+    assert settings.summary_max_tokens == 99
+    assert settings.summary_temperature == 0.7
+    assert settings.summary_timeout_seconds == 30.5
 
 
 def test_whitespace_around_a_name_is_removed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -116,6 +128,7 @@ def test_whitespace_and_trailing_slashes_are_removed_from_a_url(
         "EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS",
         "HEALTH_CHECK_TIMEOUT_SECONDS",
         "SUMMARY_MODEL_PULL_TIMEOUT_SECONDS",
+        "SUMMARY_TIMEOUT_SECONDS",
     ],
 )
 @pytest.mark.parametrize("value", ["0", "-1", "inf", "nan"])
@@ -134,6 +147,40 @@ def test_rejects_a_body_limit_that_is_not_a_positive_integer(
     monkeypatch.setenv("REQUEST_BODY_MAX_BYTES", value)
 
     assert_rejected("REQUEST_BODY_MAX_BYTES")
+
+
+@pytest.mark.parametrize("variable", ["SUMMARY_NUM_CTX", "SUMMARY_MAX_TOKENS"])
+@pytest.mark.parametrize("value", ["0", "-1", "1.5", "abc", ""])
+def test_rejects_a_token_count_that_is_not_a_positive_integer(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    monkeypatch.setenv(variable, value)
+
+    assert_rejected(variable)
+
+
+@pytest.mark.parametrize("value", ["-0.1", "2.01", "nan", "inf", "abc", ""])
+def test_rejects_a_temperature_outside_0_to_2(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("SUMMARY_TEMPERATURE", value)
+
+    assert_rejected("SUMMARY_TEMPERATURE")
+
+
+@pytest.mark.parametrize("value", ["0", "2"])
+def test_a_temperature_of_0_or_2_is_accepted(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("SUMMARY_TEMPERATURE", value)
+
+    assert Settings().summary_temperature == float(value)
+
+
+@pytest.mark.parametrize("max_tokens", ["512", "600"])
+def test_rejects_max_tokens_not_below_the_context(
+    monkeypatch: pytest.MonkeyPatch, max_tokens: str
+) -> None:
+    monkeypatch.setenv("SUMMARY_NUM_CTX", "512")
+    monkeypatch.setenv("SUMMARY_MAX_TOKENS", max_tokens)
+
+    assert_rejected("SUMMARY_MAX_TOKENS")
 
 
 @pytest.mark.parametrize(

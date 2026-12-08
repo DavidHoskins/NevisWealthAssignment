@@ -251,6 +251,19 @@ def tags(*names: str) -> dict[str, Any]:
     }
 
 
+class FakeSummarizer:
+    def __init__(self, summary: str = "A short summary of the document.") -> None:
+        self.summary = summary
+        self.error: BaseException | None = None
+        self.calls: list[tuple[str, str]] = []
+
+    async def summarise(self, title: str, content: str) -> str:
+        self.calls.append((title, content))
+        if self.error is not None:
+            raise self.error
+        return self.summary
+
+
 class FakeOllama:
     def __init__(self, *models: str) -> None:
         self.status = 200
