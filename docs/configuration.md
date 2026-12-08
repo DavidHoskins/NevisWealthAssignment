@@ -148,8 +148,9 @@ test fails if an operation in the OpenAPI document, other than
 `include_in_schema=False`, `app.add_route`, `app.mount` and websockets.
 
 The `.env.example` placeholder, `replace-with-a-random-key`, is accepted as
-a real key. Don't copy `.env.example` by hand: use `make env`, or set a
-random key.
+a real key. Copying `.env.example` to `.env`, as the README's Quick start
+does without make, is for local use only: the stack listens on 127.0.0.1.
+Anywhere else, use `make env` or set a random key.
 
 Keys are never logged: the header and the setting are always redacted (see
 [Redaction](#redaction)).

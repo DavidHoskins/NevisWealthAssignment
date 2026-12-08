@@ -14,6 +14,7 @@ and GNU make.
 | `make up` | Create `.env` if it is missing (as `make env`), build the `api` image and start the stack, waiting until OpenSearch, Ollama and the api are healthy; the api is healthy once its startup check has passed and both dependencies are up (see [Health](#health) and [Startup check](#startup-check)) |
 | `make down` | Stop the stack, keeping data |
 | `make clean` | Stop the stack and delete all data and models |
+| `make seed` | Add the example clients and documents in `data/seed.json` to the running stack; a second run stops with `409` until `make clean` |
 | `make logs` | Follow the service logs |
 | `make ps` | Show service status |
 | `make shell` | Shell in the `tools` container |
@@ -48,7 +49,7 @@ The stack is three services:
 |---|---|---|
 | `api` | http://127.0.0.1:8000 (docs at `/docs`) | The search API |
 | `opensearch` | http://127.0.0.1:9200 | Data store and search engine |
-| `ollama` | http://127.0.0.1:11434 | Local LLM for document summaries |
+| `ollama` | Not published; only the api reaches it | Local LLM for document summaries |
 
     make up     # creates .env with a random API key if missing, builds the api image,
                 # starts the stack, waits for opensearch, ollama and the api
@@ -217,7 +218,9 @@ The log format, request IDs and redaction are in
   uses and save times (`summary_seconds`, `uses_seconds`, `save_seconds`),
   never the title, content, summary or uses line. If OpenSearch fails
   during the save, an `ERROR` line `Document not saved` gives the client
-  and document IDs.
+  and document IDs. If the save timed out or lost its connection, the line
+  is `Document save outcome unknown; it may be stored` instead, with the
+  same IDs.
 - **Search:** at `LOG_LEVEL=DEBUG`, `Client search` and `Document search`
   lines give the hit IDs, scores and the clients' matched clauses (`q` is
   redacted by default).

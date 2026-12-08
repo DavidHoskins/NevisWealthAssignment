@@ -78,16 +78,22 @@ can't be read back after the upload; no pagination.
 
 ## Quick start
 
-You need Docker with Compose 2.24.4 or later and GNU make, on Linux (on
-Windows, inside WSL Ubuntu).
+You need Docker with Compose 2.24.4 or later and GNU make, on Linux (tested
+on WSL Ubuntu); about 4.5 GB of images (about 7 GB on disk), about 6 GB of
+Docker memory, and `vm.max_map_count` of at least 262144. The first start
+takes a few minutes, including a ~1 GB model download.
 
-    make env              # creates .env with a random API key
-    make up               # builds and starts the stack; the first start takes a few minutes
-    grep API_KEYS .env    # the API key
+    make up      # creates .env with a random API key, builds and starts the stack
+    make seed    # adds three clients and four documents from data/seed.json
+    curl -H "X-API-Key: $(grep API_KEYS .env | cut -d= -f2 | cut -d, -f1)" 'http://127.0.0.1:8000/search?q=NevisWealth'
 
-Then open http://127.0.0.1:8000/docs, press **Authorize** and paste the
-key, or call the API with `curl -H "X-API-Key: <key>"`. `make down` stops
-the stack and keeps the data.
+It returns John Doe ([all four example searches](docs/examples.md)). Or
+open http://127.0.0.1:8000/docs, press **Authorize** and paste the key.
+`make down` stops the stack and keeps the data. Without make, the key is
+`replace-with-a-random-key`, for local use only (else `make env`):
+
+    cp .env.example .env && docker compose up -d --wait
+    docker compose -f docker-compose.yml -f docker-compose.seed.yml run --rm tools python -m scripts.seed data/seed.json
 
 ## Authentication
 
@@ -99,43 +105,37 @@ invalid API key` ([details](docs/configuration.md#authentication)).
 ## Clients
 
 `POST /clients` creates a client and returns `201` with it, searchable at
-once:
+once. `make seed` sends this request:
 
     curl -X POST http://127.0.0.1:8000/clients \
       -H "X-API-Key: <key>" -H "Content-Type: application/json" \
-      -d '{"first_name": "John", "last_name": "Doe",
-           "email": "John.Doe@NevisWealth.com",
-           "social_links": ["https://www.linkedin.com/in/johndoe"]}'
+      -d '{"first_name": "John", "last_name": "Doe", "email": "john.doe@neviswealth.com",
+           "description": "Advisor at Nevis Wealth", "social_links": ["https://www.linkedin.com/in/johndoe"]}'
 
 ```json
-{"id": "6f1c2a9e-0b7d-4c55-9a1e-3d2f8b7c4e10", "first_name": "John",
- "last_name": "Doe", "email": "John.Doe@NevisWealth.com",
- "description": null, "social_links": ["https://www.linkedin.com/in/johndoe"]}
+{"id": "1607a9d8-…", "first_name": "John", "last_name": "Doe", "email": "john.doe@neviswealth.com",
+ "description": "Advisor at Nevis Wealth", "social_links": ["https://www.linkedin.com/in/johndoe"]}
 ```
 
-The email is stored as sent, but unique regardless of case:
-`john.doe@neviswealth.com` then gets `409` with the detail `A client with
-this email already exists`, and no email or ID. If OpenSearch fails, `503`
-([a reservation left behind](docs/operations.md#logs)).
+The email is stored as sent but unique in any case: after `make seed`,
+this request, or one with `John.Doe@NevisWealth.com`, gets `409` `A client
+with this email already exists`, with no email or ID. If OpenSearch fails,
+`503` ([a reservation left behind](docs/operations.md#logs)).
 
 ## Documents
 
 `POST /clients/{client_id}/documents` summarises a document with Ollama,
 stores it, and returns `201` with it and its `summary`, searchable at
-once:
+once. `make seed` adds this bill to Anika Patel; her `id` is in its output:
 
-    curl -X POST http://127.0.0.1:8000/clients/6f1c2a9e-0b7d-4c55-9a1e-3d2f8b7c4e10/documents \
+    curl -X POST http://127.0.0.1:8000/clients/<client_id>/documents \
       -H "X-API-Key: <key>" -H "Content-Type: application/json" \
-      -d '{"title": "Electricity bill, November",
-           "content": "Northern Power electricity bill for November. Usage was 312 kWh. The total due is 87.36 pounds, paid by direct debit."}'
+      -d '{"title": "Electricity bill, March 2026", "content": "Northgrid Energy. Customer: Ms Anika Patel. Account number 4417 2290 18. Billing period 1 to 31 March 2026. Supply at 14 Elm Street, Leeds LS6 2QT. Electricity used: 312 kWh at 28.6p per kWh. Standing charge £14.20. Amount due £103.43, collected by direct debit on 15 April 2026."}'
 
 ```json
-{"id": "0b9e4c1d-5f2a-4e8b-9c3d-7a6f1e2b8c40",
- "client_id": "6f1c2a9e-0b7d-4c55-9a1e-3d2f8b7c4e10",
- "title": "Electricity bill, November",
- "content": "Northern Power electricity bill for November. Usage was 312 kWh. The total due is 87.36 pounds, paid by direct debit.",
- "created_at": "2026-12-08T14:03:12.481562Z",
- "summary": "Northern Power billed 87.36 pounds for 312 kWh used in November, paid by direct debit."}
+{"id": "e2fe8b3a-…", "client_id": "d162f74c-…", "title": "Electricity bill, March 2026",
+ "content": "Northgrid Energy. Customer: Ms Anika Patel. Account number 4417 2290 18. Billing period 1 to 31 March 2026. Supply at 14 Elm Street, Leeds LS6 2QT. Electricity used: 312 kWh at 28.6p per kWh. Standing charge £14.20. Amount due £103.43, collected by direct debit on 15 April 2026.",
+ "created_at": "2026-12-08T21:23:28.191096Z", "summary": "Ms Anika Patel's electricity bill for March 2026 shows usage of 312 kWh at 28.6p per kWh, standing charge of £14.20, and an amount due of £103.43 collected by direct debit on April 15, 2026."}
 ```
 
 The summary is made during the request, so an upload takes seconds: about
@@ -178,17 +178,17 @@ document, selected by `type`; documents come without `content`.
     curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=utility%20bill'
 
 ```json
-[{"type": "client", "client": {"id": "4fedc5ae-…", "first_name": "Mary", "last_name": "Smith",
+[{"type": "client", "client": {"id": "75d354ad-…", "first_name": "Mary", "last_name": "Smith",
    "email": "mary.smith@example.com",
    "description": "Sent a utility bill as proof of her new address", "social_links": []}},
- {"type": "document", "document": {"id": "f374ce11-…", "client_id": "5f58162a-…",
-   "title": "Electricity bill, March 2026", "created_at": "2026-12-08T19:15:35.834817Z",
+ {"type": "document", "document": {"id": "989c5cf1-…", "client_id": "d162f74c-…",
+   "title": "Electricity bill, March 2026", "created_at": "2026-12-08T21:23:08.890499Z",
    "summary": "Ms Anika Patel's electricity bill for March 2026 shows usage of 312 kWh …"}}]
 ```
 
 Mary matches on her description's words, the bill by meaning (it never
 says "utility"); `NevisWealth` finds John Doe by his email's domain
-([all four searches, on three clients and four documents](docs/examples.md)).
+([all four searches, on the data from `make seed`](docs/examples.md)).
 
 ## Errors
 
