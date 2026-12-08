@@ -1,13 +1,22 @@
 import asyncio
 import copy
+import json
 from collections.abc import Callable, Sequence
 from typing import Any
 
+import httpx
 from opensearchpy import AsyncOpenSearch, NotFoundError, RequestError
 
-from app.bootstrap.checks import ML_NODE_SETTING
+from app.bootstrap.context import StartupContext
+from app.bootstrap.ollama import TAGS_PATH
+from app.bootstrap.steps.cluster import ML_NODE_SETTING
+from app.repositories.emails import EmailTaken
+from app.schemas.clients import Client
+from app.schemas.documents import Document, DocumentSummary
+from app.services.errors import DependencyUnavailable
 
 HANG = object()
+EXHAUSTED = object()
 
 MODEL_NAME = "huggingface/sentence-transformers/all-MiniLM-L6-v2"
 CONTENT_HASH = "25e2858993cd477936f24e412a508b005aa6b59a308301cc69690e4b90cab439"
@@ -23,12 +32,16 @@ async def answer(reply: object) -> object:
 
 
 class Script:
-    def __init__(self, replies: Sequence[object]) -> None:
+    def __init__(self, replies: Sequence[object], *, repeat_last: bool = True) -> None:
         self.replies = list(replies)
+        self.repeat_last = repeat_last
         self.calls = 0
 
     def next(self) -> object:
-        reply = self.replies[min(self.calls, len(self.replies) - 1)]
+        if self.calls < len(self.replies):
+            reply = self.replies[self.calls]
+        else:
+            reply = self.replies[-1] if self.repeat_last else EXHAUSTED
         self.calls += 1
         return reply
 
@@ -53,6 +66,46 @@ class FakeApi:
             raise self.errors[method]
 
 
+class FakeEmailReservations(FakeApi):
+    def __init__(self, errors: dict[str, BaseException] | None = None) -> None:
+        super().__init__(errors or {})
+        self.reservations: dict[str, str] = {}
+
+    async def reserve(self, key: str, client_id: str) -> None:
+        self.fail_if_set("reserve")
+        if key in self.reservations:
+            raise EmailTaken
+        self.reservations[key] = client_id
+
+    async def release(self, key: str, client_id: str) -> None:
+        self.fail_if_set("release")
+        if self.reservations.get(key) == client_id:
+            del self.reservations[key]
+
+
+class FakeClients(FakeApi):
+    def __init__(self, errors: dict[str, BaseException] | None = None) -> None:
+        super().__init__(errors or {})
+        self.clients: dict[str, Client] = {}
+        self.found: list[Client] = []
+        self.searches: list[tuple[str, int]] = []
+
+    async def save(self, client: Client) -> None:
+        self.fail_if_set("save")
+        if client.id in self.clients:
+            raise DependencyUnavailable("opensearch")
+        self.clients[client.id] = client
+
+    async def exists(self, client_id: str) -> bool:
+        self.fail_if_set("exists")
+        return client_id in self.clients
+
+    async def search(self, q: str, size: int) -> list[Client]:
+        self.searches.append((q, size))
+        self.fail_if_set("search")
+        return list(self.found)
+
+
 class FakeMLCommons(FakeApi):
     def __init__(self, errors: dict[str, BaseException]) -> None:
         super().__init__(errors)
@@ -60,11 +113,9 @@ class FakeMLCommons(FakeApi):
         self.registered: list[dict[str, Any]] = []
         self.deployed: list[str] = []
         self.searches: list[dict[str, Any]] = []
-        self.task_replies: dict[str, Sequence[object]] = {}
-        self.model_states: Sequence[object] = ()
         self.registered_hash = CONTENT_HASH
         self.tasks: dict[str, dict[str, str]] = {}
-        self.scripts: dict[str, Script] = {}
+        self.task_scripts: dict[str, Script] = {}
         self.model_script: Script | None = None
 
     def new_task(self, task_type: str, model_id: str = "") -> dict[str, str]:
@@ -92,10 +143,8 @@ class FakeMLCommons(FakeApi):
         self.fail_if_set("plugins.ml.get_task")
         task = self.tasks[task_id]
         task_type = task["task_type"]
-        script = self.scripts.setdefault(
-            task_type, Script(self.task_replies.get(task_type, ["COMPLETED"]))
-        )
-        reply = await answer(script.next())
+        script = self.task_scripts.get(task_type)
+        reply = "COMPLETED" if script is None else await answer(script.next())
         response: dict[str, Any] = {"task_type": task_type, "state": reply}
         if isinstance(reply, dict):
             response |= reply
@@ -114,12 +163,12 @@ class FakeMLCommons(FakeApi):
 
     async def get_model(self, *, model_id: str, **_: object) -> dict[str, str]:
         self.fail_if_set("plugins.ml.get_model")
-        if self.model_states:
-            if self.model_script is None:
-                self.model_script = Script(self.model_states)
+        found = dict(self.models[model_id])
+        if self.model_script is not None:
             state = await answer(self.model_script.next())
-            self.models[model_id]["model_state"] = str(state)
-        return dict(self.models[model_id])
+            if state is not EXHAUSTED:
+                found["model_state"] = str(state)
+        return found
 
 
 class FakePipelines(FakeApi):
@@ -227,3 +276,73 @@ class FakeCluster(FakeApi):
 
 
 FakeClusterFactory = Callable[..., FakeCluster]
+ContextFactory = Callable[..., StartupContext]
+
+
+def tags(*names: str) -> dict[str, Any]:
+    return {
+        "models": [
+            {
+                "name": name,
+                "model": name,
+                "modified_at": "2026-12-06T15:10:02.143Z",
+                "size": 986048512,
+                "digest": "65ec06548149f7a1a5c3e1c6c1c2a3b4d5e6f708192a3b4c5d6e7f8091a2b3c4",
+                "details": {"format": "gguf", "family": "qwen2"},
+            }
+            for name in names
+        ]
+    }
+
+
+class FakeSummarizer:
+    def __init__(self, summary: str = "A short summary of the document.") -> None:
+        self.summary = summary
+        self.error: BaseException | None = None
+        self.calls: list[tuple[str, str]] = []
+
+    async def summarise(self, title: str, content: str) -> str:
+        self.calls.append((title, content))
+        if self.error is not None:
+            raise self.error
+        return self.summary
+
+
+class FakeDocuments:
+    def __init__(self) -> None:
+        self.saved: dict[str, Document] = {}
+        self.error: BaseException | None = None
+        self.calls: list[Document] = []
+        self.found: list[DocumentSummary] = []
+        self.searches: list[tuple[str, int, float]] = []
+
+    async def save(self, document: Document) -> None:
+        self.calls.append(document)
+        if self.error is not None:
+            raise self.error
+        if document.id in self.saved:
+            raise DependencyUnavailable("opensearch", "The document save failed")
+        self.saved[document.id] = document
+
+    async def search(self, q: str, size: int, min_similarity: float) -> list[DocumentSummary]:
+        self.searches.append((q, size, min_similarity))
+        if self.error is not None:
+            raise self.error
+        return list(self.found)
+
+
+class FakeOllama:
+    def __init__(self, *models: str) -> None:
+        self.status = 200
+        self.body: object = tags(*models)
+        self.error: object = None
+        self.client = httpx.AsyncClient(
+            transport=httpx.MockTransport(self.handle), base_url="http://ollama.invalid:11434"
+        )
+
+    async def handle(self, request: httpx.Request) -> httpx.Response:
+        assert request.url.path == TAGS_PATH
+        if self.error is not None:
+            await answer(self.error)
+        content = self.body if isinstance(self.body, bytes) else json.dumps(self.body).encode()
+        return httpx.Response(self.status, content=content)

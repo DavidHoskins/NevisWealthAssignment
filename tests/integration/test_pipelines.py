@@ -1,23 +1,20 @@
 import logging
 from typing import Any
 
-import httpx
 import pytest
 from opensearchpy import AsyncOpenSearch
 
-from app.bootstrap.checks import STEPS, StartupContext, run_startup_check
-from app.config import Settings
+from tests.integration.helpers import RunSteps
+from tests.logs import BOOTSTRAP, messages
 
-LOGGER = "app.bootstrap.checks"
 INGEST = "documents-ingest"
 SEARCH = "documents-hybrid"
 TITLE = "Quarterly energy statement"
 WORDS = ["energy", "account", "supply", "electricity", "rate", "charge", "debit", "month"]
 
 
-async def run_steps(opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient) -> str:
-    context = StartupContext(Settings(), opensearch, ollama=ollama)
-    await run_startup_check(context, STEPS)
+async def deployed_model_id(run_steps: RunSteps) -> str:
+    context = await run_steps()
     assert context.embedding_model_id is not None
     return context.embedding_model_id
 
@@ -32,17 +29,13 @@ def settings_of(processors: list[dict[str, Any]], processor: str) -> list[dict[s
     return [entry[processor] for entry in processors if processor in entry]
 
 
-def messages(caplog: pytest.LogCaptureFixture) -> list[str]:
-    return [record.getMessage() for record in caplog.records if record.name == LOGGER]
-
-
 @pytest.mark.usefixtures("without_the_pipelines")
 async def test_an_empty_cluster_gets_both_pipelines_at_version_1_with_the_deployed_model(
-    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+    opensearch: AsyncOpenSearch, run_steps: RunSteps, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level(logging.INFO, logger=LOGGER)
+    caplog.set_level(logging.INFO, logger=BOOTSTRAP)
 
-    model_id = await run_steps(opensearch, ollama)
+    model_id = await deployed_model_id(run_steps)
 
     ingest, search = await stored(opensearch)
     assert ingest["version"] == 1
@@ -59,14 +52,14 @@ async def test_an_empty_cluster_gets_both_pipelines_at_version_1_with_the_deploy
 
 
 async def test_a_second_run_leaves_both_pipelines_untouched(
-    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+    opensearch: AsyncOpenSearch, run_steps: RunSteps, caplog: pytest.LogCaptureFixture
 ) -> None:
-    await run_steps(opensearch, ollama)
+    await run_steps()
     before = await stored(opensearch)
-    caplog.set_level(logging.INFO, logger=LOGGER)
+    caplog.set_level(logging.INFO, logger=BOOTSTRAP)
     caplog.clear()
 
-    model_id = await run_steps(opensearch, ollama)
+    model_id = await deployed_model_id(run_steps)
 
     assert await stored(opensearch) == before
     logged = messages(caplog)
@@ -76,10 +69,9 @@ async def test_a_second_run_leaves_both_pipelines_untouched(
 
 
 async def test_simulating_the_ingest_pipeline_on_a_400_word_document_gives_chunks_and_vectors(
-    opensearch: AsyncOpenSearch,
-    ollama: httpx.AsyncClient,
+    opensearch: AsyncOpenSearch, run_steps: RunSteps
 ) -> None:
-    await run_steps(opensearch, ollama)
+    await run_steps()
     content = " ".join(WORDS[i % len(WORDS)] for i in range(400))
 
     result = await opensearch.ingest.simulate(

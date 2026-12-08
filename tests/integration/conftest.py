@@ -5,9 +5,14 @@ import httpx
 import pytest
 from opensearchpy import AsyncOpenSearch, NotFoundError
 
-from app.bootstrap.checks import AUTO_CREATE_SETTING
+from app.bootstrap.context import StartupContext
 from app.bootstrap.indices import MAPPINGS
+from app.bootstrap.opensearch import build_opensearch
+from app.bootstrap.runner import run_startup_check
+from app.bootstrap.steps.cluster import AUTO_CREATE_SETTING
 from app.config import Settings
+from tests.fakes import ContextFactory
+from tests.integration.helpers import OPENSEARCH_STEPS, RunSteps
 
 
 @pytest.fixture
@@ -21,8 +26,8 @@ def ollama_url() -> str:
 
 
 @pytest.fixture
-async def opensearch(opensearch_url: str) -> AsyncIterator[AsyncOpenSearch]:
-    async with AsyncOpenSearch(hosts=[opensearch_url]) as client:
+async def opensearch() -> AsyncIterator[AsyncOpenSearch]:
+    async with build_opensearch(Settings()) as client:
         yield client
 
 
@@ -63,3 +68,21 @@ async def without_the_auto_create_setting(opensearch: AsyncOpenSearch) -> AsyncI
 async def ollama(ollama_url: str) -> AsyncIterator[httpx.AsyncClient]:
     async with httpx.AsyncClient(base_url=ollama_url) as client:
         yield client
+
+
+@pytest.fixture
+def startup_context(opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient) -> ContextFactory:
+    def build(settings: Settings | None = None) -> StartupContext:
+        return StartupContext(settings or Settings(), opensearch, ollama)
+
+    return build
+
+
+@pytest.fixture
+def run_steps(startup_context: ContextFactory) -> RunSteps:
+    async def run() -> StartupContext:
+        context = startup_context()
+        await run_startup_check(context, OPENSEARCH_STEPS)
+        return context
+
+    return run

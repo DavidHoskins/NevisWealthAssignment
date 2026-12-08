@@ -1,27 +1,10 @@
-from typing import Any
-
 import pytest
 
 from app.bootstrap.ollama import describe, is_listed, listed_names
+from tests.fakes import tags
 
 LAYER = "pulling 183715c43589"
 TOTAL = 986048512
-
-
-def tags(*names: str) -> dict[str, Any]:
-    return {
-        "models": [
-            {
-                "name": name,
-                "model": name,
-                "modified_at": "2026-12-06T15:10:02.143Z",
-                "size": TOTAL,
-                "digest": "65ec06548149f7a1a5c3e1c6c1c2a3b4d5e6f708192a3b4c5d6e7f8091a2b3c4",
-                "details": {"format": "gguf", "family": "qwen2"},
-            }
-            for name in names
-        ]
-    }
 
 
 def test_listed_names_reads_the_name_of_each_model() -> None:

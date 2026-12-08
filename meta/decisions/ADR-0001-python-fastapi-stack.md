@@ -61,8 +61,8 @@ Swagger UI at `/docs`, which covers the API documentation deliverable.
 
 - Embeddings run in OpenSearch ML Commons (ADR-0004) and summaries in Ollama
   (ADR-0006), so no ML libraries or PyTorch are in the API process or image.
-- Malformed JSON returns `400` and a non-JSON `Content-Type` returns `415`,
-  not FastAPI's `422` (architecture design, section 5.3).
+- Malformed JSON returns `400` and a non-JSON or missing `Content-Type`
+  returns `415`, not FastAPI's `422` (architecture design, section 5.3).
 
 ## References
 

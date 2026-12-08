@@ -25,6 +25,7 @@ def test_the_documents_mapping_follows_the_design() -> None:
                 "knn": True,
                 "default_pipeline": "documents-ingest",
                 "search": {"default_pipeline": "documents-hybrid"},
+                "analyze": {"max_token_count": 25000},
             }
         },
         "mappings": {
@@ -165,7 +166,18 @@ def test_the_mappings_are_found_from_their_files() -> None:
 
 
 def test_find_mappings_reads_name_and_version_from_each_file_name(tmp_path: Path) -> None:
-    for name in ("b.v1.json", "a-b.v12.json", "notes.txt"):
+    for name in (
+        "b.v1.json",
+        "a-b.v12.json",
+        "notes.txt",
+        "Documents.v1.json",
+        "documents.v0.json",
+        "documents.v01.json",
+        "documents.json",
+        "documents.v1.json.bak",
+        "documents_v1.json",
+        "documents.v1.yaml",
+    ):
         (tmp_path / name).write_text("{}", encoding="utf-8")
 
     assert find_mappings(tmp_path) == (IndexMapping("a-b", 12), IndexMapping("b", 1))

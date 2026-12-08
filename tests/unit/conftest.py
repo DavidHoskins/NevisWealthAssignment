@@ -1,58 +1,47 @@
 import logging
-from collections.abc import Iterator
 
 import pytest
-from opensearchpy import AsyncOpenSearch
 
-from tests.unit.fakes import FakeCluster, FakeClusterFactory
+from app.bootstrap import runner
+from app.bootstrap.context import StartupContext
+from app.config import Settings
+from tests.fakes import ContextFactory, FakeCluster, FakeOllama
+from tests.logs import BOOTSTRAP
+from tests.unit.loopback import SettingsFor
 
 
 @pytest.fixture
-def fake_cluster(monkeypatch: pytest.MonkeyPatch) -> FakeClusterFactory:
-    def build(*replies: object) -> FakeCluster:
-        client = AsyncOpenSearch(hosts=["http://opensearch.invalid:9200"])
-        cluster = FakeCluster(client, replies)
-        monkeypatch.setattr(client.cluster, "health", cluster.health)
-        monkeypatch.setattr(client.cluster, "get_settings", cluster.get_settings)
-        monkeypatch.setattr(client.cluster, "put_settings", cluster.put_settings)
-        for method in ("search_models", "register_model", "deploy_model", "get_task", "get_model"):
-            monkeypatch.setattr(client.plugins.ml, method, getattr(cluster.ml, method))
-        monkeypatch.setattr(client.ingest, "get_pipeline", cluster.ingest.get)
-        monkeypatch.setattr(client.ingest, "put_pipeline", cluster.ingest.put)
-        monkeypatch.setattr(client.search_pipeline, "get", cluster.search_pipeline.get)
-        monkeypatch.setattr(client.search_pipeline, "put", cluster.search_pipeline.put)
-        monkeypatch.setattr(client.indices, "get", cluster.indices.get)
-        monkeypatch.setattr(client.indices, "create", cluster.indices.create)
-        monkeypatch.setattr(client, "close", cluster.close)
-        return cluster
+def settings_for(environment: None, monkeypatch: pytest.MonkeyPatch) -> SettingsFor:
+    def build(url: str, timeout: float = 15) -> Settings:
+        monkeypatch.setenv("OPENSEARCH_URL", url)
+        monkeypatch.setenv("OPENSEARCH_REQUEST_TIMEOUT_SECONDS", str(timeout))
+        return Settings()
 
     return build
 
 
 @pytest.fixture
-def isolated_logging() -> Iterator[None]:
-    root = logging.getLogger()
-    root_handlers, root_level = list(root.handlers), root.level
-    saved = {
-        name: (list(logger.handlers), logger.level, logger.propagate, logger.disabled)
-        for name, logger in logging.root.manager.loggerDict.items()
-        if isinstance(logger, logging.Logger)
-    }
-    yield
-    root.handlers = [
-        *(handler for handler in root_handlers if not is_pytest_handler(handler)),
-        *(handler for handler in root.handlers if is_pytest_handler(handler)),
-    ]
-    root.setLevel(root_level)
-    for name, logger in logging.root.manager.loggerDict.items():
-        if not isinstance(logger, logging.Logger):
-            continue
-        handlers, level, propagate, disabled = saved.get(name, ([], logging.NOTSET, True, False))
-        logger.handlers = handlers
-        logger.setLevel(level)
-        logger.propagate = propagate
-        logger.disabled = disabled
+def short_delays(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(runner, "RETRY_DELAY_SECONDS", 0.01)
+    monkeypatch.setattr(runner, "MAX_RETRY_DELAY_SECONDS", 0.04)
 
 
-def is_pytest_handler(handler: logging.Handler) -> bool:
-    return type(handler).__module__ == "_pytest.logging"
+@pytest.fixture
+def short_timeout(environment: None) -> Settings:
+    return Settings(
+        opensearch_startup_timeout_seconds=0.2, embedding_model_deploy_timeout_seconds=0.3
+    )
+
+
+@pytest.fixture
+def make_context(short_timeout: Settings, fake_ollama: FakeOllama) -> ContextFactory:
+    def build(cluster: FakeCluster, embedding_model_id: str | None = None) -> StartupContext:
+        return StartupContext(short_timeout, cluster.client, fake_ollama.client, embedding_model_id)
+
+    return build
+
+
+@pytest.fixture
+def logs(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
+    caplog.set_level(logging.INFO, logger=BOOTSTRAP)
+    return caplog

@@ -108,6 +108,39 @@ Read the frontmatter of `meta/tickets/*.md` and `meta/plans/*.md`, and run
 An argument (step or ticket number) overrides this. Tell the user where
 you're resuming and why before starting.
 
+## Lean mode
+
+When the user asks for lean mode, the stages shrink to:
+
+- Plan (short), implement tests first, `make check` and `make test-integration`.
+- One review round. Fix only blockers: bugs that break an endpoint or leak
+  data. Everything else stays a comment.
+- No simplify, no spikes, no validation records beyond the `make check`
+  and integration output, a short PR doc.
+- Merge straight into the current base; no new base branches. Log open
+  findings in the run log.
+
+## Lanes
+
+Run up to two tickets at once when their `Blocked by` tickets are done and
+they share no modules. Each lane's agents work in their own git worktree,
+branched from the current base, and go through stages 2–7 on their own.
+Create the worktree yourself with `git worktree add F:/Nevis-lanes/<lane>
+-b ticket/<number>-<slug> <base>` and give agents its path; the Agent
+tool's `isolation: "worktree"` refuses this repo (`f:` vs `F:`). Commit
+in the worktree with `git -C`; remove it after the merge.
+
+- Unit and component tests and lint run freely in each lane.
+- Anything using Docker stacks (`make test-integration`, `make up`, live
+  checks on the dev stack) takes turns: one lane at a time. Tell each
+  agent to stop and return `STACK:` before such a step; continue it with
+  `SendMessage` when the stack is free.
+- Merge into the base in ticket-number order. Resolve conflicts in shared
+  documents yourself, then run `make check` and `make test-integration`
+  on the base before the next merge.
+- A ticket that depends on another lane waits until that lane's tickets
+  are merged.
+
 ## Stage 1: Tickets for the next build step
 
 One build step at a time. Agent prompt: read the design, the ADRs, all
@@ -117,6 +150,12 @@ build step. Draft an epic and its child tickets in the format of
 the ADRs each carries out), numbered after the highest ticket. List
 anything earlier work changed that affects this step or the design, with a
 proposed fix (CLAUDE.md rule 7). Return the drafts; write nothing.
+
+Draft for lanes: `Blocked by` lists only real dependencies, not the
+previous ticket. Group tickets into independent lanes, each touching its
+own modules, and name the lanes in the epic. Shared files (design doc,
+README, `.env.example`) take small, section-scoped edits, so lanes merge
+cleanly.
 
 **Gate:** show the epic, the ticket list (number, type, title, one line
 each) and the changes found. Iterate with the same agent until the user

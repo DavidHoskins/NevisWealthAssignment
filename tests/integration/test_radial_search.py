@@ -1,12 +1,10 @@
 from typing import Any
 from uuid import uuid4
 
-import httpx
 import pytest
 from opensearchpy import AsyncOpenSearch
 
-from app.bootstrap.checks import STEPS, StartupContext, run_startup_check
-from app.config import Settings
+from tests.integration.helpers import RunSteps, alias_targets
 
 QUERY = "utility bill"
 MIN_SIMILARITY = 0.35
@@ -24,10 +22,6 @@ GARDEN_PASSAGE = (
     "borders. Sow tomato and pepper seedlings indoors in early spring and harden them off "
     "before planting out."
 )
-
-
-async def run_steps(opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient) -> None:
-    await run_startup_check(StartupContext(Settings(), opensearch, ollama=ollama), STEPS)
 
 
 def document(title: str, content: str) -> dict[str, Any]:
@@ -86,10 +80,10 @@ async def found(opensearch: AsyncOpenSearch, query: dict[str, Any]) -> list[str]
 
 @pytest.mark.usefixtures("without_the_indices")
 async def test_radial_search_inside_hybrid_returns_only_documents_above_the_threshold(
-    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient
+    opensearch: AsyncOpenSearch, run_steps: RunSteps
 ) -> None:
-    await run_steps(opensearch, ollama)
-    assert sorted(await opensearch.indices.get_alias(name="documents")) == ["documents-v1"]
+    await run_steps()
+    assert await alias_targets(opensearch, "documents") == ["documents-v1"]
     bill = document(BILL_TITLE, BILL_CONTENT)
     garden = document(GARDEN_TITLE, " ".join([GARDEN_PASSAGE] * 10))
     for body in (bill, garden):
