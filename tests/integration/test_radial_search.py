@@ -4,10 +4,13 @@ from uuid import uuid4
 import pytest
 from opensearchpy import AsyncOpenSearch
 
+from app.config import Settings
+from app.search.queries import document_query
 from tests.integration.helpers import RunSteps, alias_targets
 
 QUERY = "utility bill"
-MIN_SIMILARITY = 0.35
+SIZE = 10
+DEFAULT_MIN_SIMILARITY: float = Settings.model_fields["search_document_min_similarity"].default
 ABOVE_THE_BILL = 0.60
 BELOW_THE_GARDEN_NOTES = -0.5
 BILL_TITLE = "Electricity bill, March 2026"
@@ -35,42 +38,14 @@ def document(title: str, content: str) -> dict[str, Any]:
     }
 
 
-def lucene_score(similarity: float) -> float:
-    return (1 + similarity) / 2
+def hybrid(min_similarity: float) -> dict[str, Any]:
+    query: dict[str, Any] = document_query(QUERY, SIZE, min_similarity)["query"]
+    return query
 
 
-def lexical(text: str) -> dict[str, Any]:
-    return {
-        "multi_match": {
-            "query": text,
-            "fields": ["title^2", "content"],
-            "minimum_should_match": "2<75%",
-        }
-    }
-
-
-def hybrid(text: str, min_similarity: float) -> dict[str, Any]:
-    return {
-        "hybrid": {
-            "queries": [
-                lexical(text),
-                {
-                    "nested": {
-                        "path": "embedding_chunks_vector",
-                        "score_mode": "max",
-                        "query": {
-                            "neural": {
-                                "embedding_chunks_vector.knn": {
-                                    "query_text": text,
-                                    "min_score": lucene_score(min_similarity),
-                                }
-                            }
-                        },
-                    }
-                },
-            ]
-        }
-    }
+def keywords_only() -> dict[str, Any]:
+    keywords: dict[str, Any] = hybrid(0.0)["hybrid"]["queries"][0]
+    return keywords
 
 
 async def found(opensearch: AsyncOpenSearch, query: dict[str, Any]) -> list[str]:
@@ -79,7 +54,7 @@ async def found(opensearch: AsyncOpenSearch, query: dict[str, Any]) -> list[str]
 
 
 @pytest.mark.usefixtures("without_the_indices")
-async def test_radial_search_inside_hybrid_returns_only_documents_above_the_threshold(
+async def test_the_document_query_returns_only_documents_above_the_default_threshold(
     opensearch: AsyncOpenSearch, run_steps: RunSteps
 ) -> None:
     await run_steps()
@@ -91,9 +66,9 @@ async def test_radial_search_inside_hybrid_returns_only_documents_above_the_thre
             index="documents", id=body["id"], body=body, params={"refresh": "wait_for"}
         )
 
-    assert await found(opensearch, lexical(QUERY)) == []
-    assert await found(opensearch, hybrid(QUERY, MIN_SIMILARITY)) == [bill["id"]]
-    assert await found(opensearch, hybrid(QUERY, ABOVE_THE_BILL)) == []
-    assert sorted(await found(opensearch, hybrid(QUERY, BELOW_THE_GARDEN_NOTES))) == sorted(
+    assert await found(opensearch, keywords_only()) == []
+    assert await found(opensearch, hybrid(DEFAULT_MIN_SIMILARITY)) == [bill["id"]]
+    assert await found(opensearch, hybrid(ABOVE_THE_BILL)) == []
+    assert sorted(await found(opensearch, hybrid(BELOW_THE_GARDEN_NOTES))) == sorted(
         [bill["id"], garden["id"]]
     )

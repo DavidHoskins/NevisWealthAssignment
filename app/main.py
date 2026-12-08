@@ -23,6 +23,12 @@ BUSINESS_ROUTERS: tuple[RouterSource, ...] = (
     documents.build_router,
     search.router,
 )
+DESCRIPTION = (
+    "Create clients, upload documents for them, and search both with one query. "
+    "Each uploaded document is summarised by a local LLM and embedded, so search "
+    "matches documents by meaning as well as by keywords. Every operation except "
+    "`/health` needs the `X-API-Key` header."
+)
 
 
 class Api(FastAPI):
@@ -58,6 +64,9 @@ def create_app(
             yield
 
     app = Api(
+        title="Nevis Search API",
+        version="1.0.0",
+        description=DESCRIPTION,
         lifespan=lifespan,
         exception_handlers=ERROR_HANDLERS,
         max_body_bytes=settings.request_body_max_bytes,

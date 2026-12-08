@@ -22,7 +22,9 @@ tags: [tests, docker, openapi]
 Three small fixes from the review's minor list that a reviewer is likely to
 see: the radial-search integration test checks the production query at
 the production threshold, Ollama's port is no longer published, and
-`/docs` has a title, a description and parameter docs.
+`/docs` has a title, a description and parameter docs. Added from 0052's
+review: a dependency error's logged cause no longer quotes a
+non-OpenSearch exception's text.
 
 ## Context
 
@@ -45,8 +47,12 @@ the production threshold, Ollama's port is no longer published, and
 - OpenAPI: title "Nevis Search API", a version, a one-paragraph
   description, a summary for each operation, and descriptions for `q`
   and `client_id`.
-- Tests first for the OpenAPI metadata and the radial test; the port by
-  commands.
+- A dependency error whose cause isn't an OpenSearch `TransportError` logs
+  only the cause's type name, never its text: a `SerializationError`'s
+  text can hold the request body, and with it document text (from 0052's
+  review).
+- Tests first for the OpenAPI metadata, the radial test and the logged
+  cause; the port by commands.
 
 ## Acceptance Criteria
 
@@ -54,6 +60,9 @@ the production threshold, Ollama's port is no longer published, and
       threshold (integration).
 - [ ] A component test reads the title, description, operation summaries
       and parameter descriptions from `/openapi.json`.
+- [ ] A component test raises a dependency error from a non-OpenSearch
+      cause with a marker in its message; no log line holds the marker and
+      the logged cause is the type name.
 - [ ] `docker compose config` shows no ports for `ollama` (before and
       after); the stack starts and `/health` is `200` in the integration
       run.
@@ -76,5 +85,6 @@ the production threshold, Ollama's port is no longer published, and
 ## References
 
 - Review: minor findings (threshold test, Ollama port, Swagger)
+- 0052's review: the logged text of a non-`TransportError` cause
 - Explainer: section 12, item 6
 - Design: 7.3, 8.2

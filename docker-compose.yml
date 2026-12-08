@@ -59,8 +59,6 @@ services:
     image: ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
     volumes:
       - ollama-models:/root/.ollama
-    ports:
-      - 127.0.0.1:11434:11434
     networks:
       - llm
     healthcheck:
