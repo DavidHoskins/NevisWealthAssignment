@@ -4,7 +4,7 @@ title: "Client and Email Repositories"
 date: "2026-12-08T00:47:40+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0031"
 tags: [opensearch, repositories, clients]
@@ -13,7 +13,7 @@ tags: [opensearch, repositories, clients]
 # 0039: Client and Email Repositories
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -42,7 +42,11 @@ checks the client with a real-time `GET` (3.2).
 - `EmailReservations`:
   - `reserve(key, client_id)`: `client-emails/_create/{key}`; an existing
     reservation raises a conflict error the service turns into `409`.
-  - `release(key)`: deletes the reservation; a missing one isn't an error.
+  - `release(key, client_id)`: reads the reservation and deletes it only
+    while it holds `client_id`, conditional on the `_seq_no` and
+    `_primary_term` just read. A missing reservation, another client's, or
+    a `409` on the delete (changed since the read) deletes nothing and
+    isn't an error.
 - `Clients`:
   - `save(client)`: `clients/_create/{id}` with `refresh=wait_for`.
   - `exists(id)`: `GET clients/_doc/{id}`, `_source` off.
@@ -50,23 +54,26 @@ checks the client with a real-time `GET` (3.2).
 - Connection errors, timeouts and unexpected responses raise
   `DependencyUnavailable("opensearch")` (1.3), with the cause chained. The
   status for each answer follows 0032's notes.
+- A write (`reserve`, `save`, `release`'s delete) whose outcome is unknown,
+  because it timed out or lost its connection after it may have been sent,
+  raises `WriteOutcomeUnknown`, a `DependencyUnavailable`.
 - In-memory fakes for both protocols, shared by unit and component tests,
   with a way to make each call fail.
 - Tests are written first and run through `make` before the code.
 
 ## Acceptance Criteria
 
-- [ ] On `nevis-test`, a reserved key can't be reserved again, a released
+- [x] On `nevis-test`, a reserved key can't be reserved again, a released
       one can, and a saved client is found by a `term` search straight
       after `save` returns (integration).
-- [ ] `exists` is true for a saved client and false for an unknown ID
+- [x] `exists` is true for a saved client and false for an unknown ID
       (integration).
-- [ ] An email key with `/`, `?` or `#` is stored as exactly that `_id`
+- [x] An email key with `/`, `?` or `#` is stored as exactly that `_id`
       (integration, following 0032).
-- [ ] Given a timeout or a refused connection, each method raises
+- [x] Given a timeout or a refused connection, each method raises
       `DependencyUnavailable` (unit).
-- [ ] The fakes behave like the repositories on the same cases (unit).
-- [ ] `make check` and `make test-integration` pass.
+- [x] The fakes behave like the repositories on the same cases (unit).
+- [x] `make check` and `make test-integration` pass.
 
 ## Open Questions
 

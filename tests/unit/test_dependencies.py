@@ -1,10 +1,16 @@
 import hmac
+from collections.abc import Callable
 
+import httpx
 import pytest
 from fastapi import HTTPException
+from opensearchpy import AsyncOpenSearch
 
-from app.api.dependencies import require_api_key
+from app.api.dependencies import get_clients, get_email_reservations, require_api_key
+from app.bootstrap.context import StartupContext
 from app.config import Settings
+from app.repositories.clients import OpenSearchClients
+from app.repositories.emails import OpenSearchEmailReservations
 from tests.conftest import TEST_API_KEYS as KEYS
 
 
@@ -56,3 +62,23 @@ async def test_a_non_ascii_header_is_refused_without_error(settings: Settings) -
         await require_api_key("kéy", settings)
 
     assert caught.value.status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("dependency", "repository"),
+    [(get_email_reservations, OpenSearchEmailReservations), (get_clients, OpenSearchClients)],
+    ids=["email-reservations", "clients"],
+)
+async def test_the_repositories_use_the_startup_client(
+    settings: Settings,
+    dependency: Callable[[StartupContext], object],
+    repository: type[OpenSearchEmailReservations | OpenSearchClients],
+) -> None:
+    async with (
+        AsyncOpenSearch(hosts=["http://opensearch.invalid:9200"]) as opensearch,
+        httpx.AsyncClient() as ollama,
+    ):
+        found = dependency(StartupContext(settings, opensearch, ollama))
+
+    assert isinstance(found, repository)
+    assert found.client is opensearch

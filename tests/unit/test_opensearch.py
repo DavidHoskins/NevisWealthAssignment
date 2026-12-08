@@ -1,45 +1,14 @@
 import asyncio
 import logging
-import socket
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
 
 import pytest
 from aiohttp import web
-from aiohttp.test_utils import TestServer
 from opensearchpy import ConnectionError, ConnectionTimeout, TransportError
 
 from app.bootstrap.opensearch import build_opensearch
-from app.config import Settings
+from tests.unit.loopback import SettingsFor, closed_port, serve
 
-Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
-SettingsFor = Callable[..., Settings]
 UNAVAILABLE = {"error": {"type": "unavailable", "reason": "busy"}, "status": 503}
-
-
-@pytest.fixture
-def settings_for(environment: None, monkeypatch: pytest.MonkeyPatch) -> SettingsFor:
-    def build(url: str, timeout: float = 15) -> Settings:
-        monkeypatch.setenv("OPENSEARCH_URL", url)
-        monkeypatch.setenv("OPENSEARCH_REQUEST_TIMEOUT_SECONDS", str(timeout))
-        return Settings()
-
-    return build
-
-
-@asynccontextmanager
-async def serve(handler: Handler) -> AsyncIterator[str]:
-    app = web.Application()
-    app.router.add_get("/{tail:.*}", handler)
-    async with TestServer(app, host="127.0.0.1") as server:
-        yield str(server.make_url("")).rstrip("/")
-
-
-def closed_port() -> int:
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        port: int = listener.getsockname()[1]
-    return port
 
 
 def opensearch_warnings(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
@@ -94,6 +63,24 @@ async def test_a_refused_connection_fails_at_once_and_is_logged_once(
 
     assert not isinstance(caught.value, ConnectionTimeout)
     assert len(opensearch_warnings(caplog)) == 1
+
+
+async def test_a_dropped_connection_is_not_resent(settings_for: SettingsFor) -> None:
+    seen: list[str] = []
+
+    async def answer(request: web.Request) -> web.Response:
+        seen.append(request.method)
+        if len(seen) == 1:
+            assert request.transport is not None
+            request.transport.abort()
+        return web.json_response({"result": "created"})
+
+    async with serve(answer) as url, build_opensearch(settings_for(url)) as client:
+        with pytest.raises(ConnectionError) as caught:
+            await client.index(index="i", id="k", body={})
+
+    assert seen == ["PUT"]
+    assert not isinstance(caught.value, ConnectionTimeout)
 
 
 async def test_a_request_slower_than_the_timeout_ends_after_one_try(

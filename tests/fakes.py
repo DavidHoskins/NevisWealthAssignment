@@ -10,6 +10,9 @@ from opensearchpy import AsyncOpenSearch, NotFoundError, RequestError
 from app.bootstrap.context import StartupContext
 from app.bootstrap.ollama import TAGS_PATH
 from app.bootstrap.steps.cluster import ML_NODE_SETTING
+from app.repositories.emails import EmailTaken
+from app.schemas.clients import Client
+from app.services.errors import DependencyUnavailable
 
 HANG = object()
 EXHAUSTED = object()
@@ -60,6 +63,39 @@ class FakeApi:
     def fail_if_set(self, method: str) -> None:
         if method in self.errors:
             raise self.errors[method]
+
+
+class FakeEmailReservations(FakeApi):
+    def __init__(self, errors: dict[str, BaseException] | None = None) -> None:
+        super().__init__(errors or {})
+        self.reservations: dict[str, str] = {}
+
+    async def reserve(self, key: str, client_id: str) -> None:
+        self.fail_if_set("reserve")
+        if key in self.reservations:
+            raise EmailTaken
+        self.reservations[key] = client_id
+
+    async def release(self, key: str, client_id: str) -> None:
+        self.fail_if_set("release")
+        if self.reservations.get(key) == client_id:
+            del self.reservations[key]
+
+
+class FakeClients(FakeApi):
+    def __init__(self, errors: dict[str, BaseException] | None = None) -> None:
+        super().__init__(errors or {})
+        self.clients: dict[str, Client] = {}
+
+    async def save(self, client: Client) -> None:
+        self.fail_if_set("save")
+        if client.id in self.clients:
+            raise DependencyUnavailable("opensearch")
+        self.clients[client.id] = client
+
+    async def exists(self, client_id: str) -> bool:
+        self.fail_if_set("exists")
+        return client_id in self.clients
 
 
 class FakeMLCommons(FakeApi):
