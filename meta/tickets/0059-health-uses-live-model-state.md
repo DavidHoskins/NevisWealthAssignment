@@ -4,7 +4,7 @@ title: "Health and Startup Use the Model's Live State"
 date: "2026-12-08T23:30:00+00:00"
 author: DavidHoskins
 type: bug
-status: ready
+status: done
 priority: high
 parent: "0051"
 tags: [health, startup, opensearch, ml-commons]
@@ -13,7 +13,7 @@ tags: [health, startup, opensearch, ml-commons]
 # 0059: Health and Startup Use the Model's Live State
 
 **Type**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -51,13 +51,13 @@ the model's stored record (`app/services/health.py:22-24`,
 
 ## Acceptance Criteria
 
-- [ ] Unit and component tests for the health check and the startup step
+- [x] Unit and component tests for the health check and the startup step
       cover a model stored as `DEPLOYED` but not loaded, loading, and
       loaded on one of two nodes; they fail before the change.
-- [ ] `make check` and `make test-integration` pass.
-- [ ] On the test project, after a stop and start on existing data,
+- [x] `make check` and `make test-integration` pass.
+- [x] On the test project, after a stop and start on existing data,
       `/health` stays `503` until a search works (timeline recorded).
-- [ ] README stays at 250 lines or fewer.
+- [x] README stays at 250 lines or fewer.
 
 ## Open Questions
 
