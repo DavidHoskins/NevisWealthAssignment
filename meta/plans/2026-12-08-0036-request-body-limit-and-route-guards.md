@@ -556,9 +556,9 @@ sketched, over the real app (`create_app(settings)` from the component
 
 #### Automated Verification
 
-- [ ] `git status --porcelain app/ .env.example` is empty at the end of
+- [x] `git status --porcelain app/ .env.example` is empty at the end of
       the phase.
-- [ ] **Red run** (validation, Phase 1):
+- [x] **Red run** (validation, Phase 1):
   - `make test-unit` fails or errors only on these:
     - `test_defaults_follow_the_design`,
       `test_values_come_from_the_environment`, the five body-limit cases,
@@ -668,15 +668,15 @@ design and the README up to date.
 
 #### Automated Verification
 
-- [ ] `make check` passes, coverage 100% (at least 90%).
-- [ ] `make test-integration` passes (43). `create_app` changed, and the
+- [x] `make check` passes, coverage 100% (at least 90%).
+- [x] `make test-integration` passes (43). `create_app` changed, and the
       integration lifespan test goes through it.
-- [ ] Counts: unit 500, component 102, integration 43.
-- [ ] `grep -n REQUEST_BODY_MAX_BYTES .env.example README.md
+- [x] Counts: unit 500, component 102, integration 43.
+- [x] `grep -n REQUEST_BODY_MAX_BYTES .env.example README.md
       meta/research/2026-12-01-search-api-architecture.md` lists the
       `.env.example` line, the README's two sections and the design's 5.1,
       5.3, 6.7 and 8.4.
-- [ ] `grep -rn "Request Entity Too Large" app tests` finds nothing.
+- [x] `grep -rn "Request Entity Too Large" app tests` finds nothing.
 
 ---
 
@@ -755,21 +755,21 @@ $S/at.bin`, and the same with 262145 for `$S/over.bin`. Neither is JSON;
 
 #### Automated Verification
 
-- [ ] Each block's commands ran as stated, with output and `(exit N)` in
+- [x] Each block's commands ran as stated, with output and `(exit N)` in
       the validation, each block pasted from its own `$S/out/` file and
       naming it.
-- [ ] The "after" results are as expected:
+- [x] The "after" results are as expected:
   - the over-long declared body gets `413` problem+json with its
     `X-Request-ID`, and is logged as `413`;
   - `REQUEST_BODY_MAX_BYTES=0` stops the settings naming the variable;
   - the allowlist test fails on the public router and passes again once
     `app/main.py` is restored byte-identical.
-- [ ] The stack ends healthy (`make ps`), and `git status --porcelain`
+- [x] The stack ends healthy (`make ps`), and `git status --porcelain`
       shows only the ticket's files.
 
 #### Manual Verification
 
-- [ ] None beyond the recorded commands.
+- [x] None beyond the recorded commands.
 
 ---
 
