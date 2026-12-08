@@ -81,8 +81,9 @@ evidence.
 - **Evidence:** [ADR-0004](../meta/decisions/ADR-0004-local-embedding-model.md).
   Two other pretrained models and a cross-encoder re-rank also missed the
   brief's example ([notes](../meta/notes/2026-12-06-0022-brief-address-proof-example.md)).
-  Of five larger models in Ollama, only bge-m3 separated the brief's pairs
-  on five documents, with a margin of 0.011
+  We probed four larger models in Ollama, with MiniLM as the baseline.
+  Only bge-m3 separated the brief's pairs on five documents, with a margin
+  of 0.011
   ([probe](../meta/notes/2026-12-08-0045-embedding-model-probe.md)). On 25
   documents, bge-m3 lost to MiniLM on every measure, so we removed it
   ([ADR-0010](../meta/decisions/ADR-0010-selectable-embedding-model-bge-m3-through-ollama.md),

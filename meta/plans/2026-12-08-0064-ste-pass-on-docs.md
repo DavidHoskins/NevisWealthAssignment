@@ -19,12 +19,15 @@ only, checked by commands. No stack.
 | 3. Fact map | Per file: each paragraph's facts before and after; removed facts with the reason | Map in the validation record |
 | 4. Sources | Each fixed comment with its source: 0059 validation 1.3, 4.2 for Health; `Makefile:9-10` and `meta/evaluation/` listing for Evaluation; the skill for Development | Table in the validation record |
 | 5. Checks | `ste_check.py`; `link_check.py --pending=… docs/*.md`; anchors list unchanged for the contract; terms grep; `make check` | Output in the validation record |
+| 6. `make eval` default (added in build) | `EVAL_RESULTS` defaults to `meta/evaluation/local`, ignored by git; `make eval-report` stops with a message when that folder has no runs; `docs/evaluation.md` names `meta/evaluation/0050` and the command to report on it. Configuration, so no tests | Before and after: `make -n eval`, `make -n eval-report`; after: `make eval-report`, `make eval-report EVAL_RESULTS=meta/evaluation/0050`, `git check-ignore`. Output in the validation record |
+| 7. Trade-offs fix (added in build) | "five larger models" becomes four larger models and the MiniLM baseline, from the 0045 probe note | STE and link check on the file |
 
 ## Not done
 
-- No change to `docs/api.md`, `docs/trade-offs-and-next-steps.md`, the
-  README or `QUICKSTART.md`.
-- No `Makefile` change (the `EVAL_RESULTS` default is the user's call).
+- No change to `docs/api.md`, the README or `QUICKSTART.md`. The one
+  change to `docs/trade-offs-and-next-steps.md` is phase 7.
+- No change to `scripts/evaluation/report.py`: the empty-folder message
+  is in the `Makefile` target.
 - No new outputs in `docs/examples.md`: 0066 recaptures.
 
 ## Decisions

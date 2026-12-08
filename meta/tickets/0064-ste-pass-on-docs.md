@@ -68,6 +68,15 @@ A rough baseline count finds, in these five files, about 32 sentences over
     `trade-offs-and-next-steps.md#known-limitations`; the uses-line rule
     stated as observed in the recorded runs, not as a general rule.
   - Development: the workflow paragraph matches the skill.
+- Added in build (user and orchestrator decision): the `make eval`
+  default. `EVAL_RESULTS` defaults to `meta/evaluation/local`, a folder
+  that git ignores and that holds no recorded runs. `make eval-report`
+  with no runs there says so and stops. `docs/evaluation.md` says that
+  the runs behind 0.56 are in `meta/evaluation/0050`, with the command to
+  report on them. Checked by commands before and after.
+- Added in build (0062 review): `docs/trade-offs-and-next-steps.md` says
+  "five larger models", but one of the five was the MiniLM baseline. It
+  becomes four larger models and the baseline.
 
 ## Acceptance Criteria
 
@@ -78,11 +87,16 @@ A rough baseline count finds, in these five files, about 32 sentences over
 - [ ] Each fixed comment has a source line (validation record or code).
 - [ ] The link check has 0 broken links (lane A's contract `pending`).
 - [ ] `make check` passes.
+- [ ] `make -n eval` writes under `meta/evaluation/local`; `make
+      eval-report` with no runs there prints a clear message;
+      `make eval-report EVAL_RESULTS=meta/evaluation/0050` prints the
+      tables (validation record).
 
 ## Open Questions
 
-- None. The `Makefile` default for `EVAL_RESULTS` is out of scope (epic
-  0060, open question).
+- None. The `Makefile` default for `EVAL_RESULTS`, out of scope in epic
+  0060, was added to this ticket in build by the user and the
+  orchestrator.
 
 ## Dependencies
 
