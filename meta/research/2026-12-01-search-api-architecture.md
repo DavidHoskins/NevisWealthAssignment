@@ -82,11 +82,11 @@ summaries**. Everything runs through docker-compose and a Makefile, on Linux.
   - JSON logs with central, configurable redaction.
   - Bridge networks isolate OpenSearch from Ollama; debug ports are bound to
     localhost.
-  - OpenSearch security is off locally and on for deployment, checked by a
-    deployment smoke test.
+  - OpenSearch security is off locally; on for deployment, checked by a
+    deployment smoke test, is planned, not built (8.5).
 - **Quality:** unit, component (in-process app with fakes) and integration
-  (real stack, configured like production) suites, plus a synthetic labelled
-  dataset for evaluation and `make seed`. `mypy --strict`, ruff, and a 90%
+  (real stack, configured like production) suites, plus `make eval` on a
+  labelled evaluation set and `make seed` with the README's example data. `mypy --strict`, ruff, and a 90%
   coverage minimum.
 - **Versions:** the highest that every dependency supports, checked in Docker
   on 2026-12-01. Python is held at 3.12 by opensearch-py's tested range.
@@ -146,7 +146,7 @@ raised with the user first.
                 │ - startup state check    │                     └────────────────┘
                 │ - search orchestration   │
                 └───────────┬──────────────┘
-                            │ index / _msearch (plain text, no vectors)
+                            │ index / two _search calls (plain text, no vectors)
                             ▼
                 ┌──────────────────────────────────────────────┐
                 │ opensearch :9200 (single node, 3.x)          │
@@ -159,7 +159,7 @@ raised with the user first.
 
 | Service | Image | Role |
 |---|---|---|
-| `opensearch` | `opensearchproject/opensearch:3.10.1` | Data store, search engine and embedding model. Single node, security plugin **off locally, on for deployment** (8.5), 2 GB heap, data kept in a named volume, health check on `_cluster/health` |
+| `opensearch` | `opensearchproject/opensearch:3.10.1` | Data store, search engine and embedding model. Single node, security plugin **off** (on for deployment is planned, not built: 8.5), 2 GB heap, data kept in a named volume, health check on `_cluster/health` |
 | `ollama` | `ollama/ollama:0.40.19` | Local LLM for summaries (`qwen2.5:1.5b`, configurable). Model files kept in a named volume, so the startup download happens once |
 | `api` | Built from this repo (`Dockerfile`) | FastAPI on `:8000`. Starts after `opensearch` and `ollama` report healthy |
 
@@ -172,7 +172,7 @@ unexpected state stops startup with a clear error (exit non-zero).
 
 | # | Resource | Missing → | Exists → | Unexpected state → fail |
 |---|---|---|---|---|
-| 1 | OpenSearch reachable (in deployment: over TLS verified against our CA, with the app user), cluster `yellow`+ | bounded retry with backoff, then fail | continue | never becomes healthy; TLS or authentication failure (fails immediately, no retry) |
+| 1 | OpenSearch reachable (in deployment, planned, not built: over TLS verified against our CA, with the app user), cluster `yellow`+ | bounded retry with backoff, then fail | continue | never becomes healthy; TLS or authentication failure (fails immediately, no retry) |
 | 2 | Cluster settings: ML Commons `only_run_on_ml_node=false`; `action.auto_create_index` denying our names (`-<alias>*` for each mapping file, then `+*`) | set it | leave it as-is when it has the expected value | auto-create: an older list in the app's own form (only `-<name>*` entries, then `+*`) is rewritten to the expected list in the same scope, logging both, if its deny entries are a subset of the expected ones; one that denies a name the build has no mapping for (a newer build wrote it): fail; any other value of either setting (transient or persistent): fail; the app doesn't overwrite it; the error gives the value to set |
 | 3 | Embedding model, looked up by exact name. It must be `TORCH_SCRIPT` with `model_content_hash_value` equal to `EMBEDDING_MODEL_CONTENT_HASH` (the hash in the pretrained model's `config.json` for `EMBEDDING_MODEL_VERSION`), since ML Commons' `model_version` is its own counter | register (name, version, `TORCH_SCRIPT`), confirm the hash, deploy, polling each task, then wait until the model reads `DEPLOYED` (changed in 0019: the deploy task can read `COMPLETED` while the model still reads `DEPLOYING`) | `DEPLOYED` → use it; `REGISTERED` or `UNDEPLOYED` → deploy; `REGISTERING` or `DEPLOYING` (ML Commons redeploys by itself after a restart) → wait until it settles | register/deploy task `FAILED`, or a timeout; another hash or format; any other state; a model left in another state (such as `DEPLOY_FAILED`) once its deploy task has completed, with the redeploy and removal steps in the error; more than one model with the name |
 | 4 | Ingest pipeline `documents-ingest` | create, with the deployed model ID filled in | check the version and the model ID; leave it untouched | another version, or another model ID (the model was registered again): fail; the error gives the DELETE that lets the next start recreate it |
@@ -209,7 +209,8 @@ unexpected state stops startup with a clear error (exit non-zero).
   (both kinds store and return it; checked in 0017). A mismatch means the code and the
   cluster disagree, so startup fails instead of overwriting.
   - **During development** a changed mapping or pipeline moves to the
-    next version (0045 moved `documents` and `documents-ingest` to 2), so
+    next version (0045 moved `documents` to 2; `documents-ingest` went to
+    2 in 0045 and to 3 in 0050), so
     an older cluster stops at startup instead of failing later; the local
     cluster is then wiped (`make clean`) and recreated, with no
     migrations. There is
@@ -628,16 +629,22 @@ it, and a description may contain control characters. `q` stays NFKC
    ("Model not ready yet"), and just after a restart it is a `500`, then
    that `400`. ML Commons' memory circuit breaker answers `429`
    `circuit_breaking_exception` (0042). All are `503` here, since the body
-   is valid by schema. A timeout is the exception to "nothing is stored": OpenSearch can finish
-   the write after the client gave up, so the `503` can hide a stored
-   document, and a retried upload can store it twice (8.7).
+   is valid by schema. Every other OpenSearch failure of the save is `503`
+   too, including an answer without `result: created` (5.4). A timeout, or
+   a connection that drops after the request may have been sent, is the
+   exception to "nothing is stored": its outcome is unknown
+   (`WriteOutcomeUnknown`, 5.4), since OpenSearch can finish the write
+   after the client gave up, so the `503` can hide a stored document, and a
+   retried upload can store it twice (8.7).
 5. `201` + Document, **including `summary`**.
 
 Built in 0043: the path parameter is `client_id`; a client ID must be a
 canonical UUID (lowercase, hyphens) or it is `404` before step 2. The
 document's `id` (UUID4) and `created_at` (UTC, after the summary) are set
-by the service. A failed save logs `Document not saved` at `ERROR` with the
-client and document IDs; a success logs `Document created` with the IDs,
+by the service. A save whose outcome is unknown logs
+`Document save outcome unknown; it may be stored`, and any other failed
+save `Document not saved`, both at `ERROR` with the client and document
+IDs; a success logs `Document created` with the IDs,
 `summary_seconds`, `uses_seconds` (0045) and `save_seconds`, never
 document text (6.5). The
 request body type is built per app from `DOCUMENT_CONTENT_MAX_CHARS`, so
@@ -1137,9 +1144,10 @@ detail; any other `DependencyError` is `503` like `DependencyUnavailable`.
 Details are constant strings, never values from the request or an
 exception's text (0028 review). A dependency error is raised `from` the
 library's exception and logged once by its handler, at `ERROR` as
-`Dependency error`, with `dependency`, `status`, `cause` (`Type: message`
-of the exception it was raised from, or else of the one being handled when
-it was raised; `null` if neither; an opensearch-py `TransportError` is
+`Dependency error`, with `dependency`, `status`, `cause` (the type name
+only of the exception it was raised from, or else of the one being handled
+when it was raised, since an exception's text can hold the request body;
+`null` if neither; an opensearch-py `TransportError` is
 logged as `Type: status_code error` instead, with `error` cut to 100
 characters and `None` unless it is a string, because its text includes
 OpenSearch's reason, which can quote a field's value (0042 review)),
@@ -1156,8 +1164,9 @@ text and only gets the pattern scrubbing, so it holds a constant
 description or the dependency's own error text, never a document, summary
 or client value: those go in `fields` under a name `LOG_REDACT_FIELDS`
 lists, or a credential name. Which error a
-failure becomes: every OpenSearch failure, a timeout and its `400`/`500`
-answers included, is `DependencyUnavailable` (1.3, 0032), except the
+failure becomes: every OpenSearch failure, a timeout, its `400`/`500`
+answers and a reply the library can't parse (`SerializationError`)
+included, is `DependencyUnavailable` (1.3, 0032), except the
 reservation's `ConflictError` on `_create`, which the repository raises as
 `EmailTaken` and the service turns into `Conflict` (`409`), not a `503`
 (3.1, 5.6). `exists` and `release` treat a missing document's `404`, and
@@ -1166,7 +1175,8 @@ released (2.3): normal answers, not failures. A write whose outcome is
 unknown (`reserve`, `save` or `release`'s delete that timed out, or lost
 its connection after the request may have been sent) raises
 `WriteOutcomeUnknown`, a `DependencyUnavailable` (`503`), so a service can
-tell the write may have been applied (0039). A write that failed while
+tell the write may have been applied (0039); for a document save it logs
+`Document save outcome unknown; it may be stored` (3.2). A write that failed while
 connecting (aiohttp's `ClientConnectorError`: refused, DNS, proxy or TLS)
 and any failed read are plain `DependencyUnavailable`; any timeout on a
 write, even while connecting, is `WriteOutcomeUnknown`, since the two
@@ -1253,10 +1263,10 @@ Rate limiting on creates would slow down anyone probing emails.
 │   ├── config.py               # Settings (pydantic-settings)
 │   ├── logging/                # JSON logging, request IDs, redaction (6.5)
 │   ├── api/
-│   │   ├── routes/             # health.py; later clients.py, documents.py, search.py
+│   │   ├── routes/             # health.py, clients.py, documents.py, search.py
 │   │   ├── errors.py           # problem+json handlers and helper; 400/415 overrides; the domain error handlers; OpenAPI error responses
 │   │   ├── middleware.py       # X-Request-ID; the `Content-Length` limit
-│   │   └── dependencies.py     # FastAPI Depends: settings, the startup context, the API key check; later the services
+│   │   └── dependencies.py     # FastAPI Depends: settings, the startup context, the repositories and the summariser (6.2), the API key check
 │   ├── schemas/                # Pydantic request/response models (5.2)
 │   ├── services/
 │   │   ├── clients.py          # reserve email → save → compensate (3.1)
@@ -1278,14 +1288,26 @@ Rate limiting on creates would slow down anyone probing emails.
 │       ├── ollama.py           # Ollama's API: model names in /api/tags, pull progress lines
 │       ├── pipelines.py        # the pipeline files: fill in the model ID, read back version and model ID
 │       ├── versioned.py        # shared naming and loading of the versioned JSON files
-│       └── resources/          # versioned JSON: mappings/*.v1.json, pipelines/*.v1.json
-├── docker-compose.deploy.yml   # deployment override: OpenSearch security on (8.5)
-├── opensearch/security/        # security plugin config for deployment; internal_users.yml generated, git-ignored
-├── certs/                      # deployment certificates from `make certs`; git-ignored
-├── data/                       # synthetic dataset: clients, documents, labelled queries (7.4)
-├── scripts/seed.py             # loads a dataset through the public API
+│       └── resources/          # versioned JSON, the version in the file name
+│           ├── mappings/
+│           │   └── client-emails.v1.json, clients.v1.json, documents.v2.json
+│           └── pipelines/
+│               └── documents-ingest.v3.json, documents-hybrid.v1.json
+├── docker-compose.eval.yml     # the make eval stack (nevis-eval): no published ports (7.4)
+├── docker-compose.seed.yml     # make seed: tools on the search network, reaching the api (7.4)
+├── docker-compose.deploy.yml   # planned, not built: deployment override, OpenSearch security on (8.5)
+├── opensearch/security/        # planned, not built: security plugin config for deployment (8.5)
+├── certs/                      # planned, not built: deployment certificates from make certs (8.5)
+├── data/
+│   ├── evaluation/             # the labelled evaluation set (7.4)
+│   │   └── documents.json, queries.json
+│   └── seed.json               # the README's example clients and documents (7.4)
+├── scripts/
+│   ├── evaluation/             # make eval and make eval-report (7.4)
+│   │   └── run.py, report.py, memory.sh
+│   └── seed.py                 # make seed: loads data/seed.json through the public API
 └── tests/
-    ├── unit/  component/  integration/  evaluation/      # section 7
+    ├── unit/, component/, integration/      # section 7
     └── fakes.py, logs.py       # shared fakes and the log helper
 ```
 
@@ -1304,9 +1326,11 @@ schemas
   parallel search and merge. They signal failures by raising the domain
   errors (5.4), never `HTTPException`.
 - **Repositories and the summariser** sit behind `typing.Protocol`
-  interfaces. The repositories get the OpenSearch client from the startup
-  context through `get_clients` and `get_email_reservations` in
-  `app/api/dependencies.py`; tests use the in-memory fakes in
+  interfaces. Routes get them from the startup context through the four
+  providers in `app/api/dependencies.py`: `get_clients`,
+  `get_email_reservations` and `get_documents` (each with the OpenSearch
+  client) and `get_summarizer`, one definition each, so one
+  `dependency_overrides` entry covers every route; tests use the in-memory fakes in
   `tests/fakes.py`. This is the boundary the future
   Postgres-as-system-of-record split plugs into (ADR-0007).
 - **Query builders and RRF are pure functions** (no I/O), where most of the
@@ -1528,9 +1552,9 @@ which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
 |---|---|
 | `make build` | Build images (`dev` and `runtime` targets) |
 | `make env` | Create `.env` from `.env.example` with a random development API key (won't overwrite an existing `.env`) |
-| `make certs` | **Deployment:** create the CA plus node and admin TLS certificates in `certs/`, with openssl in a container (won't overwrite) |
-| `make deploy-env` | **Deployment:** generate OpenSearch passwords and `internal_users.yml` with bcrypt hashes (won't overwrite) |
-| `make test-deploy-smoke` | Bring up the deployment configuration (security on) locally and run the security checks (8.5) |
+| `make certs` | **Planned, not built (8.5).** Deployment: create the CA plus node and admin TLS certificates in `certs/`, with openssl in a container (won't overwrite) |
+| `make deploy-env` | **Planned, not built (8.5).** Deployment: generate OpenSearch passwords and `internal_users.yml` with bcrypt hashes (won't overwrite) |
+| `make test-deploy-smoke` | **Planned, not built (8.5).** Bring up the deployment configuration (security on) locally and run the security checks |
 | `make up` / `make down` | Create `.env` if missing (as `make env`), then build `api`, recreate its container and start the stack (opensearch, ollama, api), waiting until opensearch, ollama and the api are healthy / stop it |
 | `make clean` | `docker compose down -v`: **wipes all data and models** (the development reset, section 1.2) |
 | `make logs`, `make ps` | Follow logs; show service status |
@@ -1539,9 +1563,9 @@ which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
 | `make test-integration` | Integration tests against a **separate** compose project (`-p nevis-test`), so dev data isn't touched; torn down afterwards. Ollama's models stay in the external volume `nevis-test-ollama-models`, created if missing and kept by the teardown |
 | `make eval` | One evaluation run (`DOCUMENT_USES_EXPANSION`, `RUN`, `EVAL_RESULTS`) on a fresh, separate `nevis-eval` stack with no ports, sharing `nevis-test-ollama-models`: uploads `data/evaluation/` through the API, records cosines, `/search` results, latency and memory, then removes the stack (0047) |
 | `make eval-report` | Tables from every evaluation run in `EVAL_RESULTS` (default `meta/evaluation/0047`): errors, gaps and tuned thresholds (0047) |
-| `make test-eval` | Relevance evaluation set (section 7.4) |
-| `make seed` | Load the synthetic dataset into the dev stack through the API; `SEED_DIR=` for custom data (7.4) |
-| `make test` | All test suites |
+| `make test-eval` | **Planned, not built (7.4).** Relevance checks on a labelled dataset as a pytest suite |
+| `make seed` | Load `data/seed.json` (the README's example data: three clients, four documents) into the running dev stack through the API, with `docker-compose.seed.yml`; a seed client's `409` stops it with a hint to run `make clean` (7.4) |
+| `make test` | **Planned, not built.** All test suites |
 | `make lint`, `make format`, `make typecheck` | `ruff check` + `ruff format --check`, `ruff format`, `mypy --strict` |
 | `make check` | lint + typecheck + unit + component, with the 90% coverage minimum (fast feedback before committing) |
 | `make shell` | Shell in the `tools` container |
@@ -1568,10 +1592,10 @@ All runtime settings are environment variables, loaded and validated by
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `OPENSEARCH_URL` | `http://opensearch:9200` | Cluster endpoint. `https://` in deployment (8.5) |
-| `OPENSEARCH_USERNAME` | _(unset locally)_ | App user (`nevis_app`) in deployment |
-| `OPENSEARCH_PASSWORD` | _(unset locally)_ | App user password in deployment |
-| `OPENSEARCH_CA_CERT` | _(unset locally)_ | CA for verifying OpenSearch's certificate in deployment |
+| `OPENSEARCH_URL` | `http://opensearch:9200` | Cluster endpoint. `https://` in the planned deployment (8.5) |
+| `OPENSEARCH_USERNAME` | — | **Planned, not built (8.5).** App user (`nevis_app`) in deployment |
+| `OPENSEARCH_PASSWORD` | — | **Planned, not built (8.5).** App user password in deployment |
+| `OPENSEARCH_CA_CERT` | — | **Planned, not built (8.5).** CA for verifying OpenSearch's certificate in deployment |
 | `OPENSEARCH_STARTUP_TIMEOUT_SECONDS` | `120` | Longest wait for cluster health at startup |
 | `OPENSEARCH_REQUEST_TIMEOUT_SECONDS` | `15` | Timeout for each OpenSearch request, at startup and during requests. No transport retries. 0032: the slowest worst-case create took 3.93 s; × 3, rounded up to a multiple of 5 |
 | `EMBEDDING_MODEL_NAME` | `huggingface/sentence-transformers/all-MiniLM-L6-v2` | Pretrained model registered in ML Commons |
@@ -1601,9 +1625,10 @@ All runtime settings are environment variables, loaded and validated by
 | `LOG_REDACT_HMAC_KEY` | _(unset)_ | Secret for the `hash` strategy, held as a secret; startup fails if `hash` is used without it. A blank value counts as unset |
 | `API_KEYS` | _(required)_ | Comma-separated API keys, held as secrets; each key is trimmed and must be visible ASCII. Startup fails if it is unset or empty or has a blank entry. `make env` (and `make up`, if `.env` is missing) writes a random development key into `.env` (8.4) |
 
-**Validation:** if `OPENSEARCH_URL` is `https://`, then username, password and
-CA certificate are **required** and certificate verification is always on;
-startup fails otherwise (ADR-0008). There's no "skip verify" option. A
+**Validation:** planned, not built (8.5): if `OPENSEARCH_URL` is
+`https://`, then username, password and CA certificate are **required** and
+certificate verification is always on; startup fails otherwise (ADR-0008).
+There's no "skip verify" option. Built: a
 validation error names the variable but never shows its value
 (`hide_input_in_errors`), because it's written before logging, and its
 redaction, is set up.
@@ -1618,14 +1643,15 @@ at every startup.
 
 ## 7. Testing Strategy
 
-Four suites, all run in containers through `make` (section 6.6):
+Three test suites and an evaluation run, all in containers through `make`
+(section 6.6):
 
 | Suite | Scope | Dependencies | Speed |
 |---|---|---|---|
 | **Unit** (`make test-unit`) | Single functions or classes, no I/O | None; services use in-memory fakes | Seconds |
 | **Component** (`make test-component`) | The **whole FastAPI app in-process**, called over HTTP through `httpx.ASGITransport`: real routing, middleware, validation and error handlers | Fake repositories and summariser injected with `dependency_overrides`; failures injected on purpose | Seconds |
 | **Integration** (`make test-integration`) | The real stack: OpenSearch with its model and pipelines, plus Ollama | Separate compose project `-p nevis-test`, created and then torn down (Ollama's models are kept in `nevis-test-ollama-models`); **the same configuration as production**, including `qwen2.5:1.5b` | Minutes |
-| **Evaluation** (`make test-eval`) | Search *quality* on a labelled dataset | The real stack | Minutes |
+| **Evaluation** (`make eval`, then `make eval-report`; a script, not a pytest suite) | Search *quality* on `data/evaluation/`: cosines, `/search` results, latency and memory, against queries labelled with their `relevant` and `ambiguous` documents (7.4) | A fresh `nevis-eval` stack with no published ports, removed afterwards | Minutes |
 
 **Coverage:** `pytest-cov` across unit + component, with a **90% minimum**
 (`fail_under = 90` in `pyproject.toml`); `make check` fails below it.
@@ -1697,10 +1723,12 @@ Four suites, all run in containers through `make` (section 6.6):
   nested lucene `knn_vector` inside `hybrid`, checked with one document and
   query pair well clear of the default threshold that the lexical side
   can't return ("bill" matches, but the other query term doesn't, so
-  `2<75%` fails). It runs 4.3's query for "utility bill" against an
-  electricity bill and garden notes: the lexical sub-query alone returns
-  nothing; at the default threshold the bill comes back alone; just above
-  the bill's similarity, nothing; and far below both documents, both.
+  `2<75%` fails). It builds 4.3's query with `document_query`, so it can't
+  drift from production, for "utility bill" against an electricity bill
+  and garden notes: the lexical sub-query alone returns nothing; at the
+  default threshold (the `Settings` default, 0.56) the bill comes back
+  alone; at 0.60, just above the bill's similarity, nothing; and at -0.5,
+  far below both documents, both.
 - **Bootstrap:**
   - an empty cluster → everything created, with aliases pointing at each
     mapping's current version
@@ -1727,43 +1755,54 @@ Four suites, all run in containers through `make` (section 6.6):
   exactly one `201`, nine `409`s, one stored client.
 - **Failure:** an app instance pointed at an unreachable Ollama →
   `POST /clients/{id}/documents` returns `503`, and **nothing is stored**.
-- **OpenSearch security** is off in this suite; its checks run in
-  `make test-deploy-smoke` against the deployment configuration (8.5).
+- **OpenSearch security** is off in this suite; its checks would run in
+  `make test-deploy-smoke` against the deployment configuration (planned,
+  not built: 8.5).
 
-### 7.4 Synthetic dataset: seed data and evaluation set
+### 7.4 Seed data and evaluation set
 
-**One synthetic dataset** (no real personal data) is used for demo seeding
-and for evaluating search quality. It's stored as plain JSON in `data/`:
+Two small synthetic datasets (no real personal data), stored as plain JSON
+in `data/`:
 
 | File | Contents |
 |---|---|
-| `data/clients.json` | About 10 clients, each with a local `key` (e.g. `"john-doe"`) |
-| `data/documents.json` | About 25 documents, each referring to its client by `client_key`: utility bills, passports, bank statements, tax returns, proof-of-address letters, investment policy statements, risk questionnaires and so on |
-| `data/queries.json` | About 20 labelled queries: `{q, must_include: [keys], must_exclude: [keys]}` |
+| `data/seed.json` | The README's example data: three clients (John Doe, Anika Patel, Mary Smith) and, under Anika, four documents (an electricity bill, a passport scan, a portfolio review, garden notes) |
+| `data/evaluation/documents.json` | 25 evaluation documents |
+| `data/evaluation/queries.json` | 22 labelled queries, each `query` with its `relevant` and `ambiguous` documents |
 
-**`make seed`:**
+**`make seed`** (built):
 
-- Loads the dataset into the running dev stack **through the public API**
-  (`POST /clients`, then `POST /clients/{id}/documents`). It runs the real
-  flow, including validation, summaries and the ingest pipeline. Takes a few
-  minutes because of the summaries.
+- `scripts/seed.py` loads `data/seed.json` into the running dev stack
+  **through the public API** (`POST /clients`, then
+  `POST /clients/{client_id}/documents` to the ID the API returned), with
+  the first key of `API_KEYS`. It runs the real flow, including
+  validation, summaries and the ingest pipeline, so each document waits
+  for its summary and uses line. `docker-compose.seed.yml` puts the
+  `tools` container on the `search` network so it can reach the api.
+- It prints one JSON line per created item, without document `content`,
+  and never the API key.
 - **Fails loudly** if the stack already holds the data (a `409` on a seed
-  client), with a message suggesting `make clean`.
-- **Extending it:** reviewers add entries to the JSON files, or point at their
-  own directory: `make seed SEED_DIR=path/to/my-data` (same file format). The
-  README documents the format with an example entry.
+  client), with a message suggesting `make clean`; any other answer that
+  isn't `201` stops it, naming the item and the status.
 
-**`make test-eval`:**
+**`make eval` and `make eval-report`** (built; 6.6, 0047):
 
-- Seeds the dataset into the test stack, then runs `queries.json`.
-- **Checks:** the brief's two examples must pass; recall@5 above a set
-  minimum; negative queries (e.g. "NevisWealth" against documents) return
-  **no documents**.
-- **Threshold calibration report:** prints the cosine similarities of
-  relevant vs irrelevant query–document pairs, so
-  `SEARCH_DOCUMENT_MIN_SIMILARITY` is set in the gap with evidence. A summary
-  of the report goes in the README.
-- Reviewers can add their own labelled queries to `queries.json`.
+- `make eval` brings up a fresh `nevis-eval` stack, uploads
+  `data/evaluation/documents.json` through the API, runs every query of
+  `queries.json`, and records the cosines, the `/search` results, latency
+  and memory; `make eval-report` turns the runs into tables of errors,
+  gaps and tuned thresholds. This is where `SEARCH_DOCUMENT_MIN_SIMILARITY`
+  comes from (4.4).
+
+**Future work (not built):**
+
+- `make test-eval`: a pytest suite over a labelled set that fails the
+  build: the brief's two examples must pass, recall@5 above a set minimum,
+  and negative queries (e.g. "NevisWealth" against documents) return **no
+  documents**.
+- A larger synthetic dataset, and `make seed SEED_DIR=path/to/my-data` for
+  a reviewer's own data in the same format.
+- A threshold calibration report summarised in the README.
 
 ## 8. Operations, Deployment and Limitations
 
@@ -1809,10 +1848,11 @@ needs:
 |---|---|---|
 | `8000` | api | The API |
 | `9200` | opensearch | Debugging (curl, `_analyze`, `_cat`) |
-| `11434` | ollama | Debugging |
 
-The debugging ports are expected to be removed for a real deployment; the
-network layout makes that a two-line change.
+Ollama's port isn't published: nothing on the host needs it, and its API
+has no authentication. The api reaches it on the `llm` network
+(`http://ollama:11434`). The debugging port is expected to be removed for
+a real deployment; the network layout makes that a two-line change.
 
 ### 8.3 Health and observability
 
@@ -1897,6 +1937,13 @@ locally too. That keeps local runs close to production (the same principle as
   and moving to OAuth2/OIDC for real users.
 
 ### 8.5 OpenSearch security plugin: off locally, on for deployment
+
+**Status: the local half is built; the deployment half is planned, not
+built (Future Work; build order, step 6).** None of `docker-compose.deploy.yml`,
+`opensearch/security/`, `certs/`, the `OPENSEARCH_USERNAME`,
+`OPENSEARCH_PASSWORD` and `OPENSEARCH_CA_CERT` settings, or the `make
+certs`, `make deploy-env`, `make deploy-up` and `make test-deploy-smoke`
+targets exists yet. What follows is the recorded design for it.
 
 **Decision: the security plugin is disabled for local development and
 tests, and enabled (with our own TLS certificates) for deployment.** Chosen
@@ -2011,7 +2058,7 @@ are the starting point.
   be revisited.
 
 **For every option:** API-key auth (8.4), OpenSearch security on (8.5),
-debugging ports 9200/11434 removed, secrets from SSM Parameter Store or
+debugging port 9200 removed (Ollama's isn't published, 8.2), secrets from SSM Parameter Store or
 Secrets Manager (not baked into images or user-data), and `make
 test-deploy-smoke` passing before deployment.
 
@@ -2142,7 +2189,7 @@ The build steps, one epic each:
 | 2 | API foundations: JSON logs, redaction, request IDs, problem+json errors, API keys, `/health` (0024, built; 0026 and 0028 awaiting the user's review) |
 | 3 | Write flows (0031): spikes on OpenSearch's write answers and Ollama's summary call, then schemas, repositories, `POST /clients`, summaries, `POST /clients/{id}/documents` (3, 5), with the OpenSearch request policy, a request body limit and domain errors. Includes one tidy ticket: split `app/bootstrap/checks.py`, 0020's simplify follow-ups and the test tidies from the 0016–0021 reviews. Since the scope cut (2026-12-08) it also holds `GET /search` (0044: the client and document queries and RRF, 4), then a README pass |
 | 4 | Future work (scope cut, 2026-12-08): query expansion (0023) |
-| 5 | Future work (scope cut, 2026-12-08): synthetic dataset, `make seed`, `make test-eval` and question 2's threshold calibration (7.4); 0047 set the threshold to 0.45 on its own held-out set, and 0050 to 0.56 on the same set with per-phrase uses chunks |
+| 5 | Future work (scope cut, 2026-12-08): a larger synthetic dataset, `SEED_DIR`, `make test-eval` and question 2's calibration report (7.4). Done since: `make seed`, loading the README's example data from `data/seed.json`; 0047 set the threshold to 0.45 on its own held-out set, and 0050 to 0.56 on the same set with per-phrase uses chunks |
 | 6 | Future work (scope cut, 2026-12-08): deployment security: OpenSearch security, `make certs`, `make deploy-env`, `make test-deploy-smoke` (8.5) |
 
 | # | Question | Resolve by |

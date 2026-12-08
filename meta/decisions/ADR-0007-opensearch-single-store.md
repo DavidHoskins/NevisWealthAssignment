@@ -111,6 +111,18 @@ init step that's safe to re-run):
 - **Production evolution:** as relational needs grow (deletes, ownership changes, advisor scoping, audit), add Postgres as the system of record and feed OpenSearch from it via an outbox table or change data capture, plus a reindex job. Separate ML nodes would host the models. Data access sits behind repository interfaces so the API doesn't change
 - Backups would use OpenSearch snapshots; out of scope here
 
+## Implementation Notes
+
+- **2026-12-08:** the `client-emails` record `_id` (and the `{email}` in
+  `client-emails/_create/{email}`) is not the lowercased email but
+  `email_key`: `email-validator`'s normalised address, then NFKC,
+  `casefold()` and NFKC again, so case, Unicode and IDNA variants of one
+  address share a key. The client keeps the email as sent. Details in the
+  architecture design, section 3.1.
+- **2026-12-08:** the security plugin is disabled locally as decided; the
+  deployment configuration with it enabled is planned, not built
+  (ADR-0009's note, design 8.5).
+
 ## References
 
 - `meta/decisions/ADR-0002-postgres-pgvector-storage.md` — Superseded decision
