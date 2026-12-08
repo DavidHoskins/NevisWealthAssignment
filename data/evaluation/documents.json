@@ -1,0 +1,184 @@
+{
+  "client": {
+    "first_name": "Anika",
+    "last_name": "Patel",
+    "email": "anika.patel@example.com"
+  },
+  "documents": [
+    {
+      "key": "0001",
+      "set": "0022",
+      "source": "meta/notes/2026-12-06-0022-brief-address-proof-example.md, doc-1.json",
+      "title": "Electricity bill, March 2026",
+      "content": "Northgrid Energy. Account number 4417 2290 18. Billing period 1 to 31 March 2026. Supply at 14 Elm Street, Leeds LS6 2QT. Electricity used: 312 kWh at 28.6p per kWh. Standing charge £14.20. Amount due £103.43, collected by direct debit on 15 April 2026."
+    },
+    {
+      "key": "0002",
+      "set": "0022",
+      "source": "meta/notes/2026-12-06-0022-brief-address-proof-example.md, doc-2.json",
+      "title": "Garden maintenance notes",
+      "content": "Trim the beech hedge back to shape in late summer and clear the clippings from the borders. Sow tomato and pepper seedlings indoors in early spring and harden them off before planting out. Trim the beech hedge back to shape in late summer and clear the clippings from the borders. Sow tomato and pepper seedlings indoors in early spring and harden them off before planting out. Trim the beech hedge back to shape in late summer and clear the clippings from the borders. Sow tomato and pepper seedlings indoors in early spring and harden them off before planting out. Trim the beech hedge back to shape in late summer and clear the clippings from the borders. Sow tomato and pepper seedlings indoors in early spring and harden them off before planting out. Trim the beech hedge back to shape in late summer and clear the clippings from the borders. Sow tomato and pepper seedlings indoors in early spring and harden them off before planting out. Trim the beech hedge back to shape in late summer and clear the clippings from the borders. Sow tomato and pepper seedlings indoors in early spring and harden them off before planting out. Trim the beech hedge back to shape in late summer and clear the clippings from the borders. Sow tomato and pepper seedlings indoors in early spring and harden them off before planting out. Trim the beech hedge back to shape in late summer and clear the clippings from the borders. Sow tomato and pepper seedlings indoors in early spring and harden them off before planting out. Trim the beech hedge back to shape in late summer and clear the clippings from the borders. Sow tomato and pepper seedlings indoors in early spring and harden them off before planting out. Trim the beech hedge back to shape in late summer and clear the clippings from the borders. Sow tomato and pepper seedlings indoors in early spring and harden them off before planting out."
+    },
+    {
+      "key": "0003",
+      "set": "0022",
+      "source": "meta/notes/2026-12-06-0022-brief-address-proof-example.md, doc-3.json",
+      "title": "Council tax bill 2026/27",
+      "content": "Leeds City Council. Council tax for the year 1 April 2026 to 31 March 2027. Property: 14 Elm Street, Leeds LS6 2QT, valuation band C. Liable person: Ms Anika Patel. Annual charge £1,912.40, payable in ten monthly instalments of £191.24 from 1 April 2026. No single person discount applied."
+    },
+    {
+      "key": "0004",
+      "set": "0022",
+      "source": "meta/notes/2026-12-06-0022-brief-address-proof-example.md, doc-4.json",
+      "title": "Passport scan",
+      "content": "United Kingdom of Great Britain and Northern Ireland. Passport number 533401872. Surname: Patel. Given names: Anika. Nationality: British citizen. Date of birth: 12 May 1984. Place of birth: Leeds. Date of issue: 3 June 2021. Date of expiry: 3 June 2031. Issuing authority: HMPO."
+    },
+    {
+      "key": "0005",
+      "set": "0022",
+      "source": "meta/notes/2026-12-06-0022-brief-address-proof-example.md, doc-5.json",
+      "title": "Portfolio review, first quarter 2026",
+      "content": "Holdings at 31 March 2026: global equity fund 58%, UK government gilts 22%, corporate bonds 12%, cash 8%. Return for the quarter 2.4% against a benchmark of 2.1%. Recommendation: reduce equities by 3 points and add to gilts. Next review in July 2026."
+    },
+    {
+      "key": "0006",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Assured shorthold tenancy agreement",
+      "content": "This agreement is made on 20 August 2024 between the landlord, Mr Graham Whitlock of 3 Fernbank Road, Leeds LS6 1AB, and the tenant, Ms Anika Patel. Property: 14 Elm Street, Leeds LS6 2QT, a two-bedroom terraced house let unfurnished. Term: twelve months from 1 September 2024, continuing afterwards as a periodic tenancy from month to month. Rent: £1,150 per calendar month, payable in advance on the first day of each month by standing order. Deposit: £1,320, protected with the Deposit Protection Service within 30 days of receipt, scheme reference DPS-5521873. The tenant agrees to pay council tax and all utility charges for the property, to keep the interior clean and in good condition, not to sublet without written consent, and to give at least one month's notice in writing to end the tenancy. The landlord agrees to keep the structure, exterior, heating and hot water installations in repair, to arrange an annual gas safety check, and to give at least 24 hours' notice before visiting. Signed by both parties in the presence of witnesses."
+    },
+    {
+      "key": "0007",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Current account statement, February 2026",
+      "content": "Harbour Bank plc. Ms Anika Patel, 14 Elm Street, Leeds LS6 2QT. Sort code 40-12-76, account number 61839420. Statement period 1 to 28 February 2026. Opening balance £3,284.17. 2 Feb direct debit Leeds City Council £191.24. 3 Feb standing order G Whitlock rent £1,150.00. 9 Feb card payment Fairfield Foods Leeds £64.82. 14 Feb direct debit Northgrid Energy £97.10. 16 Feb card payment Riverside Theatre Leeds £68.00. 20 Feb transfer to savings £400.00. 27 Feb credit Calder Analytics Ltd salary £3,412.66. Closing balance £4,725.67. Overdraft limit £500. Interest paid this period £0.00."
+    },
+    {
+      "key": "0008",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "P60 End of Year Certificate, tax year to 5 April 2026",
+      "content": "P60 End of Year Certificate. Tax year to 5 April 2026. Employee: Anika Patel. National Insurance number QQ 12 34 56 C. Employer: Calder Analytics Ltd, PAYE reference 120/CA48213. Pay in this employment £52,400.00. Tax deducted in this employment £8,193.40. Final tax code 1257L. Employee National Insurance contributions £3,182.80. Student loan deductions £1,926.00. Keep this certificate in a safe place: you will need it if you have to fill in a tax return or claim tax credits."
+    },
+    {
+      "key": "0009",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Payslip, March 2026",
+      "content": "Calder Analytics Ltd. Employee: Anika Patel, employee number 00417, job title Senior Data Analyst. Pay date 27 March 2026, tax period 12, tax code 1257L. Basic salary £4,366.67. Gross pay £4,366.67. Income tax £682.78. National Insurance £265.23. Workplace pension contribution 5% £218.33. Student loan £160.50. Total deductions £1,326.84. Net pay £3,039.83, paid by BACS. Year to date gross pay £52,400.00."
+    },
+    {
+      "key": "0010",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Home contents insurance renewal",
+      "content": "Brightwater Insurance. Dear Ms Patel, your home contents policy BW-HC-7730215 for 14 Elm Street, Leeds LS6 2QT is due for renewal on 1 May 2026. Your cover for the coming year: contents sum insured £35,000; personal possessions away from home £2,500; accidental damage included; legal expenses cover £50,000. Excess £100 for each claim, £250 for escape of water. Annual premium £187.40, or £16.12 a month by direct debit. You have four years' no-claims discount. If your circumstances have changed, for example a new lodger, building work or valuables over £2,000, please tell us before the renewal date. If we do not hear from you, the policy will renew automatically."
+    },
+    {
+      "key": "0011",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "HMRC tax calculation, 2024 to 2025",
+      "content": "HM Revenue and Customs, Pay As You Earn and Self Assessment. Ms A Patel, 14 Elm Street, Leeds LS6 2QT. Date: 14 August 2025. Unique Taxpayer Reference 84417 29031. Your tax calculation for the year 6 April 2024 to 5 April 2025. Income from employment, Calder Analytics Ltd: £49,850. Interest from savings: £312. Total income: £50,162. Personal Allowance: £12,570. Tax due: £7,456.00. Tax paid through PAYE: £7,603.80. You have paid £147.80 too much tax. We will send you a repayment within 14 days. Please keep this letter for your records."
+    },
+    {
+      "key": "0012",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Mortgage offer",
+      "content": "Pennine Building Society. Mortgage offer for Ms Anika Patel. Property to be purchased: 7 Larch Close, Harrogate HG2 8PL, freehold, purchase price £285,000. Loan amount £228,000, a loan to value of 80%. Product: five-year fixed rate at 4.39% until 31 May 2031, then the society's standard variable rate, currently 7.24%. Term 30 years. Monthly payment during the fixed period £1,140.27. Product fee £999, payable on completion. Early repayment charges apply during the fixed period: 5% in years one and two, 4% in year three, 3% in years four and five. This offer is valid for six months from 10 March 2026 and is subject to a satisfactory valuation and to the society receiving the signed mortgage deed. Your property is at risk if you do not keep up repayments on your mortgage."
+    },
+    {
+      "key": "0013",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Annual pension statement 2025",
+      "content": "Kestrel Workplace Pensions. Annual benefit statement as at 31 December 2025 for Anika Patel, member number KWP-3381920. Employer: Calder Analytics Ltd. Pot value at 1 January 2025: £41,206.55. Contributions in the year: you £2,620.00, your employer £3,668.00, tax relief £655.00. Investment growth £4,912.31. Charges £118.40. Pot value at 31 December 2025: £52,943.46. Fund: Kestrel Lifestyle Growth. Selected retirement age 67. Projected pot at retirement in today's money £318,000, which could buy an income of about £16,200 a year. These figures are estimates and are not guaranteed."
+    },
+    {
+      "key": "0014",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Driving licence, photocard",
+      "content": "Driving Licence, United Kingdom. 1. PATEL. 2. ANIKA. 3. 12.05.1984 LEEDS. 4a. 18.07.2023. 4b. 17.07.2033. 4c. DVLA. 5. PATEL855124A99XY. 8. 14 Elm Street, Leeds LS6 2QT. 9. AM/B/f/k/l/n/p/q. Entitlement to drive categories B and AM; full licence held since 2003."
+    },
+    {
+      "key": "0015",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Birth certificate",
+      "content": "Certified copy of an entry of birth. Registration district: Leeds. Sub-district: Leeds North. When and where born: Twelfth May 1984, St James's Hospital, Leeds. Name: Anika. Sex: Girl. Surname: Patel. Father: Rajesh Patel, electrical engineer. Mother: Meera Patel, formerly Shah, pharmacist. Informant: Rajesh Patel, father. When registered: Fourth June 1984. Registrar: J. Holroyd. Warning: a certificate is not evidence of the identity of the person presenting it."
+    },
+    {
+      "key": "0016",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Completion of sale, Flat 3, 22 Quayside",
+      "content": "Holroyd & Marsh Solicitors, 9 Park Square, Leeds LS1 2NE. Dear Ms Patel, Sale of Flat 3, 22 Quayside, Newcastle upon Tyne NE1 3DX. We confirm that completion took place today, 19 January 2026. Sale price £214,000. Less redemption of the mortgage with Pennine Building Society £22,180.42, estate agent's fee £3,852.00, our fees and disbursements £1,517.58. Net proceeds of sale £186,450.00, sent to your Harbour Bank account ending 9420 by same-day transfer. You owned the flat from 2014, when it was left to you by your late aunt, until today. Please keep this letter and the completion statement, as you may need them for capital gains tax purposes. Yours sincerely, Helen Marsh, Partner."
+    },
+    {
+      "key": "0017",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Gas bill, January 2026",
+      "content": "Moorland Gas. Account holder Ms Anika Patel. Supply address 14 Elm Street, Leeds LS6 2QT. Account number 7720 5531 04. Bill date 5 February 2026, for 1 to 31 January 2026. Meter readings: previous 08412, present 08655, 243 units, converted to 2,717 kWh. Gas used 2,717 kWh at 6.24p per kWh £169.54. Standing charge 31 days at 31.4p £9.73. VAT at 5% £8.96. Total £188.23, to be paid by direct debit on 20 February 2026."
+    },
+    {
+      "key": "0018",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Mobile phone bill, February 2026",
+      "content": "Skylark Mobile. Ms Anika Patel, 14 Elm Street, Leeds LS6 2QT. Account 55-8810-372. Mobile number 07700 900461. Bill for 1 to 28 February 2026. Plan: 30GB data, unlimited minutes and texts, £18.00 a month. Calls to 0800 and 0808 numbers: free. Extra data bundle £5.00. Total this bill £23.00, collected by direct debit on 12 March 2026."
+    },
+    {
+      "key": "0019",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Chickpea and spinach curry",
+      "content": "Serves four. Heat two tablespoons of oil in a large pan and fry one chopped onion for eight minutes until soft. Add three crushed garlic cloves, a thumb of grated ginger, two teaspoons of ground cumin, one teaspoon of turmeric and half a teaspoon of chilli powder, and stir for a minute. Tip in a 400 g tin of chopped tomatoes and simmer for ten minutes. Add two drained tins of chickpeas and 200 ml of coconut milk, and cook for another ten minutes. Stir in 200 g of spinach until it wilts, season with salt and a squeeze of lime, and serve with rice or warm flatbreads."
+    },
+    {
+      "key": "0020",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Team meeting notes, 3 March 2026",
+      "content": "Attendees: Priya, Tom, Anika, Martin. Apologies: Joe. 1. Dashboard migration: the old reporting server is switched off on 31 March; Tom to move the last three dashboards by 20 March. 2. Data quality: duplicate customer records rose to 2.1% in February; Anika to write a deduplication rule and test it on the staging copy. 3. Hiring: two candidates for the junior analyst role on Thursday; Priya and Martin to interview. 4. Training budget: £1,500 left for this financial year; requests to Priya by 15 March. Actions to be reviewed at the next meeting on 17 March."
+    },
+    {
+      "key": "0021",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Car service invoice",
+      "content": "Headingley Motors, unit 4 Kirkstall Trading Estate, Leeds. Invoice 23817, 11 November 2025. Vehicle: Volkswagen Golf 1.5 TSI, registration YD19 KXP, mileage 48,212. Work done: full service; engine oil and filter replaced; air filter and pollen filter replaced; front brake pads replaced; wiper blades replaced; tyre pressures and lights checked. Parts £186.40. Labour 2.5 hours at £68.00, £170.00. Subtotal £356.40. VAT at 20% £71.28. Total £427.68, paid by card. Next service due at 58,000 miles or November 2026."
+    },
+    {
+      "key": "0022",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "School report, autumn term 2025",
+      "content": "Beckett Park Primary School. Pupil: Maya Patel, Year 4. Attendance this term 97.4%. English: Maya reads widely and her written stories are lively; she should check her punctuation more carefully. Mathematics: secure with multiplication tables to 12 and working towards fluent written division. Science: an enthusiastic contributor to our work on states of matter. Art: careful, imaginative sketchbook work. Behaviour and attitude: kind, helpful and a good friend to others. Targets for next term: use paragraphs in longer writing; learn the 7 and 8 times tables by heart. Class teacher: Mr D. Akhtar."
+    },
+    {
+      "key": "0023",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Gym membership confirmation",
+      "content": "Welcome to Pulse Fitness Headingley. Member: Anika Patel, membership number PF-208341. Membership type: off-peak, access before 4pm on weekdays and all day at weekends. Start date 1 February 2026, minimum term 12 months. Monthly fee £27.99 by direct debit on the 1st of each month; joining fee waived. Includes the gym, swimming pool and up to eight classes a month, booked through the app. To cancel after the minimum term, give one month's notice in writing. Please bring a padlock for the lockers and a towel."
+    },
+    {
+      "key": "0024",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Theatre booking confirmation",
+      "content": "Riverside Theatre, Leeds. Booking reference RT-4471902. Performance: The Winter's Tale, Saturday 14 March 2026 at 7.30pm. Seats: stalls row F, seats 11 and 12. Tickets 2 x £32.50, booking fee £3.00, total £68.00, paid by card. Doors open at 6.45pm. Running time about two hours forty minutes including one interval. Show this email or the tickets in the app at the door. Exchanges are possible up to 48 hours before the performance, for a fee of £2 per ticket."
+    },
+    {
+      "key": "0025",
+      "set": "new",
+      "source": "written for 0047",
+      "title": "Stocks and shares ISA annual statement",
+      "content": "Fenwick Investments. Stocks and shares ISA, account FI-ISA-0092217, held by Ms Anika Patel. Statement for the year 6 April 2025 to 5 April 2026. Value at 6 April 2025: £38,410.22. Subscriptions this tax year: £8,000.00. Investment growth: £3,961.04. Platform fee: £96.03. Value at 5 April 2026: £50,275.23. Return over the year after charges: 8.9%. Holdings: Fenwick Global Index fund 70%, Fenwick UK Gilt fund 20%, cash 10%. You have used £8,000 of your £20,000 ISA allowance for the year. Gains and income within the ISA are free of UK income tax and capital gains tax."
+    }
+  ]
+}
