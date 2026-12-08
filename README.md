@@ -244,6 +244,53 @@ lost its connection), the reservation stays and an `ERROR` line gives the client
 masked email: delete the `client-emails` document whose `client_id` is
 that ID to free the email.
 
+## Documents
+
+`POST /clients/{client_id}/documents` summarises a document with Ollama,
+stores it, and returns `201` with it and its `summary`, searchable at
+once:
+
+    curl -X POST http://127.0.0.1:8000/clients/6f1c2a9e-0b7d-4c55-9a1e-3d2f8b7c4e10/documents \
+      -H "X-API-Key: <key>" -H "Content-Type: application/json" \
+      -d '{"title": "Electricity bill, November",
+           "content": "Northern Power electricity bill for November. Usage was 312 kWh. The total due is 87.36 pounds, paid by direct debit."}'
+
+```json
+{"id": "0b9e4c1d-5f2a-4e8b-9c3d-7a6f1e2b8c40",
+ "client_id": "6f1c2a9e-0b7d-4c55-9a1e-3d2f8b7c4e10",
+ "title": "Electricity bill, November",
+ "content": "Northern Power electricity bill for November. Usage was 312 kWh. The total due is 87.36 pounds, paid by direct debit.",
+ "created_at": "2026-12-08T14:03:12.481Z",
+ "summary": "Northern Power billed 87.36 pounds for 312 kWh used in November, paid by direct debit."}
+```
+
+The summary is made during the request, so an upload takes seconds: about
+5–8 s for a one-page bill, up to about 50 s for content that fills the
+model's context, plus any wait behind other uploads (Ollama handles one at
+a time). A client ID that isn't a known client, or isn't a UUID as
+`POST /clients` returns it (lowercase, with hyphens), gets `404` `Client
+not found`. If the summary fails nothing is stored: `503` if Ollama can't
+be reached, `504` if it takes longer than `SUMMARY_TIMEOUT_SECONDS`, `502`
+for any other failure. If OpenSearch fails the answer is `503`, and an
+`ERROR` line `Document not saved` gives the client and document IDs.
+
+Known limits:
+
+- **Dense content can be refused.** The character cap fits the model's
+  8192-token context for English, but content dense in digits, non-Latin
+  scripts or emoji can exceed it under the cap: that upload is a `502` and
+  nothing is stored.
+- **A save that timed out may still be stored.** OpenSearch can finish the
+  write after the API gave up, so a `503` can hide a stored document and
+  a retried upload can store it twice.
+- **Prompt injection.** Content that tells the model what to reply can
+  replace the summary with text the uploader chose. The `<document>`
+  markers are escaped and the summary is stored and returned as plain
+  text, never run.
+
+Logs hold the client and document IDs and the summary and save times
+(`summary_seconds`, `save_seconds`), never the title, content or summary.
+
 ## Errors
 
 Every error is returned as `application/problem+json` (RFC 9457), with
@@ -298,7 +345,8 @@ redacted.
 
 `/docs` shows the `422` of each route that takes input, the `400`, the
 `413` and the `415` of each route with a JSON body, the `401` of each business
-endpoint, the `409` and `503` of `POST /clients`, and the `503` of
+endpoint, the `409` and `503` of `POST /clients`, the `404`, `502`, `503`
+and `504` of `POST /clients/{client_id}/documents`, and the `503` of
 `/health` and `/search`.
 
 ## Search

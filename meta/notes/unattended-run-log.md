@@ -721,3 +721,31 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
 - Process: the closing and lane agents read files with host Git Bash (`ls`,
   `cat`, `grep`, `sed -n`), read-only. A `sed` edit stripped backslash
   escapes; it was redone with `perl`.
+
+## 0043: Create Document Endpoint
+
+- Built in lane A (`F:\Nevis-lanes\laneA`), on `base/after-0041`, in lean
+  mode: tests first, `make check` (1069) and `make test-integration` (67).
+  No simplify, no `make up` + `curl` check (shared stack); the orchestrator
+  runs that check in the final pass after the merge.
+- Decisions taken for the user:
+  - A service function, `create_document`, as in 0040.
+  - A client ID must be a canonical lowercase UUID (`str(UUID(v)) == v`),
+    else `404` before any OpenSearch call.
+  - The body model is built per app from `DOCUMENT_CONTENT_MAX_CHARS`, and
+    the handler's `data` annotation is swapped for it, so OpenAPI shows the
+    real `maxLength`; `BUSINESS_ROUTERS` accepts router factories.
+  - The path parameter is `{client_id}`; the URL is unchanged.
+  - `get_summarizer` and `get_documents` live in the route module, clear of
+    lane B.
+  - Logs: `Document created` (`INFO`) and `Document not saved` (`ERROR`),
+    with the IDs and timings only.
+- Known limits (README, design 8.7): dense content under the cap gives
+  `502`; a timed-out save may be stored, so a retry can store a duplicate;
+  prompt injection can replace the summary.
+- Open minors (review 1, approved in one lean round): the live check is
+  deferred; the annotation swap needs rechecking on Python 3.14; `except
+  Exception` also logs `Document not saved` for a `500`.
+- Process note: the closing agent ran one host Git Bash command that mixed
+  read-only `git -C` with `head` and `grep` on the 0040 ticket. See
+  `meta/prs/0043-create-document-endpoint.md`.

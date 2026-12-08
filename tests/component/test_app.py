@@ -34,6 +34,7 @@ async def test_the_app_has_the_health_client_and_search_routes(client: httpx.Asy
     assert {path: list(item) for path, item in document["paths"].items()} == {
         "/health": ["get"],
         "/clients": ["post"],
+        "/clients/{client_id}/documents": ["post"],
         "/search": ["get"],
     }
     assert set(document["components"]["securitySchemes"]) == {"ApiKey"}
