@@ -4,7 +4,7 @@ title: "Document Uses Expansion"
 date: "2026-12-08T18:00:00+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: medium
 parent: "0031"
 tags: [ollama, search, embeddings, opensearch, ingest]
@@ -13,7 +13,7 @@ tags: [ollama, search, embeddings, opensearch, ingest]
 # 0045: Document Uses Expansion
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: Medium
 **Author**: DavidHoskins
 
@@ -57,23 +57,25 @@ expansion. A probe (Phase A, below) decides whether to build.
 
 ## Acceptance Criteria
 
-- [ ] The probe is recorded in `meta/notes/2026-12-08-0045-uses-expansion-probe.md`
+- [x] The probe is recorded in `meta/notes/2026-12-08-0045-uses-expansion-probe.md`
       with the prompt, the generated lines, the cosines and the verdict.
-- [ ] The uses request: the same model and options, the document escaped as
+- [x] The uses request: the same model and options, the document escaped as
       in 0041, its own prompt and token limit (unit).
-- [ ] An unusable uses reply is `DependencyFailed`; a cut reply keeps its
+- [x] An unusable uses reply is `DependencyFailed`; a cut reply keeps its
       complete phrases (unit).
-- [ ] Uploading saves the summary and the uses line; a uses failure saves
+- [x] Uploading saves the summary and the uses line; a uses failure saves
       nothing (unit).
-- [ ] The ingest pipeline appends `uses` to `embedding_chunks` when present
+- [x] The ingest pipeline appends `uses` to `embedding_chunks` when present
       (unit, integration).
 - [ ] On `nevis-test`, seeded with a fixed uses line, "address proof"
       returns the bill and "NevisWealth" returns no documents; a real
       upload stores a uses line as its last chunk and is found through it
       (integration; the model's wording varies, so it isn't asserted).
-- [ ] With `DOCUMENT_USES_EXPANSION=false`, no uses call is made and no
+      Not fully met: all of it passes, but the real upload's search for its
+      first phrase may hit through BM25, so "through it" isn't proven.
+- [x] With `DOCUMENT_USES_EXPANSION=false`, no uses call is made and no
       `uses` field or chunk is stored (unit, component, integration).
-- [ ] `make check` and `make test-integration` pass.
+- [x] `make check` and `make test-integration` pass.
 
 ## Open Questions
 
