@@ -4,7 +4,7 @@ title: "Domain Errors as Problem Details"
 date: "2026-12-08T00:47:40+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0031"
 tags: [errors, fastapi, rest]
@@ -13,7 +13,7 @@ tags: [errors, fastapi, rest]
 # 0037: Domain Errors as Problem Details
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -51,14 +51,14 @@ hosts, exception text and other records' IDs out of the body.
 
 ## Acceptance Criteria
 
-- [ ] Given a test route raising each error, the response has its status
+- [x] Given a test route raising each error, the response has its status
       and a problem+json body (component).
-- [ ] Given a dependency error caused by an exception whose text holds a
+- [x] Given a dependency error caused by an exception whose text holds a
       host and an email, the body holds neither, and the log line holds
       the host and a masked email (component).
-- [ ] The services module imports nothing from `fastapi` or `starlette`
+- [x] The services module imports nothing from `fastapi` or `starlette`
       (unit, or a `grep` recorded in `meta/validations/`).
-- [ ] `make check` passes.
+- [x] `make check` passes.
 
 ## Open Questions
 

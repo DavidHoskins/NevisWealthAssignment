@@ -475,3 +475,43 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
   had no critical or major; its documentation minors and the plan note
   were fixed in the closing change. See
   `meta/prs/0036-request-body-limit-and-route-guards.md`.
+
+## 0037: Domain Errors as Problem Details
+
+- Plan approved by the orchestrator. The branch is stacked on
+  `base/after-0028` and the ticket is merged into it, not into `master`.
+- Decisions taken for the user:
+  - The HTTP status lives in the api layer (`ERROR_HANDLERS` in
+    `app/api/errors.py`), one handler per class, not on the error classes;
+    Starlette's MRO lookup gives a later subclass its parent's handler.
+  - The dependency errors' details are fixed and generic: `A dependency is
+    unavailable`, `A dependency timed out`, `A dependency failed`.
+  - Every OpenSearch failure is `503` (except the reservation's `409`).
+    Ollama's are `503` unreachable, `504` timed out, `502` an error.
+  - `DependencyError` carries an optional `reason` and `fields`; the
+    handler logs `fields` under one nested `context` object, so no key can
+    break or overwrite the line.
+  - The base `DependencyError`, or a direct subclass, maps to `503`.
+  - A per-file `S603` ignore in `pyproject.toml` for
+    `tests/unit/test_domain_errors.py`, whose no-HTTP test runs a
+    subprocess (no `noqa` comments under rule 1).
+- Open:
+  - Only `context` keys named in `LOG_REDACT_FIELDS`, or credential names,
+    are redacted by key; any other key is only pattern-scrubbed. Ticket
+    0040 must log client values only under such keys.
+  - A domain error raised after the response has started (a streaming
+    body, a background task) bypasses the handlers and is logged as
+    `Unhandled error`.
+- Process notes:
+  - The planning agent used `sed` on the Windows host. This is the fifth
+    host-rule slip in this run.
+  - The tooling commit `ba3b361` (lanes for `/orchestrate`) rides on this
+    branch and merges with it.
+  - The closing agent ran read-only `ls` and `wc` in Git Bash on the host
+    before reading files with its own tools.
+- Review: three rounds, COMMENT each time. Round 1's 2 majors (the README
+  and 5.3 status rows, a false validation claim) and round 2's major (the
+  plan not updated) were fixed, along with round 2's `fields` collision
+  minor. Round 3 had no critical or major; its documentation minors were
+  fixed in the closing change. See
+  `meta/prs/0037-domain-errors-as-problem-details.md`.

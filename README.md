@@ -221,6 +221,8 @@ The status for each kind of error:
 | Valid JSON, or a request parameter, that fails validation | `422`, with `errors: [{"loc": [...], "msg": "..."}]` |
 | An unknown path; a wrong method | `404`; `405` with `Allow` |
 | A dependency is down (`/health`) | `503`, with `dependencies` (see [Health](#health)) |
+| OpenSearch fails during a request on a business endpoint (unreachable, a timeout or an error) | `503`, with a generic detail |
+| Ollama fails during a request on a business endpoint | `503` unreachable, `504` timed out, `502` an error, with a generic detail |
 | An unexpected error | `500`, with a generic detail |
 
 `413` comes first: a body over the limit isn't read to the end or parsed.
@@ -236,6 +238,16 @@ sent with.
 An unexpected error is logged once, as `Unhandled error`, with its traceback in
 `exception` and the request's `request_id`. The response's `X-Request-ID`
 header finds that line.
+
+A dependency failure during a request on a business endpoint is logged
+once, at `ERROR` as `Dependency error`, with the dependency, the status, the
+cause, the request's `request_id`, any `reason` the error carries, and its
+extra fields as one `context` object. A `context` key named in
+`LOG_REDACT_FIELDS`, or a credential name, is redacted by its name; any
+other key's value only gets the pattern scrubbing. `reason` is free text
+that only gets the pattern scrubbing, so it never holds a document, summary
+or client value; such a value goes in `context` under a name that is
+redacted.
 
 `/docs` shows the `422` of each route that takes input, the `400`, the
 `413` and the `415` of each route with a JSON body, the `401` of each business
