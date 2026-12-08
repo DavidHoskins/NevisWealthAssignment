@@ -2,7 +2,7 @@
 date: "2026-12-08"
 type: plan
 ticket: "0053"
-status: approved
+status: complete
 ---
 
 # 0053: `make seed` with the README's Example Data (lean plan)
