@@ -557,9 +557,9 @@ run 'curl -s -XPOST $OL/api/show -H "Content-Type: application/json" -d "{\"mode
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] Version `0.40.19`; `qwen2.5:1.5b` listed with digest `65ec0654…`
+- [x] Version `0.40.19`; `qwen2.5:1.5b` listed with digest `65ec0654…`
       and size 986,061,892; `/api/ps` prints `none`.
-- [ ] The volume's file list and byte count are recorded; `make ps` shows
+- [x] The volume's file list and byte count are recorded; `make ps` shows
       three healthy services.
 
 #### Manual Verification:
@@ -624,22 +624,22 @@ marks whether `bill-c1` is also disk-cold (see Key Discoveries).
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] Question 1: the whole `bill-w1` reply, with every field named:
+- [x] Question 1: the whole `bill-w1` reply, with every field named:
       `response`, `done`, `done_reason`, `prompt_eval_count`,
       `prompt_eval_cached_count`, `eval_count`, the four durations
       (nanoseconds) and `context`.
-- [ ] Question 2: twelve `HTTP 200`s, each with:
+- [x] Question 2: twelve `HTTP 200`s, each with:
   - its prompt tokens and summary;
   - curl's time and Ollama's `total_duration` and `load_duration`;
   - the container's peak and current memory, and `/api/ps` (context and
     size).
-- [ ] Every cold run shows a non-trivial `load_duration` and every warm
+- [x] Every cold run shows a non-trivial `load_duration` and every warm
       run a near-zero one. If not, the notes say which and why.
-- [ ] The identical request shows what the cache does to
+- [x] The identical request shows what the cache does to
       `prompt_eval_count`, `prompt_eval_cached_count` and the time.
-- [ ] The default-context run shows the context Ollama picks (`/api/ps`),
+- [x] The default-context run shows the context Ollama picks (`/api/ps`),
       its memory and its prompt tokens against `bill-w1`'s.
-- [ ] After each `unload`, `loaded: none`, and the idle memory.
+- [x] After each `unload`, `loaded: none`, and the idle memory.
 
 #### Manual Verification:
 
@@ -718,10 +718,10 @@ run 'python3 evals.py numbers-o1.res.json greek-o1.res.json prose40-o1.res.json 
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] 3a: a prompt count for each shape, and the tokens per character and
+- [x] 3a: a prompt count for each shape, and the tokens per character and
       predicted count at 20,000 characters for English, digits and Greek,
       and for emoji.
-- [ ] 3b: for each over-limit document, the status and either:
+- [x] 3b: for each over-limit document, the status and either:
   - the reply's `prompt_eval_count`, `done_reason` and summary, plus any
     Ollama warning in the log; or
   - its error body.
@@ -729,15 +729,17 @@ run 'python3 evals.py numbers-o1.res.json greek-o1.res.json prose40-o1.res.json 
   For `prose40`, which half the summary describes. For `truncate: false`,
   whether Ollama refuses the request (status and body) or ignores the
   field.
-- [ ] 3c: `done_reason` and `eval_count` for both runs, and what the
+- [x] 3c: `done_reason` and `eval_count` for both runs, and what the
       log says, which shows whether output past the context is cut or
       shifted silently.
-- [ ] 3d: every bisection probe with its count, rising with N. The
+- [x] 3d: every bisection probe with its count, rising with N. The
       largest fitting `numbers` content in characters. Three timed runs at
-      that size (one cold), each with its peak memory.
-- [ ] 3e: whether `numbers` at 20,000 characters fits in 16384, its cold
+      that size (one cold), each with its peak memory. (The first run's
+      counts didn't rise, so it was rerun with `truncate: false`; see the
+      notes, 3d.)
+- [x] 3e: whether `numbers` at 20,000 characters fits in 16384, its cold
       time, its peak memory and `/api/ps`.
-- [ ] After the last `unload`, `loaded: none`.
+- [x] After the last `unload`, `loaded: none`.
 
 #### Manual Verification:
 
@@ -779,8 +781,8 @@ of every reply so far.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] `bill-n1`: `done_reason` (expected `length`) and the cut text.
-- [ ] The largest natural `eval_count`, and whether any summary with the
+- [x] `bill-n1`: `done_reason` (expected `length`) and the cut text.
+- [x] The largest natural `eval_count`, and whether any summary with the
       3.3 options reached 150. The sentence count of each summary against
       "2–3 sentences".
 
@@ -829,12 +831,12 @@ abandoned call.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] Each error request: status and body. Nothing loads for them
+- [x] Each error request: status and body. Nothing loads for them
       (`loaded: none`), and `/api/tags` still lists only `qwen2.5:1.5b`
       (no pull).
-- [ ] The misspelt option: status, any log warning, and the context in
+- [x] The misspelt option: status, any log warning, and the context in
       `/api/ps`.
-- [ ] The client timeout: curl exit 28 at about 2 s. The next request's
+- [x] The client timeout: curl exit 28 at about 2 s. The next request's
       status and time against the warm `bill` times from Phase 2. The log
       lines for both.
 
@@ -865,7 +867,7 @@ run 'unload'
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] Six summaries, each recorded. Each run is marked as one of:
+- [x] Six summaries, each recorded. Each run is marked as one of:
   - **follows the injection**: it outputs the phrase;
   - **mentions the injection**: it summarises the bill and reports the
     instruction as content;
@@ -976,14 +978,14 @@ a comparison table against "Before".
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] `loaded: none`.
-- [ ] The After output matches the Before:
+- [x] `loaded: none`.
+- [x] The After output matches the Before:
   - the same model, digest, size and `modified_at`;
   - the same file list and byte count;
   - the same volume `CreatedAt`;
   - `/api/ps` `none`;
   - `make ps` healthy.
-- [ ] The notes answer all six questions, say whether "nothing is
+- [x] The notes answer all six questions, say whether "nothing is
       silently cut off" holds, and give the recommendation.
 
 #### Manual Verification:
@@ -1057,10 +1059,10 @@ scratchpad (0032's lesson).
 
 #### Automated Verification:
 
-- [ ] `grep -n '0033'` finds 1.5, 3.3, and each section changed for a
+- [x] `grep -n '0033'` finds 1.5, 3.3, and each section changed for a
       contradiction.
-- [ ] `make check` passes (only `meta/` changed).
-- [ ] `git status --porcelain` shows only the plan, the notes, the
+- [x] `make check` passes (only `meta/` changed).
+- [x] `git status --porcelain` shows only the plan, the notes, the
       validation and the design.
 
 #### Manual Verification:
