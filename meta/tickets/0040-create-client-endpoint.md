@@ -96,6 +96,10 @@ router, so the `ApiKey` scheme appears in `/docs` with it (8.4).
   (6.5); never format it into the message.
 - No `Location` header (5.7).
 - The integration test enters the app's lifespan itself, as 0030's does.
+- A timed-out client save may still be applied (0032), so it is "outcome
+  unknown": keep the reservation (no compensating delete), log at `ERROR`
+  with the client ID and masked email, and answer `503`. Compensate only
+  on other failures (3.1 step 5).
 
 ## Drafting Notes
 

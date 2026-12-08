@@ -259,3 +259,50 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
   - Integration tests run the app in-process with its lifespan.
   - `start_period` goes in the tidy; 0029's three follow-ups go in 0036.
   - 0030's "dependency set defined twice" is left out of the tidy.
+
+## 0032: OpenSearch Write Path Behaviour — REVIEW
+
+- A spike on `ticket/0032-opensearch-write-path-behaviour`, from
+  `base/after-0028`. Notes:
+  `meta/notes/2026-12-08-0032-opensearch-write-path-behaviour.md`;
+  validation: `meta/validations/2026-12-08-0032-opensearch-write-path-behaviour.md`.
+- **REVIEW 1:** a `_create` that times out on the client is applied
+  anyway (found 2 s later). Timeouts are treated as "outcome unknown"
+  (the plan's option 1, pre-decided): on a client save, keep the
+  reservation, log at ERROR and return `503`; a retried document upload
+  can store a duplicate. Recorded in design 3.1, 3.2 and 8.7 and tickets
+  0040 and 0043.
+- **REVIEW 2:** the analyser token limit (`index.analyze.max_token_count`,
+  10,000) rejects a worst-case document at the cap (one-letter words) with
+  `500`; nothing is stored. Raising it to 20000 fixes it (84 chunks). The
+  fix is assigned to 0042, with an acceptance criterion.
+- The six answers:
+  1. A create with `refresh=wait_for` through the alias is `201` and a
+     `term` search straight after finds it; without `wait_for` it isn't
+     found.
+  2. A duplicate `_create` is `409` `version_conflict_engine_exception`
+     (`ConflictError`) on every index; the original is unchanged.
+  3. All nine `EmailStr` addresses tried land as exactly that `_id`;
+     opensearch-py percent-encodes them.
+  4. Undeployed model: `400` "Model not ready yet" (`RequestError`); after
+     a restart, `500` then that `400` for about 17 s, with the model
+     reading `DEPLOYED` for 9 s; nothing stored either way.
+  5. Prose at the cap: 28 chunks in about 1.9 s; the worst case fails on
+     the token limit (REVIEW 2).
+  6. With `max_retries=0`: `ConnectionTimeout`, `ConnectionError`, or a
+     plain `TransportError(status)`, one request each; today's client
+     retries `502`/`503`/`504` three times; `retry_on_timeout` is off.
+- Recommended `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`: **15 s** (slowest
+  worst-case create 3.93 s × 3, rounded up to 5 s); put in 0035.
+- Design sections changed: 2.3, 2.4, 3.1 step 5, 3.2 step 4, 4.1 (email
+  row), 8.7. Tickets 0035, 0037, 0040, 0042 and 0043 carry the findings.
+- The shared MiniLM model was undeployed and deployed again (with a trap),
+  and OpenSearch restarted once; the After state matched the Before.
+- Process notes:
+  - Question 3 was run twice: WSL relays stdout and stderr separately, so
+    the first run's log lines were overwritten; `exec 2>&1` fixed it.
+  - The Phase 8 results (grep, `make check`, `git status`, `make ps`) were
+    first left in the scratchpad only, then added to the validation,
+    with a check that `index.analyze.max_token_count` can be updated in
+    place (it can; the bootstrap doesn't apply settings to an existing
+    index).

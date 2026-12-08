@@ -85,6 +85,11 @@ delete endpoint, a document can't end up pointing at a missing client
   first; the plan picks how (e.g. swap the context's Ollama client for one
   pointed at an unreachable URL after startup).
 - No `Location` header (5.7).
+- A timed-out save answers `503`, but OpenSearch may still store the
+  document (0032), so a retried upload can store it twice (3.2, 8.7).
+- OpenSearch answers an undeployed model with `400` "Model not ready yet"
+  and, just after a restart, with `500` then that `400` (0032). The
+  endpoint answers `503` for all of them, never `400`.
 - Concurrent uploads queue in Ollama (`OLLAMA_NUM_PARALLEL`, 3.3); no test
   depends on their order.
 

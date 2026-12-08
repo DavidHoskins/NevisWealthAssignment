@@ -79,6 +79,9 @@ hosts, exception text and other records' IDs out of the body.
   so `document_problems` documents them as problem+json (0030).
 - 0041 decides which Ollama failures map to which error (3.3); 0039 maps
   OpenSearch failures to `DependencyUnavailable` (1.3).
+- An OpenSearch status is never passed through (0032): its `400`
+  "Model not ready yet" (`RequestError`) and its `500` just after a restart
+  are `DependencyUnavailable`, so `503`, not `400` or `500`.
 
 ## Drafting Notes
 
