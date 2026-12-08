@@ -358,7 +358,8 @@ one restart recreates them.
 
 The OpenSearch calls between the waits (steps 2 to 6) aren't retried: a
 single transient error, such as a `503` or a dropped connection, stops the
-start. Run `make up` again to resume, since every step reads first.
+start. Run `make up` again to resume, since every step reads first (with
+one exception during model registration: see design 8.7).
 
 To change the embedding model, change `EMBEDDING_MODEL_NAME`,
 `EMBEDDING_MODEL_VERSION` and `EMBEDDING_MODEL_CONTENT_HASH` together (the

@@ -562,8 +562,8 @@ nevis-opensearch-1 Up 35 seconds (healthy)
 
 After: 1 `opensearch` line for the client and for the `/health` call made
 once the stale address had expired (`-2`), against 4 before. The first
-call after the stop hung past the 5 s health timeout, as in the first
-"before" run (same likely cause). The `503` right after the restore is the
+call after the stop hung past the 5 s health timeout, as first recorded
+for the first "before" run, whose output wasn't kept (same likely cause). The `503` right after the restore is the
 known limitation, below.
 
 ### Settling
@@ -705,7 +705,9 @@ note how they actually ran), and
 only the `Set cluster setting` line for `action.auto_create_index`, which
 its fixture clears, so it no longer depends on an earlier test having set
 `plugins.ml_commons.only_run_on_ml_node`. The second start still expects
-no change of any kind.
+no line starting `Created` or `Set cluster setting`; other change lines
+(`Rewrote cluster setting`, `Registering`, `Deploying`, `Pulling`) aren't
+checked there.
 
 `$S` is now `/mnt/c/Users/David/AppData/Local/Temp/claude/s/983809239710/scratchpad/r1`.
 "Alone" runs the `test-integration` recipe on a fresh test stack with
@@ -787,3 +789,26 @@ tests/integration/test_startup_check.py ..                               [ 93%]
 The empty-cluster test now passes alone on a fresh cluster, as the whole
 file, and in the suite. `make check` exits 0, so lint and typecheck
 passed before the tests (`make` stops at the first failing target).
+
+## Close-out
+
+After review round 2's documentation fixes (README, design 8.7 and this
+record; no code or test changed). Output in `close35.out` in the
+scratchpad.
+
+```
+$ make check 2>&1 | grep -vE "^tests/|^docker compose run|^$" | tail -12
+collected 610 items / 43 deselected / 567 selected
+.................................................                        [ 53%]
+........................................................................ [ 95%]
+...............                                                          [ 98%]
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL     874      0    188      0   100%
+29 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 567 passed, 43 deselected in 30.62s ======================
+(exit 0)
+```

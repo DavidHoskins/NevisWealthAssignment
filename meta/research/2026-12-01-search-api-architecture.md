@@ -1753,7 +1753,8 @@ test-deploy-smoke` passing before deployment.
   3.4).
 - For about 10 s after OpenSearch stops, a long-lived client can hang on
   the stopped container's cached address until the request or health
-  timeout, instead of failing at once (measured in 0035). Request-time code
+  timeout, instead of failing at once (seen in 0035; the ~10 s is
+  aiohttp's default DNS cache time, the likely cause). Request-time code
   treats a `ConnectionTimeout` as "outcome unknown", as 0032 found.
 - A start that searches for the embedding model in the ~2 s after the
   register call, before its document exists (most likely `make up`
