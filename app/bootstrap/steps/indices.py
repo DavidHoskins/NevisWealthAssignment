@@ -2,7 +2,7 @@ import logging
 from typing import Any
 
 from app.bootstrap.context import StartupContext
-from app.bootstrap.indices import MAPPINGS, IndexMapping
+from app.bootstrap.indices import IndexMapping, mappings_for
 from app.bootstrap.runner import StartupCheckError, request
 
 logger = logging.getLogger(__name__)
@@ -21,6 +21,11 @@ async def ensure_index(context: StartupContext, mapping: IndexMapping) -> None:
         return await request(f"read the alias {alias}", indices.get(index=alias), missing_ok=True)
 
     found = await read()
+    if found is not None and len(found) == 1:
+        [other] = found
+        if other in mapping.other_profile_indices() and alias in found[other]["aliases"]:
+            await move_alias(context, mapping, other)
+            found = await read()
     if found is None:
         created = await request(
             f"create index {index}",
@@ -51,6 +56,30 @@ async def ensure_index(context: StartupContext, mapping: IndexMapping) -> None:
     logger.info("Found index %s behind alias %s at schema version %d", index, alias, version)
 
 
+async def move_alias(context: StartupContext, mapping: IndexMapping, other: str) -> None:
+    indices = context.opensearch.indices
+    alias, index = mapping.alias, mapping.index
+    created = await request(
+        f"create index {index}",
+        indices.create(index=index, body=mapping.definition(with_alias=False)),
+        exists_ok=True,
+    )
+    if created is not None:
+        logger.info("Created index %s at schema version %d", index, mapping.version)
+    await request(
+        f"move the alias {alias}",
+        indices.update_aliases(
+            body={
+                "actions": [
+                    {"remove": {"index": other, "alias": alias}},
+                    {"add": {"index": index, "alias": alias}},
+                ]
+            }
+        ),
+    )
+    logger.info("Moved alias %s from %s to %s", alias, other, index)
+
+
 async def ensure_indices(context: StartupContext) -> None:
-    for mapping in MAPPINGS:
+    for mapping in mappings_for(context.settings.embedding_profile):
         await ensure_index(context, mapping)

@@ -113,6 +113,12 @@ deployed in ML Commons.
   stronger embedding model (for example bge or e5 through Ollama as a
   remote model) and a calibrated threshold are future work
   (`meta/notes/2026-12-08-0045-uses-expansion-probe.md`).
+- 2026-12-08: amended by ADR-0010 (0046). The embedding model is now
+  selectable with `EMBEDDING_MODEL`: `minilm` (this decision, still the
+  default) or `bge-m3`, served by Ollama and called by OpenSearch through an
+  ML Commons remote model. That is option 4, which this ADR rejected for
+  coupling search to Ollama; ADR-0010 accepts that coupling, only when
+  `bge-m3` is chosen.
 
 ## References
 
