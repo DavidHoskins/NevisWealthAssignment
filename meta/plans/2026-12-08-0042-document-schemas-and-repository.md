@@ -783,9 +783,9 @@ client ID.
 
 #### Automated Verification
 
-- [ ] `git -C F:/Nevis-lanes/laneB status --porcelain app/ .env.example` is
+- [x] `git -C F:/Nevis-lanes/laneB status --porcelain app/ .env.example` is
       empty at the end of the phase.
-- [ ] **Red run** (validation, Phase 1):
+- [x] **Red run** (validation, Phase 1):
   - `make test-unit` exits non-zero:
     - the two new unit files fail to collect (`ModuleNotFoundError` for
       `app.schemas.documents` and `app.repositories`);
@@ -800,7 +800,7 @@ client ID.
     validation says which.
   - `make typecheck` fails only on the missing modules, `FakeDocuments`
     and the new setting.
-- [ ] The integration test file exists. It isn't run in this phase.
+- [x] The integration test file exists. It isn't run in this phase.
 
 ---
 
@@ -851,12 +851,12 @@ As sketched.
 
 #### Automated Verification
 
-- [ ] `make check` passes, coverage at least 90% (expected 100%).
-- [ ] The 0038 client schema tests pass unchanged.
-- [ ] Counts: unit up by the new and parametrised cases, component
+- [x] `make check` passes, coverage at least 90% (expected 100%).
+- [x] The 0038 client schema tests pass unchanged.
+- [x] Counts: unit up by the new and parametrised cases, component
       unchanged, integration up by 6. The validation states how they add
       up.
-- [ ] **STACK:** `make test-integration` passes, recorded in full, in one
+- [x] **STACK:** `make test-integration` passes, recorded in full, in one
       WSL call.
   - Before this step, the implementer returns `STACK:` with: "`make
     test-integration` for ticket 0042. The new tests save documents
@@ -868,7 +868,7 @@ As sketched.
 
 #### Manual Verification
 
-- [ ] None. 0043 checks an upload end to end.
+- [x] None. 0043 checks an upload end to end.
 
 ---
 
@@ -956,15 +956,15 @@ Listed in the end summary as a factual fix (rule 7).
 
 #### Automated Verification
 
-- [ ] `grep -n "max_token_count" meta/research/2026-12-01-search-api-architecture.md README.md app/bootstrap/resources/mappings/documents.v1.json`
+- [x] `grep -n "max_token_count" meta/research/2026-12-01-search-api-architecture.md README.md app/bootstrap/resources/mappings/documents.v1.json`
       shows 25000 in 2.2, 2.4, 6.7, the README and the mapping, and "Not
       fixed yet" is gone.
-- [ ] `grep -n "DOCUMENT_CONTENT_MAX_CHARS" README.md .env.example` lists
+- [x] `grep -n "DOCUMENT_CONTENT_MAX_CHARS" README.md .env.example` lists
       it.
-- [ ] `grep -n "max_chunk_limit" meta/research/2026-12-01-search-api-architecture.md`
+- [x] `grep -n "max_chunk_limit" meta/research/2026-12-01-search-api-architecture.md`
       shows the 2.4 paragraph and the 8.7 bullet.
-- [ ] `make check` passes.
-- [ ] `git -C F:/Nevis-lanes/laneB status --porcelain` shows only this
+- [x] `make check` passes.
+- [x] `git -C F:/Nevis-lanes/laneB status --porcelain` shows only this
       ticket's files:
   - the plan and the validation;
   - `app/schemas/text.py`, `app/schemas/clients.py` and
@@ -980,7 +980,7 @@ Listed in the end summary as a factual fix (rule 7).
 
 #### Manual Verification
 
-- [ ] None.
+- [x] None.
 
 ---
 

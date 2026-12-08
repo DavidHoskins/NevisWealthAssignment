@@ -175,6 +175,14 @@ empty one, is a `502`. Ollama refusing the connection, or a host name that
 can't be resolved, is a `503`; a connect that hangs is a `504` after
 `SUMMARY_TIMEOUT_SECONDS`.
 
+Documents: a document's `title` is at most 200 characters and its
+`content` at most `DOCUMENT_CONTENT_MAX_CHARS` (20000), counted on the text
+as sent and again after NFC normalisation. Longer content is refused with
+`422`, never cut. The api refuses to start if `REQUEST_BODY_MAX_BYTES`
+can't hold the largest body at the cap (`12 × (200 + cap) + 25` bytes), or
+if the cap with a full title can exceed the `documents` index's analyser
+token limit (`index.analyze.max_token_count`, 25000).
+
 ## Authentication
 
 Business endpoints need the header `X-API-Key: <key>`. `/docs`,
@@ -382,7 +390,11 @@ one restart recreates them.
    not rewritten. If it exists without its alias, if its alias points
    elsewhere, or if its `_meta.schema_version` differs, the api stops.
    There are no migrations yet, so in development the fix is `make
-   clean`, which deletes all data.
+   clean`, which deletes all data. A `documents-v1` created before the
+   analyser token limit was added keeps OpenSearch's default of 10,000
+   tokens, and the check doesn't notice: `make clean` recreates it, or, to
+   keep the data,
+   `curl -XPUT localhost:9200/documents-v1/_settings -H 'Content-Type: application/json' -d '{"index.analyze.max_token_count": 25000}'`.
 7. It checks that Ollama lists `SUMMARY_MODEL`; a name without a tag
    matches `:latest`. If the model is missing, it pulls it (986 MB, about
    90 s here), logging each stage and the progress every 10 s, and checks
