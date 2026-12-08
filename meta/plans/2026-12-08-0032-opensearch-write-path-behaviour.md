@@ -372,12 +372,12 @@ header giving the script preamble, `model_id.py` and `state.py`, then a
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] `MODEL` is found; version `3.10.1`; MiniLM is the only model,
+- [x] `MODEL` is found; version `3.10.1`; MiniLM is the only model,
       `DEPLOYED`.
-- [ ] The three real indices and aliases are listed with their UUIDs and
+- [x] The three real indices and aliases are listed with their UUIDs and
       counts; both pipeline lists hold only the real pipeline, at version 1
       with `MODEL`.
-- [ ] No `spike-*` index or alias; opensearch-py prints `(3, 2, 0)`.
+- [x] No `spike-*` index or alias; opensearch-py prints `(3, 2, 0)`.
 
 #### Manual Verification:
 
@@ -482,15 +482,15 @@ asyncio.run(main(sys.argv[1]))
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] Both pipelines and the three indices are acknowledged; each
+- [x] Both pipelines and the three indices are acknowledged; each
       `spike-` alias points at its `-v1` index; the `documents` body names
       `spike-documents-ingest` and `spike-documents-hybrid`.
-- [ ] `prose` and `words` print 200 and 20,000 characters.
-- [ ] Question 1: each `_create` with `refresh=wait_for` answers with its
+- [x] `prose` and `words` print 200 and 20,000 characters.
+- [x] Question 1: each `_create` with `refresh=wait_for` answers with its
       status, `_index` (the concrete index or the alias) and
       `forced_refresh`, and the `term` search straight after finds it.
       The document has chunks and 384-dimension vectors.
-- [ ] Question 2: each duplicate has a recorded status, error type and
+- [x] Question 2: each duplicate has a recorded status, error type and
       body; the read-backs show the originals unchanged (`_version` 1, the
       first `client_id`, the short document's chunk count); the probe
       prints the exception class for each.
@@ -583,12 +583,12 @@ output shows the encoded path that reached the cluster.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] For each ID, the logged URL, the create result, the returned `_id`,
+- [x] For each ID, the logged URL, the create result, the returned `_id`,
       and whether a `GET` with the same string finds it with the same
       `_id` and `client_id`.
-- [ ] `all stored as sent: True`, and "others" lists only
+- [x] `all stored as sent: True`, and "others" lists only
       `john.doe@neviswealth.com` from Phase 2 (before the controls).
-- [ ] Each raw control has a recorded status, and the final search shows
+- [x] Each raw control has a recorded status, and the final search shows
       what it stored, if anything (for example `_id` `a` from the
       fragment). No index other than the planned `spike-` ones appears;
       `client-emails-v1` still has 0 documents.
@@ -623,8 +623,10 @@ run 'for k in short prose words; do for n in 1 2 3; do case $k in short) b=31;; 
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] Nine `201`s, each with its `time_total`.
-- [ ] Each document's chunk count, vector count (equal), dimensions
+- [x] Nine `201`s, each with its `time_total`. (Six: `words` was `500`
+      on the real mapping, and was timed on a scratch copy with
+      `index.analyze.max_token_count` raised; see the notes.)
+- [x] Each document's chunk count, vector count (equal), dimensions
       (`[384]`) and longest chunk in words (at most 150). `words` stays
       under `max_chunk_limit` (100). If a chunk is over 150 words or the
       count reaches 100, the notes flag it as a silent cut (ADR-0008) and
@@ -779,15 +781,15 @@ asyncio.run(main())
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] Each client's `max_retries`, `retry_on_timeout`, `retry_on_status`
+- [x] Each client's `max_retries`, `retry_on_timeout`, `retry_on_status`
       and `timeout`.
-- [ ] For `strict` and `app-default`: the exception class chain,
+- [x] For `strict` and `app-default`: the exception class chain,
       `status_code` and `error` for the timeout and each status, and the
       requests the server saw (with `max_retries=0`, always 1).
-- [ ] `retry_on_timeout` off by default: `default-retries-timeout-1` sees 1
+- [x] `retry_on_timeout` off by default: `default-retries-timeout-1` sees 1
       request on `/slow`, `retry-on-timeout` sees more.
-- [ ] The refused connection's exception.
-- [ ] `probe_timeout.py` either times out or says it didn't, and shows
+- [x] The refused connection's exception.
+- [x] `probe_timeout.py` either times out or says it didn't, and shows
       whether the document is stored at 0, 2 and 12 s.
 
 #### Manual Verification:
@@ -850,16 +852,16 @@ describes is a failing `_create` (not `000`) while the model reads
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] Part A: the model reads `UNDEPLOYED`; the create's status, error
+- [x] Part A: the model reads `UNDEPLOYED`; the create's status, error
       type and body (curl) and its exception class (probe); neither ID is
       stored, and `_count` is unchanged; the reservation without a pipeline
       is created; after `_deploy`, the model reads `DEPLOYED` and a create
       succeeds again.
-- [ ] Part B: the outcome transitions with times; whether the window was
+- [x] Part B: the outcome transitions with times; whether the window was
       hit (a non-`000` failure), and if so its status, error type and model
       state; every failed ID absent (`0 found`); the final count equals the
       starting count plus the successes.
-- [ ] `make ps` shows all three services healthy.
+- [x] `make ps` shows all three services healthy.
 
 #### Manual Verification:
 
@@ -922,13 +924,13 @@ indices go before the pipelines they name.
 
 #### Automated Verification (agent runs, output recorded):
 
-- [ ] The three index deletes and two pipeline deletes return
+- [x] The three index deletes and two pipeline deletes return
       `acknowledged: true`.
-- [ ] The After output matches the Before: the same `MODEL`, `DEPLOYED`;
+- [x] The After output matches the Before: the same `MODEL`, `DEPLOYED`;
       the same real indices with the same UUIDs and 0 documents; the same
       aliases, pipelines and cluster settings; no `spike-*` index or alias;
       `make ps` healthy.
-- [ ] The notes answer all six questions and hold the table and the
+- [x] The notes answer all six questions and hold the table and the
       timeout default.
 
 #### Manual Verification:
@@ -992,10 +994,10 @@ tickets as a note.
 
 #### Automated Verification:
 
-- [ ] `grep -n '0032' meta/research/2026-12-01-search-api-architecture.md`
+- [x] `grep -n '0032' meta/research/2026-12-01-search-api-architecture.md`
       finds 2.3, 4.1 and each section changed for a contradiction.
-- [ ] `make check` passes (only `meta/` changed).
-- [ ] `git status --porcelain` shows only the plan, the notes, the
+- [x] `make check` passes (only `meta/` changed).
+- [x] `git status --porcelain` shows only the plan, the notes, the
       validation and the design (and 0040 and 0043 if the user chose an
       option above).
 

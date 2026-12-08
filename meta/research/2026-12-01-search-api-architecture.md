@@ -389,6 +389,11 @@ Steps:
 - `_id` = the lowercased email; the only field is `client_id` (`keyword`)
 - Saved with `op_type=create`, so a duplicate email fails in the database
   and becomes a `409` (section 3)
+- Checked in 0032: a duplicate `_create` through the alias answers `409`
+  `version_conflict_engine_exception` (opensearch-py `ConflictError`) and
+  leaves the first record unchanged; the same holds for `clients` and
+  `documents`. Notes in
+  `meta/notes/2026-12-08-0032-opensearch-write-path-behaviour.md`.
 
 ### 2.4 Ingest pipeline `documents-ingest` (v1)
 
@@ -412,6 +417,18 @@ Steps:
   mostly trained on).
 - 150 words leaves room for about 1.7 subwords per word; the 20% overlap
   keeps context across chunk edges.
+
+**Analyser token limit (found in 0032):** `text_chunking` analyses the text
+with the index's `index.analyze.max_token_count`, 10,000 by default. A
+document at the content cap made of one-letter words (about 10,100 tokens)
+is rejected with `500` `illegal_state_exception` and nothing is stored;
+normal prose at the cap is about 3,400 tokens and is stored (28 chunks).
+With `index.analyze.max_token_count: 20000` on a scratch copy of the index,
+the same document is stored with 84 chunks (under `text_chunking`'s
+`max_chunk_limit` of 100). Not fixed yet: the `documents` mapping needs
+that setting (or the cap must come down) so every accepted document can be
+saved. Notes in
+`meta/notes/2026-12-08-0032-opensearch-write-path-behaviour.md`.
 
 **Chunking alternatives considered:**
 
@@ -455,6 +472,12 @@ the deployed model, startup fails (section 1.2).
    log at **ERROR** with the email and client ID: the email stays blocked
    (later attempts get `409`) until someone removes the stray reservation
    with one `DELETE`. This needs two OpenSearch faults back to back; see 3.4.
+   **Except a timeout:** OpenSearch can apply a `_create` after the client
+   gave up on it (0032), so a timed-out save is "outcome unknown". The
+   reservation is kept (no compensating delete), the failure is logged at
+   **ERROR** with the email and client ID as above, and the answer is
+   `503`. The worst case is a stray reservation (3.4), never a client whose
+   email isn't reserved.
 6. `201` + Client.
 
 **Email case:** the email is stored exactly as entered; only the uniqueness
@@ -475,7 +498,13 @@ lowercase), so `NevisWealth`, `neviswealth` and `NEVISWEALTH` all match.
 4. **Save:** `documents/_create/{id}` with `refresh=wait_for`. The ingest
    pipeline chunks and embeds the content. If the pipeline fails (model not
    deployed, embedding error), OpenSearch rejects the write → `503`, and
-   nothing is stored.
+   nothing is stored. OpenSearch's own answer is not a 5xx every time
+   (0032): an undeployed model is `400` `illegal_argument_exception`
+   ("Model not ready yet"), and just after a restart it is a `500`, then
+   that `400`. All are `503` here, since the body is valid by schema. A
+   timeout is the exception to "nothing is stored": OpenSearch can finish
+   the write after the client gave up, so the `503` can hide a stored
+   document, and a retried upload can store it twice (8.7).
 5. `201` + Document, **including `summary`**.
 
 **The Document model gets one addition: `summary`** (principle 2, "only if
@@ -546,7 +575,7 @@ Options considered:
 | `q` validation | Control characters, odd Unicode, oversized input | NFKC normalisation, control characters rejected, maximum length and word count |
 | Query cost (denial of service) | Long queries multiplied by typo matching and word fragments | Maximum word count; `max_expansions` on typo clauses; fragment clauses only on short fields |
 | Path parameters | Path tricks such as `../_cluster/...` in `clients/_doc/{id}` | `id` validated as a UUID before any OpenSearch call (otherwise `404`); the client library URL-encodes path parts |
-| Email as a record ID | The same, through `client-emails/_create/{email}` | `EmailStr` validation plus URL encoding |
+| Email as a record ID | The same, through `client-emails/_create/{email}` | `EmailStr` validation plus URL encoding. Checked in 0032: addresses with `/`, `?`, `#`, `%2F`, `+`, `*`, `&`, `=` and non-ASCII each land as exactly that `_id` and nowhere else; opensearch-py percent-encodes every character but `,` and `*`. Unencoded, `/` and `?` are refused and `a#b@x.com` is stored as `a` |
 | Expensive query types | A future change accidentally running wildcard/regexp/script queries on user input | By construction: the query builders only emit `term`, `match`, `multi_match`, `nested`, `neural` and `hybrid` queries, and their unit tests check it (7.1). The cluster setting `search.allow_expensive_queries: false` isn't used: on OpenSearch 3.10.1 it rejects `multi_match` with `fuzziness` (4.2) and `nested` (4.3), both core to the design (0013, `meta/notes/2026-12-06-0013-expensive-queries-setting-open-question-3.md`) |
 | LLM prompt injection | Document content saying "ignore your instructions…" | Content sits between clear markers; the system prompt says to treat it as data only; output length capped; output stored as plain text and never executed. The remaining risk is a misleading summary (a known limitation, section 8) |
 
@@ -1620,7 +1649,16 @@ test-deploy-smoke` passing before deployment.
   `/health` can report up, and an embedding request in that window fails
   with `503`. `make up` can return healthy in that window, and `/health`
   then answers `503` (reason `NotReady: embedding model DEPLOYING`) for a
-  few seconds while the model is redeployed.
+  few seconds while the model is redeployed. Measured in 0032: document
+  creates failed for about 17 s after OpenSearch first answered (`500`,
+  then `400` "Model not ready yet" with the model reading `DEPLOYED` for 9
+  s, then `DEPLOYING`); nothing was stored. Notes in
+  `meta/notes/2026-12-08-0032-opensearch-write-path-behaviour.md`.
+- A document save that times out (`OPENSEARCH_REQUEST_TIMEOUT_SECONDS`) is
+  answered `503`, but OpenSearch may still store the document; a retried
+  upload can then store it twice (3.2). A client save that times out keeps
+  its email reservation, so the worst case is a stray reservation (3.1,
+  3.4).
 - A start that searches for the embedding model in the ~2 s after the
   register call, before its document exists (most likely `make up`
   interrupted and run again during the first start), registers it twice; the start after that stops,
