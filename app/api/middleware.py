@@ -27,8 +27,12 @@ class ContentLengthLimitMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
-            length = Headers(scope=scope).get("content-length", "")
-            if length.isascii() and length.isdigit() and int(length) > self.max_bytes:
+            length = Headers(scope=scope).get("content-length", "").lstrip("0")
+            if (
+                length.isascii()
+                and length.isdigit()
+                and (len(length) > len(str(self.max_bytes)) or int(length) > self.max_bytes)
+            ):
                 await problem_response(413, TITLES[413])(scope, receive, send)
                 return
         await self.app(scope, receive, send)

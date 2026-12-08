@@ -574,6 +574,11 @@ sketched, over the real app (`create_app(settings)` from the component
   - `make test-component` fails exactly 13 tests in
     `test_body_limit.py`. The four at-limit tests and every other
     component test pass, including the new allowlist test (the guard).
+    *As run:* `make test-component` exited 2 on the collection error in
+    `tests/unit/test_middleware.py`; the 13 failures were shown with
+    `--continue-on-collection-errors`. Simplify later merged
+    `test_the_413_title_follows_rfc_9110` into
+    `test_the_title_follows_rfc_9110`. See the validation.
   - `make lint` passes.
   - `make typecheck` fails only on names that don't exist yet:
     `ContentLengthLimitMiddleware` and `request_body_max_bytes`.

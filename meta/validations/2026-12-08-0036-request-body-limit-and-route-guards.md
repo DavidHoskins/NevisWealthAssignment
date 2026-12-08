@@ -762,7 +762,12 @@ merging the two pass-through middleware tests (their assertions differ), and
 prebuilding the 413 response (only the reject path, and a second way to
 build problem responses).
 
-`$S/simplify-check.out`
+`/mnt/c/Users/David/AppData/Local/Temp/claude/s/983809239710/scratchpad/simplify-check.out`
+(the scratchpad's root, not `$S`), written by `simplify-check.sh` outside
+the numbered helper. The file has no command line: the `$ make check` line
+below was added by hand; the script ran exactly `make check`. The
+integration tests and the collect counts were not re-run after simplify;
+see [Review round 1 fixes](#review-round-1-fixes).
 
 ```
 $ make check
@@ -823,5 +828,221 @@ TOTAL     891      0    190      0   100%
 29 files skipped due to complete coverage.
 Required test coverage of 90.0% reached. Total coverage: 100.00%
 ===================== 602 passed, 43 deselected in 32.55s ======================
+(exit 0)
+```
+
+## Review round 1 fixes
+
+Fixes for `meta/reviews/prs/0036-request-body-limit-and-route-guards-review-1.md`,
+recorded with the same helper (`$S/lib.sh`), numbering on from 62.
+
+- Finding 1: design 5.3 now says "the table's `400` and `415` rows".
+- Finding 2: design 8.4 and the README say the allowlist test checks
+  operations in the OpenAPI document, and that routes left out of OpenAPI
+  (`include_in_schema=False`, `app.add_route`, `app.mount`, websockets)
+  aren't checked.
+- Finding 3: design 8.4 bounds what the app buffers and parses; a streamed
+  body that no route reads is discarded, not counted.
+- Finding 4: the README's "before anything else" is limited to a declared
+  `Content-Length`.
+- Finding 5: `ContentLengthLimitMiddleware` strips leading zeros, then
+  treats a digit string with more digits than the limit as over it without
+  calling `int()`. Two unit tests, written first.
+- Finding 8: the Simplify block's path and hand-written command line are
+  corrected above; integration and the counts are re-run below.
+- Finding 9: the plan's red-run box has an "As run" note.
+- Finding 10: design 5.4 says the status line carries Python's phrase and
+  the body's `title` RFC 9110's.
+- Finding 11: design 6.7 gives about 242 KB for a compact body and drops
+  "the largest valid body".
+
+### Red run
+
+`$S/out/63-r1-red-test-unit.txt`
+
+```
+$ make test-unit 2>&1 | tail -25
+        scope = {**http_scope(), "method": "POST", "headers": [(b"content-length", b"1" * 5000)]}
+    
+>       await ContentLengthLimitMiddleware(inner, 10)(scope, receive, send)
+
+tests/unit/test_middleware.py:190: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <app.api.middleware.ContentLengthLimitMiddleware object at 0x7d855dd9d1c0>
+scope = {'type': 'http', 'method': 'POST', 'path': '/x', 'headers': [(b'content-length', b'11111111111111111111111111111111111...1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111')]}
+receive = <function receive at 0x7d855e0ed260>
+send = <function test_a_content_length_too_long_to_convert_is_over_the_limit.<locals>.send at 0x7d855dd87f60>
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            length = Headers(scope=scope).get("content-length", "")
+>           if length.isascii() and length.isdigit() and int(length) > self.max_bytes:
+                                                         ^^^^^^^^^^^
+E           ValueError: Exceeds the limit (4300 digits) for integer string conversion: value has 5000 digits; use sys.set_int_max_str_digits() to increase the limit
+
+app/api/middleware.py:31: ValueError
+=========================== short test summary info ============================
+FAILED tests/unit/test_middleware.py::test_a_content_length_too_long_to_convert_is_over_the_limit
+================ 1 failed, 500 passed, 145 deselected in 16.20s ================
+
+make: *** [Makefile:68: test-unit] Error 1
+(exit 2)
+```
+
+Then a second test, `test_leading_zeros_do_not_count_toward_the_limit`
+(5000 zeros then `10`, limit 10, passes through), was added so that the
+digit count ignores leading zeros. Still before any production change:
+
+`$S/out/64-r1-red-test-unit-leading-zeros.txt`
+
+```
+$ make test-unit 2>&1 | grep -E "^(FAILED|E  |=+ .*(passed|failed))"
+E           ValueError: Exceeds the limit (4300 digits) for integer string conversion: value has 5000 digits; use sys.set_int_max_str_digits() to increase the limit
+E           ValueError: Exceeds the limit (4300 digits) for integer string conversion: value has 5002 digits; use sys.set_int_max_str_digits() to increase the limit
+FAILED tests/unit/test_middleware.py::test_a_content_length_too_long_to_convert_is_over_the_limit
+FAILED tests/unit/test_middleware.py::test_leading_zeros_do_not_count_toward_the_limit
+================ 2 failed, 500 passed, 145 deselected in 19.56s ================
+(exit 2)
+```
+
+### Green
+
+After the middleware change:
+
+`$S/out/65-r1-green-test-unit-middleware.txt`
+
+```
+$ docker compose run --rm -T tools pytest -m unit tests/unit/test_middleware.py -q 2>&1 | tail -2
+...............                                                          [100%]
+15 passed in 1.11s
+(exit 0)
+```
+
+`$S/out/66-r1-collect-unit.txt`, `67-r1-collect-component.txt`,
+`68-r1-collect-integration.txt` (after simplify and these fixes; unit is
+500 plus the two new tests)
+
+```
+$ docker compose run --rm -T tools pytest -m unit --collect-only -q 2>&1 | tail -1
+502/647 tests collected (145 deselected) in 5.71s
+(exit 0)
+$ docker compose run --rm -T tools pytest -m component --collect-only -q 2>&1 | tail -1
+102/647 tests collected (545 deselected) in 5.59s
+(exit 0)
+$ docker compose run --rm -T tools pytest -m integration --collect-only -q 2>&1 | tail -1
+43/647 tests collected (604 deselected) in 5.17s
+(exit 0)
+```
+
+`$S/out/69-r1-make-check.txt`: ruff's line length on the new test.
+
+```
+$ make check 2>&1 | tail -15
+docker compose run --rm tools ruff check
+E501 Line too long (101 > 100)
+   --> tests/unit/test_middleware.py:206:101
+    |
+204 |         await send({"type": "http.response.body", "body": b""})
+205 |
+206 |     scope = {**http_scope(), "method": "POST", "headers": [(b"content-length", b"0" * 5000 + b"10")]}
+    |                                                                                                     ^
+207 |
+208 |     await ContentLengthLimitMiddleware(inner, 10)(scope, receive, send)
+    |
+
+Found 1 error.
+
+make: *** [Makefile:58: lint] Error 1
+(exit 2)
+```
+
+`$S/out/70-r1-make-test-integration.txt`, run in the same script: it
+failed, and its `tail -4` hid which test. Nothing under `tests/integration`
+or the stack changed in this round; the two reruns below pass.
+
+```
+$ make test-integration 2>&1 | tail -4
+ Volume nevis-test_opensearch-data  Removed
+ Network nevis-test_search  Removed
+ Network nevis-test_llm  Removed
+make: *** [Makefile:75: test-integration] Error 1
+(exit 2)
+```
+
+After moving the test's header value into a `length` variable:
+
+`$S/out/72-r1-make-check.txt`
+
+```
+$ make check 2>&1 | tail -15
+tests/unit/test_redaction.py ........................................... [ 84%]
+........................................................................ [ 96%]
+...............                                                          [ 98%]
+tests/unit/test_runner.py ........                                       [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL     891      0    190      0   100%
+
+29 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 604 passed, 43 deselected in 35.85s ======================
+(exit 0)
+```
+
+`$S/out/73-r1-make-test-integration.txt`
+
+```
+$ make test-integration 2>&1 | grep -vE "^ (Container|Volume|Network) "
+docker volume create nevis-test-ollama-models >/dev/null
+docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml up -d --wait opensearch ollama && \
+	docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml run --rm tools pytest -m integration; \
+	status=$?; docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml down -v; exit $status
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: respx-0.23.1, anyio-4.16.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 647 items / 604 deselected / 43 selected
+
+tests/integration/test_client_mapping.py ...................             [ 44%]
+tests/integration/test_embedding_model.py ..                             [ 48%]
+tests/integration/test_health.py .                                       [ 51%]
+tests/integration/test_indices.py ..........                             [ 74%]
+tests/integration/test_pipelines.py ...                                  [ 81%]
+tests/integration/test_radial_search.py .                                [ 83%]
+tests/integration/test_stack.py ..                                       [ 88%]
+tests/integration/test_startup_check.py ..                               [ 93%]
+tests/integration/test_summary_model.py ...                              [100%]
+
+================ 43 passed, 604 deselected in 84.05s (0:01:24) =================
+(exit 0)
+```
+
+`$S/out/74-r1-make-test-integration-again.txt` (*trimmed* to the command
+and the last two lines)
+
+```
+$ make test-integration 2>&1 | grep -vE "^ (Container|Volume|Network) "
+================ 43 passed, 604 deselected in 82.98s (0:01:22) =================
+(exit 0)
+```
+
+`$S/out/75-r1-git-status.txt` (before this section was written)
+
+```
+$ git status --porcelain
+ M README.md
+ M app/api/middleware.py
+ M meta/plans/2026-12-08-0036-request-body-limit-and-route-guards.md
+ M meta/research/2026-12-01-search-api-architecture.md
+ M meta/validations/2026-12-08-0036-request-body-limit-and-route-guards.md
+ M tests/unit/test_middleware.py
 (exit 0)
 ```

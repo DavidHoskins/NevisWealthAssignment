@@ -869,7 +869,7 @@ follow standard HTTP meaning, and **the README documents it**:
 | A dependency can't be reached / returns an error / times out | — | `503` / `502` / `504` |
 | Unexpected error | `500` | `500`; no internal details in the body, full details in the logs |
 
-For the table's first two rows, FastAPI 0.165 itself returns `422`: a
+For the table's `400` and `415` rows, FastAPI 0.165 itself returns `422`: a
 `json_invalid` error for malformed JSON, and, for a body that isn't JSON, a
 model error that echoes the raw body in `input` (or `missing`, echoing
 nothing, for an empty body). Neither is a validation failure of a JSON
@@ -902,7 +902,8 @@ Every error, including FastAPI's own `404`/`405`/`500`, is returned as
 ```
 
 `title` is the RFC 9110 status phrase: `Content Too Large` for `413`, which
-Python 3.12 calls `Request Entity Too Large`. Validation errors add an `errors`
+Python 3.12 calls `Request Entity Too Large`. uvicorn writes Python's phrase
+on the status line; the body's `title` is RFC 9110's. Validation errors add an `errors`
 array (`[{"loc": [...], "msg": "..."}]`). Its items hold only `loc` and
 `msg`, never pydantic's `input` or `ctx`; `loc` holds field names, an
 unknown field's as it was sent. Error bodies never include stack traces,
@@ -1312,7 +1313,7 @@ All runtime settings are environment variables, loaded and validated by
 | `SUMMARY_TEMPERATURE` | `0.2` | Sampling temperature |
 | `SUMMARY_TIMEOUT_SECONDS` | `60` | Timeout per summary request |
 | `DOCUMENT_CONTENT_MAX_CHARS` | `20000` | Maximum `content` length. Fits `SUMMARY_NUM_CTX` for English; denser text can exceed it, and the summary call then fails with `502` (3.3, 0033) |
-| `REQUEST_BODY_MAX_BYTES` | `262144` | Largest request body in bytes; over it, `413` before the body is parsed or the key checked (5.3). Must stay above the largest valid body: 200 title and 20,000 content characters, each a JSON `\uXXXX` surrogate pair, is about 243 KB (0042 checks it) |
+| `REQUEST_BODY_MAX_BYTES` | `262144` | Largest request body in bytes; over it, `413` before the body is parsed or the key checked (5.3). Must stay above a compact body (no padding whitespace) of 200 title and 20,000 content characters, each a JSON `\uXXXX` surrogate pair: about 242 KB (0042 checks it) |
 | `SEARCH_QUERY_MAX_CHARS` | `256` | Maximum `q` length |
 | `SEARCH_QUERY_MAX_TERMS` | `10` | Maximum words in `q` (limits query cost) |
 | `SEARCH_MAX_CLIENTS` | `10` | Client results before merging |
@@ -1590,8 +1591,9 @@ locally too. That keeps local runs close to production (the same principle as
   `WWW-Authenticate: ApiKey` and a problem+json body. The endpoints are
   public in the docs anyway, so `401` reveals nothing (principle 6).
   A body over `REQUEST_BODY_MAX_BYTES` gets `413` before the key is
-  checked, so an anonymous caller can make the server read at most that
-  many bytes of a body.
+  checked, so an anonymous caller can make the app buffer and parse at most
+  that many bytes of a body. A streamed body that no route reads is
+  discarded by the server, not counted (5.3).
   FastAPI reads and decodes the body before it checks the key, so a body it
   can't read or parse (malformed JSON, invalid UTF-8) gets `400` without a
   key, and an unknown path or a wrong method gets `404`/`405` (5.3). A
@@ -1601,9 +1603,10 @@ locally too. That keeps local runs close to production (the same principle as
   builds one business router that carries the dependency; step 3's routers
   join it. Business routers are registered only through `BUSINESS_ROUTERS`
   in `app/main.py`; a router added with `app.include_router` is public.
-  A component test over the real app's OpenAPI fails if any operation other
-  than `GET /health` lacks the `ApiKey` security, so a router added with
-  `app.include_router` can't become public unnoticed.
+  A component test over the real app's OpenAPI fails if any operation in
+  the OpenAPI document other than `GET /health` lacks the `ApiKey`
+  security. Routes left out of OpenAPI aren't checked: `include_in_schema=False`,
+  `app.add_route`, `app.mount` and websocket routes.
   **Open:** routes on the app itself: `/docs` and `/openapi.json`
   (reviewers need them), and `/health` (used by the compose health check).
   `/health` returns only up/down per dependency: no versions, hosts or

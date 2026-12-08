@@ -172,3 +172,40 @@ async def test_a_content_length_that_is_not_digits_is_left_to_the_server(length:
     await ContentLengthLimitMiddleware(inner, 10)(scope, receive, send)
 
     assert sent[0]["status"] == 200
+
+
+async def test_a_content_length_too_long_to_convert_is_over_the_limit() -> None:
+    sent: list[Message] = []
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    ran: list[str] = []
+
+    async def inner(scope: Scope, receive: Receive, send: Send) -> None:
+        ran.append("inner")
+
+    scope = {**http_scope(), "method": "POST", "headers": [(b"content-length", b"1" * 5000)]}
+
+    await ContentLengthLimitMiddleware(inner, 10)(scope, receive, send)
+
+    assert ran == []
+    assert sent[0]["status"] == 413
+
+
+async def test_leading_zeros_do_not_count_toward_the_limit() -> None:
+    sent: list[Message] = []
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    async def inner(scope: Scope, receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    length = b"0" * 5000 + b"10"
+    scope = {**http_scope(), "method": "POST", "headers": [(b"content-length", length)]}
+
+    await ContentLengthLimitMiddleware(inner, 10)(scope, receive, send)
+
+    assert sent[0]["status"] == 200

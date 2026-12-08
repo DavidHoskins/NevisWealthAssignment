@@ -179,13 +179,15 @@ the api with an error naming `api_keys`, never the value. The `.env` that
 A missing or wrong key gets `401` with `WWW-Authenticate: ApiKey` and a
 problem+json body. The header is compared with every key in constant time.
 
-A body over `REQUEST_BODY_MAX_BYTES` gets `413` before anything else (see
-[Errors](#errors)). FastAPI reads the body before it checks the key, so a
+A body whose `Content-Length` is over `REQUEST_BODY_MAX_BYTES` gets `413`
+before anything else (see [Errors](#errors) for streamed bodies). FastAPI reads the body before it checks the key, so a
 body it can't read or parse (malformed JSON, invalid UTF-8) gets `400` even
 without a key, and an unknown path or a wrong method gets `404` or `405`.
 Any other request to a business endpoint without a valid key gets `401`
-before it is validated. A test fails if a business endpoint is added
-without the key.
+before it is validated. A test fails if an operation in the OpenAPI
+document, other than `GET /health`, lacks the key. Routes left out of
+OpenAPI aren't checked: `include_in_schema=False`, `app.add_route`,
+`app.mount` and websockets.
 
 The `.env.example` placeholder, `replace-with-a-random-key`, is accepted as
 a real key. Don't copy `.env.example` by hand: use `make env`, or set a
