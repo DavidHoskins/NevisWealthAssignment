@@ -4,7 +4,7 @@ title: "Design and ADR Tidy"
 date: "2026-12-08T23:30:00+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: medium
 parent: "0051"
 tags: [design, adr, documentation]
@@ -13,7 +13,7 @@ tags: [design, adr, documentation]
 # 0058: Design and ADR Tidy
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: Medium
 **Author**: DavidHoskins
 
@@ -73,11 +73,11 @@ found these differences:
 
 ## Acceptance Criteria
 
-- [ ] For each item, a `grep` before and after shows the old text gone or
+- [x] For each item, a `grep` before and after shows the old text gone or
       marked, and the new text present (commands).
-- [ ] Every file path named in design 6.1 exists, or is marked planned
+- [x] Every file path named in design 6.1 exists, or is marked planned
       (a small WSL script over the layout block).
-- [ ] `make check` passes.
+- [x] `make check` passes.
 
 ## Open Questions
 

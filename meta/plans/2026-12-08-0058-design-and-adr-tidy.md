@@ -2,7 +2,7 @@
 date: "2026-12-08"
 type: plan
 ticket: "0058"
-status: approved
+status: complete
 ---
 
 # 0058: Design and ADR Tidy (lean plan)
