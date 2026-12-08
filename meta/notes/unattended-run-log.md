@@ -673,3 +673,22 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
 - Process: the WSL VM idled out twice during the probe, taking the stack
   down; `make up` restored it.
 - Review: one round, lean; the blocker fixed, the 5 minors left as comments.
+
+## 0044: Search Endpoint
+
+- Built in lane B (`F:\Nevis-lanes\laneB`), lean mode, stacked on 0042.
+  See `meta/prs/0044-search-endpoint.md`.
+- Decisions:
+  - the client query sets `track_scores`, so its hits keep a score while
+    sorted by `_score` then `id`;
+  - the `infix` clause is a `multi_match` over the two trigram fields: a
+    `match` takes one field, so design 4.2 was wrong and is fixed;
+  - control characters are refused before trimming, so a trailing one is
+    a `422`, not trimmed away;
+  - `DocumentSummary` is its own model (`Document` without `content`).
+- Left out: query expansion, highlights, a `score` field, pagination, and
+  the dataset and threshold calibration (0.35 stays uncalibrated).
+- Review: one round, approved, 2 minors left open.
+- Process: the closing and lane agents read files with host Git Bash (`ls`,
+  `cat`, `grep`, `sed -n`), read-only. A `sed` edit stripped backslash
+  escapes; it was redone with `perl`.
