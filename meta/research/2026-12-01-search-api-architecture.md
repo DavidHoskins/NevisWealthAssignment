@@ -931,11 +931,16 @@ exception's text (0028 review). A dependency error is raised `from` the
 library's exception and logged once by its handler, at `ERROR` as
 `Dependency error`, with `dependency`, `status`, `cause` (`Type: message`
 of the exception it was raised from, or else of the one being handled when
-it was raised; `null` if neither) and `reason`, plus any `fields`, all
-through redaction. `reason` (optional text) and `fields` (an optional
-mapping of extra log keys, such as `client_id` or `email`) carry what has
-no exception to chain, such as Ollama's `error` or a failed reply check
-(0041), or the client ID (0040); neither reaches the body. Which error a
+it was raised; `null` if neither), `reason` and `context`, all through
+redaction. `reason` (optional text) and `fields` (an optional mapping, such
+as `client_id` or `email`) carry what has no exception to chain, such as
+Ollama's `error` or a failed reply check (0041), or the client ID (0040);
+neither reaches the body. `fields` is logged as one object, `context`, so
+its keys can't clash with the line's own; each is redacted by its name
+(`email` masked, credential names `[REDACTED]`). `reason` is free text and
+only gets the pattern scrubbing, so it holds a constant description or the
+dependency's own error text, never a document, summary or client value:
+those go in `fields`. Which error a
 failure becomes: every OpenSearch failure, a timeout and its `400`/`500`
 answers included, is `DependencyUnavailable` (1.3, 0032), except the
 reservation's `ConflictError` on `_create`, which is `Conflict` (`409`),

@@ -8,6 +8,42 @@ status: approved
 
 # 0037: Domain Errors as Problem Details Implementation Plan
 
+## Changes After Review
+
+The rest of this plan describes the code as it is after both review rounds.
+The "Review round 1 fixes" and "Review round 2 fixes" sections of
+`meta/validations/2026-12-08-0037-domain-errors-as-problem-details.md`
+record the tests and commands.
+
+Round 1 (`meta/reviews/prs/0037-domain-errors-as-problem-details-review-1.md`):
+
+- `DependencyError` takes an optional `reason` and an optional `fields`
+  mapping, for what has no exception to chain (0040, 0041). The handler
+  logs both; neither reaches the body.
+- A bare `DependencyError`, or a direct subclass, is `503` like
+  `DependencyUnavailable`, through its own `ERROR_HANDLERS` entry.
+- The no-HTTP test walks subpackages (`pkgutil.walk_packages`).
+- The README row and design 5.3's row are split by dependency: OpenSearch
+  `503`; Ollama `503` / `504` / `502`.
+- Design 5.4 adds the reservation's `409`, a subclass for 0039's
+  outcome-unknown write, the `__context__` fallback and `null`.
+- A test raises `from` an exception other than the one being handled.
+
+Round 2 (`meta/reviews/prs/0037-domain-errors-as-problem-details-review-2.md`):
+
+- `fields` is logged as one object, `context`, instead of being spread
+  into the line. A key such as `name` or `message` no longer turns the
+  `503` into a `500`, and none can replace `request_id`, `event` or the
+  handler's own keys. Each key is still redacted by its name.
+- Design 5.4 and the README describe `context`, and say `reason` is free
+  text with only the pattern scrubbing, so it never holds a document,
+  summary or client value. The README scopes "logged once" to business
+  endpoints.
+- A test runs the import check on a temporary package whose subpackage
+  imports `fastapi`, so the recursion is tested.
+- The context and chained-cause tests check the body and the masked email.
+- The `503` handler is bound once and used for both of its entries.
+
 ## Overview
 
 Services need a way to say "not found", "conflict" and "a dependency let us
@@ -22,8 +58,8 @@ down" without knowing about HTTP. This ticket adds:
   - `DependencyFailed(dependency)` → `502`
 
   The three dependency errors share a base, `DependencyError`, which holds
-  the dependency's name. A service raises one `from` the library's
-  exception.
+  the dependency's name, an optional `reason` and optional log `fields`. A
+  service raises one `from` the library's exception.
 - **Their handlers in `ERROR_HANDLERS`** (`app/api/errors.py`), each building
   its body with `problem_response`:
   - `NotFound` and `Conflict` return the detail they were given, which is a
@@ -32,9 +68,10 @@ down" without knowing about HTTP. This ticket adds:
     line: they are the caller's outcome, not a fault.
   - The dependency errors return a fixed, generic detail with no host, URL,
     status, dependency name or exception text. Each is logged once, at
-    `ERROR`, as `Dependency error`, with `dependency`, `status` and `cause`
-    (`Type: message` of the exception it was raised from), through the
-    redaction filter, with the request's `request_id`.
+    `ERROR`, as `Dependency error`, with `dependency`, `status`, `cause`
+    (`Type: message` of the exception it was raised from), `reason` and
+    `context` (the `fields`), through the redaction filter, with the
+    request's `request_id`. A bare `DependencyError` is `503`.
 - **Design 5.4** says how services signal errors, which error each
   dependency's failures become, and that details are constant strings.
   Design 1.3, 6.1, 6.2 and 6.5 and the README's Errors section follow.
@@ -142,7 +179,7 @@ Every command and its output, with `(exit N)`, goes in
 ## Desired End State
 
 - `app/services/errors.py` defines the five errors and `DependencyError`,
-  with no imports.
+  importing only from the standard library (`Mapping`, `Any`).
 - `ERROR_HANDLERS` maps each to its status through `problem_response`.
 - A route that raises any of them answers with its status, problem+json,
   and `X-Request-ID`. A dependency error's body never holds its cause's
@@ -188,6 +225,10 @@ Two phases:
 `app/services/errors.py`:
 
 ```python
+from collections.abc import Mapping
+from typing import Any
+
+
 class NotFound(Exception):
     def __init__(self, detail: str) -> None:
         super().__init__(detail)
@@ -201,9 +242,16 @@ class Conflict(Exception):
 
 
 class DependencyError(Exception):
-    def __init__(self, dependency: str) -> None:
+    def __init__(
+        self,
+        dependency: str,
+        reason: str | None = None,
+        fields: Mapping[str, Any] | None = None,
+    ) -> None:
         super().__init__(dependency)
         self.dependency = dependency
+        self.reason = reason
+        self.fields = dict(fields or {})
 
 
 class DependencyUnavailable(DependencyError):
@@ -252,6 +300,8 @@ def dependency_error(status: int, detail: str) -> Handler:
                 "dependency": exc.dependency,
                 "status": status,
                 "cause": None if cause is None else f"{type(cause).__name__}: {cause}",
+                "reason": exc.reason,
+                "context": exc.fields,
             },
         )
         return problem_response(status, detail)
@@ -259,14 +309,17 @@ def dependency_error(status: int, detail: str) -> Handler:
     return handle
 
 
+dependency_unavailable = dependency_error(503, "A dependency is unavailable")
+
 ERROR_HANDLERS: dict[int | type[Exception], Handler] = {
     HTTPException: http_error,
     RequestValidationError: validation_error,
     NotFound: refusal(404),
     Conflict: refusal(409),
-    DependencyUnavailable: dependency_error(503, "A dependency is unavailable"),
+    DependencyUnavailable: dependency_unavailable,
     DependencyTimeout: dependency_error(504, "A dependency timed out"),
     DependencyFailed: dependency_error(502, "A dependency failed"),
+    DependencyError: dependency_unavailable,
     Exception: server_error,
 }
 ```
@@ -291,7 +344,8 @@ ERROR_HANDLERS: dict[int | type[Exception], Handler] = {
   when there is none. Formatted as `Type: message` like `/health`'s
   `reason`, so the redaction filter scrubs it as a string.
 - **The log line:** logger `app.api.errors`, event `Dependency error`,
-  context `dependency`, `status`, `cause`. `NotFound` and `Conflict` aren't
+  context `dependency`, `status`, `cause`, `reason`, and the error's
+  `fields` nested under `context`. `NotFound` and `Conflict` aren't
   logged: the request line already records the `404` or `409`.
 - **Tests in new files** (`tests/unit/test_domain_errors.py`,
   `tests/component/test_domain_errors.py`), so the red run's collection
@@ -337,10 +391,16 @@ No file under `app/` changes in this phase.
   `str(error)` are the name.
 - `test_the_services_import_nothing_from_fastapi_or_starlette`: runs
   `sys.executable -c` with a script that imports every module of
-  `app.services` (`pkgutil.iter_modules`) and prints the names found and any
-  `sys.modules` entry whose top-level package is `fastapi` or `starlette`.
-  Asserts exit 0, `{"errors", "health"}` among the names, and no such
-  module.
+  `app.services`, subpackages included (`pkgutil.walk_packages`), and
+  prints the names found and any `sys.modules` entry whose top-level
+  package is `fastapi` or `starlette`. Asserts exit 0, `{"errors",
+  "health"}` among the names, and no such module.
+  `test_the_import_check_finds_fastapi_in_a_subpackage` runs the same
+  script on a temporary package whose `sub.leaf` imports `fastapi`, and
+  expects it found.
+
+The review rounds add further unit and component tests (Changes After
+Review; the validation lists them).
 
 #### 3. `tests/component/test_domain_errors.py` (new)
 
@@ -412,8 +472,8 @@ Make Phase 1's tests pass, then bring the design and the README up to date.
 
 - **New `app/services/errors.py`**, as sketched.
 - **`app/api/errors.py`:** the import, `Handler`, `logger`, `refusal`,
-  `dependency_error` and the five new `ERROR_HANDLERS` entries, as
-  sketched. `ERROR_HANDLERS`' type uses `Handler`. Nothing else changes.
+  `dependency_error`, `dependency_unavailable` and the six new
+  `ERROR_HANDLERS` entries, as sketched. `ERROR_HANDLERS`' type uses `Handler`. Nothing else changes.
 
 #### 2. Design (`meta/research/2026-12-01-search-api-architecture.md`)
 
@@ -424,14 +484,19 @@ Make Phase 1's tests pass, then bring the design and the README up to date.
   Handlers in `ERROR_HANDLERS` map `NotFound` → `404` and `Conflict` →
   `409` with the detail they carry, and `DependencyUnavailable` → `503`,
   `DependencyTimeout` → `504`, `DependencyFailed` → `502` with a fixed,
-  generic detail (the three strings). Details are constant strings, never
-  values from the request or exception text (0028 review). A dependency
-  error is raised `from` the library's exception and logged once by its
-  handler at `ERROR` as `Dependency error`, with `dependency`, `status` and
-  `cause` (`Type: message`), through redaction. Which error a failure
-  becomes: every OpenSearch failure, a timeout and its `400`/`500` answers
-  included, is `DependencyUnavailable` (1.3, 0032); Ollama's are the three
-  of 3.3 (0033). A route declares the statuses it can return in
+  generic detail (the three strings); any other `DependencyError` is `503`.
+  Details are constant strings, never values from the request or exception
+  text (0028 review). A dependency error is raised `from` the library's
+  exception and logged once by its handler at `ERROR` as `Dependency
+  error`, with `dependency`, `status`, `cause` (`Type: message`; the
+  `__context__` fallback; `null`), `reason` and `context`, through
+  redaction. `reason` is free text with only the pattern scrubbing, so it
+  never holds a document, summary or client value; `fields` go under
+  `context`, each key redacted by its name. Which error a failure becomes:
+  every OpenSearch failure, a timeout and its `400`/`500` answers included,
+  is `DependencyUnavailable` (1.3, 0032), except the reservation's `409`
+  (3.1, 5.6); Ollama's are the three of 3.3 (0033). A subclass may take
+  its own path and keep its status (0039). A route declares the statuses it can return in
   `responses`, which `document_problems` documents as problem+json.
 - **1.3:** "The error is logged with context" gains "(5.4)".
 - **6.1:** `services/errors.py  # the domain errors and nothing else; no
@@ -445,12 +510,17 @@ Make Phase 1's tests pass, then bring the design and the README up to date.
 
 #### 3. README (Errors section)
 
-- A table row before "An unexpected error": "A dependency fails during a
-  request on a business endpoint | `503` unavailable, `504` timed out,
-  `502` failed, with a generic detail".
-- After the `Unhandled error` paragraph: "A dependency failure is logged
-  once, at `ERROR` as `Dependency error`, with the dependency, the status
-  and the cause, and the request's `request_id`."
+- Two table rows before "An unexpected error", split by dependency:
+  "OpenSearch fails during a request on a business endpoint (unreachable,
+  a timeout or an error) | `503`, with a generic detail" and "Ollama fails
+  during a request on a business endpoint | `503` unreachable, `504` timed
+  out, `502` an error, with a generic detail". Design 5.3's row is split
+  the same way.
+- After the `Unhandled error` paragraph: "A dependency failure during a
+  request on a business endpoint is logged once, at `ERROR` as `Dependency
+  error`, with the dependency, the status, the cause, the request's
+  `request_id`, any `reason` the error carries, and its extra fields as one
+  `context` object", with the redaction of each and the `reason` rule.
 
 ### Success Criteria
 
@@ -460,7 +530,8 @@ Make Phase 1's tests pass, then bring the design and the README up to date.
 - [x] `make test-integration` passes (43), recorded in full.
 - [x] Counts: unit 508 (502 + 2 + 3 + 1), component 110 (102 + 5 + 1 + 1),
       integration 43. If the implementation splits or merges cases, the
-      validation states the new counts and why.
+      validation states the new counts and why. (Phase 2 gave component
+      109; after the review rounds, unit 510 and component 113.)
 - [x] `grep -rnE "^\s*(from|import) (fastapi|starlette)" app/services`
       finds nothing (exit 1), recorded (acceptance criterion 3).
 - [x] `grep -n "Dependency error" README.md

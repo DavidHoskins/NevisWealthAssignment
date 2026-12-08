@@ -31,6 +31,15 @@ CAUSE = "Cannot connect to host opensearch.internal:9200 for jane.doe@neviswealt
 REASON = "model 'llama' not found for jane.doe@neviswealth.com"
 CLIENT_ID = "6f1c2a9e-0b7d-4c55-9a1e-3d2f8b7c4e10"
 UNAVAILABLE = (503, "Service Unavailable", "A dependency is unavailable")
+COLLIDING = {
+    "name": "Jane Doe",
+    "message": "x",
+    "request_id": "x",
+    "event": "x",
+    "dependency": "x",
+    "status": 1,
+    "email": "jane.doe@neviswealth.com",
+}
 
 
 def connection_error() -> OpenSearchConnectionError:
@@ -65,6 +74,9 @@ def routes(app: FastAPI) -> None:
         fields = {"client_id": CLIENT_ID, "email": "jane.doe@neviswealth.com"}
         raise DependencyFailed("ollama", reason=REASON, fields=fields)
 
+    async def colliding() -> None:
+        raise DependencyUnavailable("opensearch", fields=COLLIDING)
+
     async def domain(name: str) -> None:
         raise ERRORS[name]()
 
@@ -72,6 +84,7 @@ def routes(app: FastAPI) -> None:
     app.add_api_route("/test/domain/context", context)
     app.add_api_route("/test/domain/chained", chained)
     app.add_api_route("/test/domain/reasoned", reasoned)
+    app.add_api_route("/test/domain/colliding", colliding)
     app.add_api_route("/test/domain/{name}", domain)
 
 
@@ -148,20 +161,26 @@ async def test_a_dependency_error_keeps_its_cause_out_of_the_body(
 async def test_a_cause_raised_without_from_is_still_logged(
     client: httpx.AsyncClient, logs: Lines
 ) -> None:
-    await client.get("/test/domain/context")
+    response = await client.get("/test/domain/context")
 
+    assert_problem(response, *UNAVAILABLE)
     [error] = [line for line in logs() if line["level"] == "ERROR"]
     assert "opensearch.internal:9200" in error["cause"]
+    assert "j***@neviswealth.com" in error["cause"]
+    assert "jane.doe" not in error["cause"]
 
 
 async def test_the_logged_cause_is_the_one_raised_from_not_the_one_handled(
     client: httpx.AsyncClient, logs: Lines
 ) -> None:
-    await client.get("/test/domain/chained")
+    response = await client.get("/test/domain/chained")
 
+    assert_problem(response, *UNAVAILABLE)
     [error] = [line for line in logs() if line["level"] == "ERROR"]
     assert error["cause"].startswith("ConnectionError:")
     assert "handled" not in error["cause"]
+    assert "j***@neviswealth.com" in error["cause"]
+    assert "jane.doe" not in error["cause"]
 
 
 async def test_a_reason_and_log_fields_are_logged_redacted_and_kept_out_of_the_body(
@@ -175,6 +194,23 @@ async def test_a_reason_and_log_fields_are_logged_redacted_and_kept_out_of_the_b
     [error] = [line for line in logs() if line["level"] == "ERROR"]
     assert error["event"] == "Dependency error"
     assert error["reason"] == "model 'llama' not found for j***@neviswealth.com"
-    assert error["client_id"] == CLIENT_ID
-    assert error["email"] == "j***@neviswealth.com"
+    assert error["context"] == {"client_id": CLIENT_ID, "email": "j***@neviswealth.com"}
+    assert "client_id" not in error
+    assert "email" not in error
     assert error["cause"] is None
+
+
+async def test_log_fields_cannot_replace_the_line_s_own_keys(
+    client: httpx.AsyncClient, logs: Lines
+) -> None:
+    response = await client.get("/test/domain/colliding")
+
+    assert_problem(response, *UNAVAILABLE)
+    lines = logs()
+    assert not [line for line in lines if line["event"] == "Unhandled error"]
+    [error] = [line for line in lines if line["level"] == "ERROR"]
+    assert error["event"] == "Dependency error"
+    assert error["request_id"] == response.headers["X-Request-ID"]
+    assert error["dependency"] == "opensearch"
+    assert error["status"] == 503
+    assert error["context"] == {**COLLIDING, "email": "j***@neviswealth.com"}

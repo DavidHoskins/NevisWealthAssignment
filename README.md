@@ -239,9 +239,12 @@ An unexpected error is logged once, as `Unhandled error`, with its traceback in
 `exception` and the request's `request_id`. The response's `X-Request-ID`
 header finds that line.
 
-A dependency failure is logged once, at `ERROR` as `Dependency error`, with
-the dependency, the status, the cause, any reason or extra fields the error
-carries, and the request's `request_id`.
+A dependency failure during a request on a business endpoint is logged
+once, at `ERROR` as `Dependency error`, with the dependency, the status, the
+cause, the request's `request_id`, any `reason` the error carries, and its
+extra fields as one `context` object. Each `context` key is redacted by its
+name. `reason` is free text that only gets the pattern scrubbing, so it
+never holds a document, summary or client value.
 
 `/docs` shows the `422` of each route that takes input, the `400`, the
 `413` and the `415` of each route with a JSON body, the `401` of each business

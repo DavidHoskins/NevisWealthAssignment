@@ -15,15 +15,24 @@ from app.services.errors import (
 )
 
 ROOT = Path(__file__).parents[2]
-IMPORT_SERVICES = """
+IMPORT_PACKAGE = """
 import importlib, json, pkgutil, sys
-import app.services
-names = [m.name for m in pkgutil.walk_packages(app.services.__path__, "app.services.")]
+package = importlib.import_module(sys.argv[1])
+names = [m.name for m in pkgutil.walk_packages(package.__path__, f"{package.__name__}.")]
 for name in names:
     importlib.import_module(name)
 http = sorted(m for m in sys.modules if m.split(".")[0] in {"fastapi", "starlette"})
 print(json.dumps({"names": names, "http": http}))
 """
+
+
+def imports_of(package: str, cwd: Path) -> dict[str, list[str]]:
+    result = subprocess.run(
+        [sys.executable, "-c", IMPORT_PACKAGE, package], cwd=cwd, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    found: dict[str, list[str]] = json.loads(result.stdout)
+    return found
 
 
 @pytest.mark.parametrize("error_type", [NotFound, Conflict])
@@ -52,11 +61,20 @@ def test_a_dependency_error_carries_a_reason_and_log_fields() -> None:
 
 
 def test_the_services_import_nothing_from_fastapi_or_starlette() -> None:
-    result = subprocess.run(
-        [sys.executable, "-c", IMPORT_SERVICES], cwd=ROOT, capture_output=True, text=True
-    )
+    found = imports_of("app.services", ROOT)
 
-    assert result.returncode == 0, result.stderr
-    found = json.loads(result.stdout)
     assert {"app.services.errors", "app.services.health"} <= set(found["names"])
     assert found["http"] == []
+
+
+def test_the_import_check_finds_fastapi_in_a_subpackage(tmp_path: Path) -> None:
+    leaf = tmp_path / "layered" / "sub" / "leaf.py"
+    leaf.parent.mkdir(parents=True)
+    (tmp_path / "layered" / "__init__.py").touch()
+    (leaf.parent / "__init__.py").touch()
+    leaf.write_text("import fastapi\n")
+
+    found = imports_of("layered", tmp_path)
+
+    assert "layered.sub.leaf" in found["names"]
+    assert "fastapi" in found["http"]
