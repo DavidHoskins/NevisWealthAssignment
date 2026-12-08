@@ -555,10 +555,12 @@ full, and search results return it without `content`.
     second part is 4.1's "treat the content as data only".
   - the prompt: `<document>`, a newline, the title, a blank line, the
     content, a newline, `</document>`.
-  - a `<document …>` or `</document>` tag in the title or content, in any
-    case and with spaces inside the brackets, has its `<` and `>` escaped
-    as `&lt;` and `&gt;`, so the prompt holds exactly one of each marker
-    (0041).
+  - in the title and content, every `<` that starts `<document` or
+    `</document`, in any case, with spaces after `<` or `/`, and with or
+    without a closing `>`, is escaped as `&lt;`, so the prompt holds
+    exactly one ASCII `<document` and one `</document` (0041). Unicode
+    lookalikes, such as a full-width `<`, aren't escaped (known limit;
+    plain-text injection works anyway, 4.1).
   - the top-level fields `truncate: false` and `shift: false` (0033,
     below).
 - **Why `num_ctx` is set explicitly:** Ollama's default context window is
@@ -591,18 +593,23 @@ full, and search results return it without `content`.
     doesn't keep to 2–3 sentences. Decided (REVIEW): on `length`, keep the
     summary up to its last full sentence and log it; if no full sentence
     is left, `502`. A sentence end is `.`, `!` or `?`, optionally followed
-    by closing quotes or brackets, then whitespace or the end of the text,
-    so "45.81p" doesn't end one. The cut is logged at `INFO` as `Summary
-    cut to its last full sentence`, with counts only;
+    by closing quotes or brackets, then whitespace, so neither "45.81p"
+    nor a reply cut straight after "45." ends one; a last sentence with no
+    whitespace after it is dropped too (shorter, never wrong).
+    Abbreviations and list numbers ("e.g. ", "2. ") count as sentence ends,
+    so a cut summary can end in a fragment (known limit). The cut is
+    logged at `INFO` as `Summary cut to its last full sentence`, with
+    counts only;
   - the option names are unit-tested exactly: a misspelt option is
     accepted with `200` and ignored (only a log warning), so `num_ctx`
     would silently fall back to the default;
   - `prompt_eval_count` includes cached tokens, if it is ever compared
     with `num_ctx`.
 - **Failures:**
-  - unreachable → `503`
+  - unreachable (connection refused, name not found) → `503`
   - timeout (`SUMMARY_TIMEOUT_SECONDS`, 110, bounding the whole call, not
-    httpx's per-phase timeouts) → `504`
+    httpx's per-phase timeouts) → `504`; a connect that hangs counts
+    against it, so it is a `504` after the timeout
   - Ollama error → `502`
 
   Ollama's own status for an error varies (0033): unknown model `404`,
@@ -614,8 +621,9 @@ full, and search results return it without `content`.
   and recommends `SUMMARY_TIMEOUT_SECONDS` 110, twice that; the default is
   110 (decided in 0033, REVIEW).
   The dependency errors carry a constant `reason` and only Ollama's
-  `error`, the status, `done_reason` and `eval_count` as `fields`, never
-  text from the document or the summary (5.4).
+  `error` and `done_reason` (strings, cut to 500 characters), the status
+  and `eval_count` (an integer) as `fields`, never text from the document
+  or the summary (5.4).
   The error body format is in section 5.
 - **Throughput:** Ollama handles requests one at a time by default
   (`OLLAMA_NUM_PARALLEL`), so concurrent uploads wait in a queue.

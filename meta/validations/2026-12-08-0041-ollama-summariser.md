@@ -91,8 +91,9 @@ The tests were written first: `tests/unit/test_config.py` (changed),
 `tests/unit/test_summarizer.py` and `tests/integration/test_summarizer.py`
 (new). No file under `app/` and no `.env.example` line had changed.
 
-`$S/out/07-red-test-unit.txt` (*trimmed*: the two tracebacks are cut to
-their last line)
+`$S/out/07-red-test-unit.txt` (*trimmed*: the session header, from
+`=== test session starts ===` to the `asyncio:` line, is replaced by
+`...`, and the two tracebacks are cut to their last line)
 
 ```
 $ make test-unit
@@ -182,6 +183,8 @@ FAILED tests/unit/test_config.py::test_rejects_max_tokens_not_below_the_context[
 FAILED tests/unit/test_config.py::test_rejects_max_tokens_not_below_the_context[600]
 FAILED tests/unit/test_config.py::test_env_example_lists_every_setting_with_its_default
 ========== 27 failed, 507 passed, 156 deselected, 2 errors in 21.77s ===========
+
+(exit 1)
 ```
 
 Only the new and changed config tests fail (27: 24 new cases and the three
@@ -466,7 +469,11 @@ the status (`400`) and the error type. `make check` passes after the
 change. (`$S/out/27-make-check-after-integration-fix.txt` ran before the
 edit was saved, so it isn't evidence for the fix.)
 
-`$S/out/28-make-check-after-integration-fix.txt` (*trimmed* as block 16)
+`$S/out/28-make-check-after-integration-fix.txt` (*trimmed*: the pytest
+session header, the `collected` line, every progress line and the
+coverage report's header are replaced by the first `...`; the coverage
+footer, from `33 files skipped` to `Required test coverage`, by the
+second)
 
 ```
 $ make check
@@ -564,6 +571,12 @@ the second refusal message (a text change only; nothing was run for it).
 
 ## The documentation (Phase 3)
 
+**Run order.** Files 22–25 ran before the integration run (file 26), its
+test fix (28, 29) and the later 3.3 edit for the second refusal message,
+so they are shown here by phase, not by time. The last `make check` of
+the first round is file 28, not file 24. Round 1's fixes reran the greps
+and `make check` (files 33–35, below), and those are the final ones.
+
 Design 3.3 (markers escaped, `truncate`/`shift` from 0033, the checks, the
 sentence end, the `INFO` log, the timeout 110 bounding the whole call, the
 errors' `reason` and `fields`), 6.1, 6.7 and 7.1; the README's
@@ -646,3 +659,243 @@ $ git -C F:/Nevis-lanes/laneB status --porcelain --untracked-files=all
 
 Only this ticket's files. The plan (its ticks) and this validation are
 changed after this status was taken.
+
+## Review round 1 fixes
+
+Fixes for `meta/reviews/prs/0041-ollama-summariser-review-1.md`, findings
+1–3, 5–16 and 18 (17, 19 and 20 are left as they are; 4 isn't in scope).
+
+- **Sentence end (1, 9, 16).** In a `length` reply a sentence end counts
+  only if whitespace follows it in the raw reply; the end of the text no
+  longer counts. This refuses a reply cut straight after "45." (and
+  "approx.", "£103."), and drops a complete last sentence with no trailing
+  whitespace: shorter, never wrong. It is simpler than refusing only a `.`
+  after a digit, which misses "approx.". `?` and curly closing quotes are
+  now tested. Design 3.3 states the rule and the abbreviation limit.
+- **Markers (2).** Every `<` that starts `<document` or `</document`, with
+  or without a closing `>`, is escaped as `&lt;`; `>` is no longer
+  escaped. Design 3.3 narrows its claim to ASCII markers and names
+  lookalikes as a known limit.
+- **Hanging connect (3).** One sentence each in design 3.3 and the README.
+- **Tests (5–8).** The timeout test records the bound given to
+  `asyncio.timeout` and checks it is `SUMMARY_TIMEOUT_SECONDS` (0.05).
+  The integration test drops the elapsed check and accepts only the two
+  known refusal messages. The unusable-reply cases check `fields` and
+  that the reply text stays out.
+- **Fields (10, 11, 18).** A 200 reply that isn't JSON raises `from` the
+  decode error. `done_reason` and `ollama_error` are kept only as strings,
+  cut to 500 characters (one limit for both); `eval_count` only as an
+  `int`.
+- **Record (12–14).** Block 08's `(exit 1)` and the notes for blocks 07
+  and 28 are fixed above, Phase 3 states its run order, and the plan
+  marks the component deviation and the relaxed integration assertion.
+
+### Red run
+
+The tests were changed first; `app/` was unchanged.
+`$S/out/31-review1-red-test-unit.txt` is superseded: two curly-quote
+cases were written without their `\u` (an escaping slip in the edit) and
+failed for that reason. After fixing the escapes, the run was repeated.
+
+`$S/out/32-review1-red-test-unit-rerun.txt` (*trimmed*: the session
+header, the other files' progress lines and the failure details are
+replaced by `...`)
+
+```
+$ make test-unit
+docker compose run --rm tools pytest -m unit
+...
+collected 751 items / 158 deselected / 593 selected
+...
+tests/unit/test_summarizer.py .....FF.........FF.F.......FF....F....F... [ 97%]
+FFFFFFFFFFFFFF...                                                        [100%]
+...
+=========================== short test summary info ============================
+FAILED tests/unit/test_summarizer.py::test_a_length_reply_keeps_a_sentence_end_only_if_whitespace_follows[decimal-point-at-the-end]
+FAILED tests/unit/test_summarizer.py::test_a_length_reply_keeps_a_sentence_end_only_if_whitespace_follows[sentence-end-at-the-end]
+FAILED tests/unit/test_summarizer.py::test_last_full_sentence[A standing charge of 45.-None]
+FAILED tests/unit/test_summarizer.py::test_last_full_sentence[Paid on time. Due 15 April.-Paid on time.]
+FAILED tests/unit/test_summarizer.py::test_a_length_reply_with_no_full_sentence_fails[20-None]
+FAILED tests/unit/test_summarizer.py::test_an_unusable_reply_fails[reason-not-text]
+FAILED tests/unit/test_summarizer.py::test_an_unusable_reply_fails[reason-too-long]
+FAILED tests/unit/test_summarizer.py::test_a_reply_that_isnt_json_keeps_the_decode_error_as_its_cause
+FAILED tests/unit/test_summarizer.py::test_a_long_ollama_error_is_cut_to_500_characters
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[title-</document>-&lt;/document>]
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[title-</DOCUMENT>-&lt;/DOCUMENT>]
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[title-< /document >-&lt; /document >]
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[title-<document>-&lt;document>]
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[title-<Document id="2">-&lt;Document id="2">]
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[title-</document-&lt;/document\n]
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[title-</document x="<">-&lt;/document x="<">]
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[content-</document>-&lt;/document>]
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[content-</DOCUMENT>-&lt;/DOCUMENT>]
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[content-< /document >-&lt; /document >]
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[content-<document>-&lt;document>]
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[content-<Document id="2">-&lt;Document id="2">]
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[content-</document-&lt;/document\n]
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[content-</document x="<">-&lt;/document x="<">]
+=============== 23 failed, 570 passed, 158 deselected in 23.01s ================
+
+make: *** [Makefile:68: test-unit] Error 1
+(exit 2)
+```
+
+23 fail, each for the behaviour it pins: the sentence end (4), the
+`eval_count` and `done_reason` type checks (3), the decode cause (1), the
+error cap (1) and the marker escaping (14: the five old markers now
+expect `>` kept, plus the two new ones, in title and content). `[20-None]`
+is the `eval_count` `"20"` case. The new `?` and curly-quote cases, the
+timeout bound and the unusable-reply `fields` pass already: they pin
+what the code did. No other unit test fails.
+
+### The fixes
+
+`$S/out/33-review1-make-check.txt` (*trimmed*: the session header and the
+progress lines but the summariser's are replaced by `...`), the final
+`make check`
+
+```
+$ make check
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+86 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 86 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+...
+collected 751 items / 45 deselected / 706 selected
+...
+tests/unit/test_summarizer.py .......................................... [ 97%]
+.................                                                        [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL    1020      0    208      0   100%
+
+33 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 706 passed, 45 deselected in 38.44s ======================
+(exit 0)
+```
+
+706 = 690 + 16 new cases: `length` sentence end 1 → 3, `last_full_sentence`
+6 → 11, no full sentence 1 → 2, unusable replies 11 → 13, the decode
+cause 1, the error cap 1, markers 10 → 14.
+
+Final doc greps (Phase 3's, rerun after every doc change):
+
+`$S/out/34-review1-grep-timeout-docs-final.txt`
+
+```
+$ grep -n "SUMMARY_TIMEOUT_SECONDS" meta/research/2026-12-01-search-api-architecture.md README.md .env.example
+meta/research/2026-12-01-search-api-architecture.md:610:  - timeout (`SUMMARY_TIMEOUT_SECONDS`, 110, bounding the whole call, not
+meta/research/2026-12-01-search-api-architecture.md:621:  and recommends `SUMMARY_TIMEOUT_SECONDS` 110, twice that; the default is
+meta/research/2026-12-01-search-api-architecture.md:1378:| `SUMMARY_TIMEOUT_SECONDS` | `110` | Timeout for each summary, the whole call. 0033: the slowest allowed summary took 50.9 s cold; × 2, rounded up |
+README.md:168:`SUMMARY_TIMEOUT_SECONDS` (110). Input too long for the context is
+README.md:173:after `SUMMARY_TIMEOUT_SECONDS`.
+.env.example:17:SUMMARY_TIMEOUT_SECONDS=110
+(exit 0)
+```
+
+`$S/out/35-review1-grep-settings-docs-final.txt`
+
+```
+$ grep -n "SUMMARY_NUM_CTX\|SUMMARY_MAX_TOKENS\|SUMMARY_TEMPERATURE" README.md .env.example
+README.md:166:`SUMMARY_NUM_CTX` (8192), `SUMMARY_MAX_TOKENS` (150, below
+README.md:167:`SUMMARY_NUM_CTX`) and `SUMMARY_TEMPERATURE` (0.2, 0 to 2), within
+README.md:170:(`SUMMARY_MAX_TOKENS`, or the end of the context) is cut back to its last
+.env.example:14:SUMMARY_NUM_CTX=8192
+.env.example:15:SUMMARY_MAX_TOKENS=150
+.env.example:16:SUMMARY_TEMPERATURE=0.2
+(exit 0)
+```
+
+`$S/out/36-review1-git-status.txt`
+
+```
+$ git -C F:/Nevis-lanes/laneB status --porcelain --untracked-files=all
+ M README.md
+ M app/summarizer/ollama.py
+ M meta/plans/2026-12-08-0041-ollama-summariser.md
+ M meta/research/2026-12-01-search-api-architecture.md
+ M tests/integration/test_summarizer.py
+ M tests/unit/test_summarizer.py
+(exit 0)
+```
+
+Only the round's files; this validation is changed after it.
+
+### Integration (STACK)
+
+Run once, when the orchestrator handed over the shared stack.
+
+`$S/out/37-review1-make-test-integration.txt` (in full)
+
+```
+$ make test-integration
+docker volume create nevis-test-ollama-models >/dev/null
+docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml up -d --wait opensearch ollama && \
+	docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml run --rm tools pytest -m integration; \
+	status=$?; docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml down -v; exit $status
+ Network nevis-test_search  Creating
+ Network nevis-test_search  Created
+ Network nevis-test_llm  Creating
+ Network nevis-test_llm  Created
+ Volume "nevis-test_opensearch-data"  Creating
+ Volume "nevis-test_opensearch-data"  Created
+ Container nevis-test-opensearch-1  Creating
+ Container nevis-test-ollama-1  Creating
+ Container nevis-test-ollama-1  Created
+ Container nevis-test-opensearch-1  Created
+ Container nevis-test-opensearch-1  Starting
+ Container nevis-test-ollama-1  Starting
+ Container nevis-test-ollama-1  Started
+ Container nevis-test-opensearch-1  Started
+ Container nevis-test-opensearch-1  Waiting
+ Container nevis-test-ollama-1  Waiting
+ Container nevis-test-ollama-1  Healthy
+ Container nevis-test-opensearch-1  Healthy
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: respx-0.23.1, anyio-4.16.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 751 items / 706 deselected / 45 selected
+
+tests/integration/test_client_mapping.py ...................             [ 42%]
+tests/integration/test_embedding_model.py ..                             [ 46%]
+tests/integration/test_health.py .                                       [ 48%]
+tests/integration/test_indices.py ..........                             [ 71%]
+tests/integration/test_pipelines.py ...                                  [ 77%]
+tests/integration/test_radial_search.py .                                [ 80%]
+tests/integration/test_stack.py ..                                       [ 84%]
+tests/integration/test_startup_check.py ..                               [ 88%]
+tests/integration/test_summarizer.py ..                                  [ 93%]
+tests/integration/test_summary_model.py ...                              [100%]
+
+================ 45 passed, 706 deselected in 98.06s (0:01:38) =================
+ Container nevis-test-opensearch-1  Stopping
+ Container nevis-test-ollama-1  Stopping
+ Container nevis-test-ollama-1  Stopped
+ Container nevis-test-ollama-1  Removing
+ Container nevis-test-ollama-1  Removed
+ Container nevis-test-opensearch-1  Stopped
+ Container nevis-test-opensearch-1  Removing
+ Container nevis-test-opensearch-1  Removed
+ Volume nevis-test_opensearch-data  Removing
+ Network nevis-test_search  Removing
+ Network nevis-test_llm  Removing
+ Volume nevis-test_opensearch-data  Removed
+ Network nevis-test_search  Removed
+ Network nevis-test_llm  Removed
+(exit 0)
+```
+
+45 passed, including both summariser tests: the bill summary, and the
+over-long content refused with `400` and one of the two known messages.

@@ -167,12 +167,20 @@ async def test_a_length_reply_is_cut_to_its_last_full_sentence(
     assert "standing charge" not in str(record.__dict__)
 
 
-async def test_a_length_reply_that_ends_a_sentence_is_kept_whole(
-    summarizer: OllamaSummarizer, generate_route: respx.Route
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        pytest.param(W1_CUT + " ", W1_CUT, id="sentence-end-then-space"),
+        pytest.param(W1 + ".", W1_CUT, id="decimal-point-at-the-end"),
+        pytest.param("Paid on time. Due 15 April.", "Paid on time.", id="sentence-end-at-the-end"),
+    ],
+)
+async def test_a_length_reply_keeps_a_sentence_end_only_if_whitespace_follows(
+    summarizer: OllamaSummarizer, generate_route: respx.Route, response: str, expected: str
 ) -> None:
-    generate_route.mock(return_value=reply(W1_CUT + " ", done_reason="length"))
+    generate_route.mock(return_value=reply(response, done_reason="length"))
 
-    assert await summarizer.summarise(TITLE, CONTENT) == W1_CUT
+    assert await summarizer.summarise(TITLE, CONTENT) == expected
 
 
 @pytest.mark.parametrize(
@@ -181,19 +189,25 @@ async def test_a_length_reply_that_ends_a_sentence_is_kept_whole(
         ("Paid £103.43, on time. Rate 45.81p", "Paid £103.43, on time."),
         ('He said "Yes." Then', 'He said "Yes."'),
         ("Done! And", "Done!"),
+        ("Is it due? Then", "Is it due?"),
         ("(See note.) More", "(See note.)"),
+        ("She said \u201cYes.\u201d Then", "She said \u201cYes.\u201d"),
+        ("Marked \u2018paid.\u2019 Then", "Marked \u2018paid.\u2019"),
         ("Used 3", None),
         ("v1.2 is out", None),
+        ("A standing charge of 45.", None),
+        ("Paid on time. Due 15 April.", "Paid on time."),
     ],
 )
 def test_last_full_sentence(text: str, expected: str | None) -> None:
     assert last_full_sentence(text) == expected
 
 
+@pytest.mark.parametrize(("eval_count", "logged"), [(20, 20), ("20", None)])
 async def test_a_length_reply_with_no_full_sentence_fails(
-    summarizer: OllamaSummarizer, generate_route: respx.Route
+    summarizer: OllamaSummarizer, generate_route: respx.Route, eval_count: object, logged: object
 ) -> None:
-    generate_route.mock(return_value=reply(N1, done_reason="length", eval_count=20))
+    generate_route.mock(return_value=reply(N1, done_reason="length", eval_count=eval_count))
 
     with pytest.raises(DependencyFailed) as raised:
         await summarizer.summarise(TITLE, CONTENT)
@@ -201,36 +215,73 @@ async def test_a_length_reply_with_no_full_sentence_fails(
     error = raised.value
     assert error.dependency == "ollama"
     assert error.reason == "The summary was cut before its first full sentence"
-    assert error.fields == {"eval_count": 20}
+    assert error.fields == {"eval_count": logged}
     assert_no_text(error, N1, "she used")
 
 
+STOP = {"done_reason": "stop"}
+
+
 @pytest.mark.parametrize(
-    ("response", "reason"),
+    ("response", "reason", "fields"),
     [
-        pytest.param(reply(""), "The summary is empty", id="empty"),
-        pytest.param(reply(" \n\t"), "The summary is empty", id="whitespace"),
-        pytest.param(reply("A summary.", done=False), "The reply isn't done", id="done-false"),
-        pytest.param(reply("A summary.", done=...), "The reply isn't done", id="done-missing"),
-        pytest.param(reply("A summary.", done="true"), "The reply isn't done", id="done-string"),
+        pytest.param(reply(""), "The summary is empty", STOP, id="empty"),
+        pytest.param(reply(" \n\t"), "The summary is empty", STOP, id="whitespace"),
         pytest.param(
-            reply("A summary.", done_reason="load"), "Unexpected done_reason", id="reason-load"
+            reply("A summary.", done=False), "The reply isn't done", STOP, id="done-false"
         ),
         pytest.param(
-            reply("A summary.", done_reason=...), "Unexpected done_reason", id="reason-missing"
-        ),
-        pytest.param(reply(...), "The reply has no response", id="no-response"),
-        pytest.param(reply(42), "The reply has no response", id="response-not-text"),
-        pytest.param(
-            httpx.Response(200, content=b"<html>"), "The reply isn't a JSON object", id="not-json"
+            reply("A summary.", done=...), "The reply isn't done", STOP, id="done-missing"
         ),
         pytest.param(
-            httpx.Response(200, json=["A summary."]), "The reply isn't a JSON object", id="list"
+            reply("A summary.", done="true"), "The reply isn't done", STOP, id="done-string"
+        ),
+        pytest.param(
+            reply("A summary.", done_reason="load"),
+            "Unexpected done_reason",
+            {"done_reason": "load"},
+            id="reason-load",
+        ),
+        pytest.param(
+            reply("A summary.", done_reason=...),
+            "Unexpected done_reason",
+            {"done_reason": None},
+            id="reason-missing",
+        ),
+        pytest.param(
+            reply("A summary.", done_reason=42),
+            "Unexpected done_reason",
+            {"done_reason": None},
+            id="reason-not-text",
+        ),
+        pytest.param(
+            reply("A summary.", done_reason="x" * 600),
+            "Unexpected done_reason",
+            {"done_reason": "x" * 500},
+            id="reason-too-long",
+        ),
+        pytest.param(reply(...), "The reply has no response", {}, id="no-response"),
+        pytest.param(reply(42), "The reply has no response", {}, id="response-not-text"),
+        pytest.param(
+            httpx.Response(200, content=b"<html>"),
+            "The reply isn't a JSON object",
+            {},
+            id="not-json",
+        ),
+        pytest.param(
+            httpx.Response(200, json=["A summary."]),
+            "The reply isn't a JSON object",
+            {},
+            id="list",
         ),
     ],
 )
 async def test_an_unusable_reply_fails(
-    summarizer: OllamaSummarizer, generate_route: respx.Route, response: httpx.Response, reason: str
+    summarizer: OllamaSummarizer,
+    generate_route: respx.Route,
+    response: httpx.Response,
+    reason: str,
+    fields: dict[str, Any],
 ) -> None:
     generate_route.mock(return_value=response)
 
@@ -239,6 +290,19 @@ async def test_an_unusable_reply_fails(
 
     assert raised.value.dependency == "ollama"
     assert raised.value.reason == reason
+    assert raised.value.fields == fields
+    assert_no_text(raised.value, "A summary.")
+
+
+async def test_a_reply_that_isnt_json_keeps_the_decode_error_as_its_cause(
+    summarizer: OllamaSummarizer, generate_route: respx.Route
+) -> None:
+    generate_route.mock(return_value=httpx.Response(200, content=b"<html>"))
+
+    with pytest.raises(DependencyFailed) as raised:
+        await summarizer.summarise(TITLE, CONTENT)
+
+    assert isinstance(raised.value.__cause__, ValueError)
 
 
 @pytest.mark.parametrize(
@@ -278,19 +342,42 @@ async def test_an_error_status_without_a_json_error_keeps_the_body_out(
     assert_no_text(raised.value, "bad gateway")
 
 
+async def test_a_long_ollama_error_is_cut_to_500_characters(
+    summarizer: OllamaSummarizer, generate_route: respx.Route
+) -> None:
+    generate_route.mock(return_value=httpx.Response(400, json={"error": "e" * 600}))
+
+    with pytest.raises(DependencyFailed) as raised:
+        await summarizer.summarise(TITLE, CONTENT)
+
+    assert raised.value.fields == {"status_code": 400, "ollama_error": "e" * 500}
+
+
 async def test_a_timeout_raises_dependency_timeout(
-    environment: None, client: httpx.AsyncClient, generate_route: respx.Route
+    environment: None,
+    client: httpx.AsyncClient,
+    generate_route: respx.Route,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def hang(request: httpx.Request) -> httpx.Response:
         await asyncio.Event().wait()
         raise AssertionError
 
+    bounds: list[float | None] = []
+    real_timeout = asyncio.timeout
+
+    def recorded_timeout(delay: float | None) -> asyncio.Timeout:
+        bounds.append(delay)
+        return real_timeout(delay)
+
+    monkeypatch.setattr(asyncio, "timeout", recorded_timeout)
     generate_route.mock(side_effect=hang)
     settings = Settings(ollama_url=OLLAMA_URL, summary_timeout_seconds=0.05)
 
     with pytest.raises(DependencyTimeout) as raised:
         await OllamaSummarizer(client, settings).summarise(TITLE, CONTENT)
 
+    assert bounds == [0.05]
     assert raised.value.dependency == "ollama"
     assert isinstance(raised.value.__cause__, TimeoutError)
 
@@ -324,11 +411,13 @@ async def test_another_transport_error_fails(
 @pytest.mark.parametrize(
     ("marker", "escaped"),
     [
-        ("</document>", "&lt;/document&gt;"),
-        ("</DOCUMENT>", "&lt;/DOCUMENT&gt;"),
-        ("< /document >", "&lt; /document &gt;"),
-        ("<document>", "&lt;document&gt;"),
-        ('<Document id="2">', '&lt;Document id="2"&gt;'),
+        ("</document>", "&lt;/document>"),
+        ("</DOCUMENT>", "&lt;/DOCUMENT>"),
+        ("< /document >", "&lt; /document >"),
+        ("<document>", "&lt;document>"),
+        ('<Document id="2">', '&lt;Document id="2">'),
+        ("</document", "&lt;/document\n"),
+        ('</document x="<">', '&lt;/document x="<">'),
     ],
 )
 @pytest.mark.parametrize("field", ["title", "content"])

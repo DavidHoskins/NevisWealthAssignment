@@ -563,11 +563,14 @@ Northgrid bill (`docs.py`'s `BILL`), as a constant in the test.
 - `test_a_bill_gets_a_summary_within_the_timeout`: the summary is a
   non-empty string, and the elapsed time (measured with
   `time.monotonic()`) is under `SUMMARY_TIMEOUT_SECONDS` (acceptance
-  criterion 6).
+  criterion 6). *Review round 1:* the elapsed check was dropped, since a
+  slower call raises `DependencyTimeout` first.
 - `test_content_too_long_for_the_context_is_refused`: 20,000 characters of
   `"0123456789 "` repeated (digit-dense, about 18,000 tokens) raises
   `DependencyFailed` with `fields["status_code"]` `400` and `exceeds the
-  available context size` in `fields["ollama_error"]`.
+  available context size` in `fields["ollama_error"]`. *As run:* Ollama
+  answered `the prompt is longer than the context length …` (file 26), so
+  the assertion accepts either message.
 
 ### Success Criteria
 
@@ -583,6 +586,8 @@ Northgrid bill (`docs.py`'s `BILL`), as a constant in the test.
     --continue-on-collection-errors`: only the new and changed config tests
     fail; every other unit test passes.
   - `make test-component` passes (113): nothing it imports changed.
+    *Deviation:* it exited 2 on the two collection errors (file 09); past
+    them all 113 pass (file 13).
   - `make lint` passes, or shows only red-state import-order findings
     caused by the missing module; the validation says which.
   - `make typecheck` fails only on the missing `app.summarizer` modules,

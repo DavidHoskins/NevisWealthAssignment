@@ -166,9 +166,11 @@ Summaries: a document's summary comes from Ollama's `SUMMARY_MODEL` with
 `SUMMARY_NUM_CTX` (8192), `SUMMARY_MAX_TOKENS` (150, below
 `SUMMARY_NUM_CTX`) and `SUMMARY_TEMPERATURE` (0.2, 0 to 2), within
 `SUMMARY_TIMEOUT_SECONDS` (110). Input too long for the context is
-refused, never cut (`502`). A summary that reaches `SUMMARY_MAX_TOKENS` is
-cut back to its last full sentence; one with no full sentence, or an
-empty one, is a `502`.
+refused, never cut (`502`). A summary that runs out of room
+(`SUMMARY_MAX_TOKENS`, or the end of the context) is cut back to its last
+full sentence; one with no full sentence, or an empty one, is a `502`.
+Ollama refusing the connection is a `503`; a connect that hangs is a `504`
+after `SUMMARY_TIMEOUT_SECONDS`.
 
 ## Authentication
 
