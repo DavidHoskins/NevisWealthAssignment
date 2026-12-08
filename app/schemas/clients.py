@@ -12,7 +12,6 @@ from pydantic import (
     HttpUrl,
     StringConstraints,
     TypeAdapter,
-    ValidationError,
 )
 
 HTTP_URL = TypeAdapter(HttpUrl)
@@ -39,7 +38,7 @@ def _check_link(value: str) -> str:
     try:
         HTTP_URL.validate_python(value)
         host = urlsplit(value).hostname
-    except (ValidationError, ValueError):
+    except ValueError:
         host = None
     if not host:
         raise ValueError("must be an http(s) URL with a host")

@@ -423,3 +423,30 @@ $ git -C F:/Nevis-lanes/laneA status --porcelain
 The plan's list: this validation and the ticked plan are added after it.
 2.3's `_id` line ("the lowercased email") was also brought in line with the
 key, beyond the plan's list of design edits.
+
+## Simplify
+
+`_check_link` in `app/schemas/clients.py` caught
+`(ValidationError, ValueError)`. pydantic's `ValidationError` is a
+`ValueError`, so it now catches `ValueError` alone, and the
+`ValidationError` import is gone. Behaviour is unchanged: the
+`http://nevis wealth.com` case (an `HttpUrl` `ValidationError`) still gets
+the constant message.
+
+```
+$ make check
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+84 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 84 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+...
+TOTAL     977      0    192      0   100%
+
+32 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 696 passed, 43 deselected in 30.47s ======================
+(exit 0)
+```
