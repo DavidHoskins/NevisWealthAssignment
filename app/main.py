@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -12,6 +12,7 @@ from app.api.errors import ERROR_HANDLERS, document_problems
 from app.api.middleware import RequestIdMiddleware
 from app.api.routes import health
 from app.bootstrap.context import StartupContext
+from app.bootstrap.opensearch import build_opensearch
 from app.bootstrap.runner import Step, run_startup_check
 from app.bootstrap.steps import STEPS
 from app.config import Settings
@@ -33,11 +34,12 @@ def create_app(
     settings: Settings,
     steps: Sequence[Step] = STEPS,
     routers: Sequence[APIRouter] = BUSINESS_ROUTERS,
+    opensearch_factory: Callable[[Settings], AsyncOpenSearch] = build_opensearch,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with (
-            AsyncOpenSearch(hosts=[settings.opensearch_url]) as opensearch,
+            opensearch_factory(settings) as opensearch,
             httpx.AsyncClient(base_url=settings.ollama_url) as ollama,
         ):
             context = StartupContext(settings, opensearch, ollama)
