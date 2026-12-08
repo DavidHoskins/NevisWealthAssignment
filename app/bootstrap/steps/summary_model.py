@@ -22,17 +22,29 @@ PULL_LOG_INTERVAL_SECONDS = 10.0
 
 
 async def ensure_summary_model(context: StartupContext) -> None:
+    settings = context.settings
+    await ensure_ollama_model(
+        context,
+        settings.summary_model,
+        role="summary model",
+        setting="SUMMARY_MODEL",
+        within=settings.summary_model_pull_timeout_seconds,
+    )
+
+
+async def ensure_ollama_model(
+    context: StartupContext, model: str, *, role: str, setting: str, within: float
+) -> None:
     client = context.ollama
-    model = context.settings.summary_model
     if is_listed(model, await ollama_models(context, client)):
-        logger.info("Found summary model %s in Ollama", model)
+        logger.info("Found %s %s in Ollama", role, model)
         return
-    await pull_summary_model(context, client, model)
+    await pull_model(client, model, role=role, setting=setting, within=within)
     if not is_listed(model, await ollama_models(context, client)):
         raise StartupCheckError(
-            f"Ollama reported pulling {model} but doesn't list it. Check SUMMARY_MODEL."
+            f"Ollama reported pulling {model} but doesn't list it. Check {setting}."
         )
-    logger.info("Pulled summary model %s", model)
+    logger.info("Pulled %s %s", role, model)
 
 
 async def ollama_models(context: StartupContext, client: httpx.AsyncClient) -> set[str]:
@@ -47,11 +59,10 @@ async def ollama_models(context: StartupContext, client: httpx.AsyncClient) -> s
     return listed_names(response.json())
 
 
-async def pull_summary_model(
-    context: StartupContext, client: httpx.AsyncClient, model: str
+async def pull_model(
+    client: httpx.AsyncClient, model: str, *, role: str, setting: str, within: float
 ) -> None:
-    within = context.settings.summary_model_pull_timeout_seconds
-    logger.info("Pulling summary model %s into Ollama (up to %s s)", model, within)
+    logger.info("Pulling %s %s into Ollama (up to %s s)", role, model, within)
     last = "no response"
     try:
         async with (
@@ -62,7 +73,7 @@ async def pull_summary_model(
                 await response.aread()
                 raise StartupCheckError(
                     f"Ollama refused to pull {model}: HTTP {response.status_code}: "
-                    f"{response.text}. Check SUMMARY_MODEL."
+                    f"{response.text}. Check {setting}."
                 )
             status, logged_at = None, time.monotonic()
             async for line in response.aiter_lines():
@@ -71,7 +82,7 @@ async def pull_summary_model(
                 progress = json.loads(line)
                 if "error" in progress:
                     raise StartupCheckError(
-                        f"Ollama failed to pull {model}: {progress['error']}. Check SUMMARY_MODEL."
+                        f"Ollama failed to pull {model}: {progress['error']}. Check {setting}."
                     )
                 last = describe(progress)
                 current, now = progress.get("status"), time.monotonic()

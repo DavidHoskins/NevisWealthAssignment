@@ -48,6 +48,7 @@ services:
       - 127.0.0.1:9200:9200
     networks:
       - search
+      - embed
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s"]
       interval: 10s
@@ -63,6 +64,7 @@ services:
       - 127.0.0.1:11434:11434
     networks:
       - llm
+      - embed
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 10s
@@ -73,6 +75,7 @@ services:
 networks:
   search:
   llm:
+  embed:
 
 volumes:
   opensearch-data:
