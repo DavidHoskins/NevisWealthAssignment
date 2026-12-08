@@ -11,6 +11,7 @@ CONTENT_HASH = "25e2858993cd477936f24e412a508b005aa6b59a308301cc69690e4b90cab439
 
 DEFAULTS = {
     "api_keys": (SecretStr(TEST_API_KEY),),
+    "request_body_max_bytes": 262144,
     "opensearch_url": "http://opensearch:9200",
     "opensearch_startup_timeout_seconds": 120,
     "opensearch_request_timeout_seconds": 15,
@@ -60,6 +61,7 @@ def test_values_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("OPENSEARCH_REQUEST_TIMEOUT_SECONDS", "7.5")
     monkeypatch.setenv("SUMMARY_MODEL", "llama3.2:1b")
     monkeypatch.setenv("HEALTH_CHECK_TIMEOUT_SECONDS", "0.5")
+    monkeypatch.setenv("REQUEST_BODY_MAX_BYTES", "1024")
 
     settings = Settings()
 
@@ -68,6 +70,7 @@ def test_values_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> No
     assert settings.opensearch_request_timeout_seconds == 7.5
     assert settings.summary_model == "llama3.2:1b"
     assert settings.health_check_timeout_seconds == 0.5
+    assert settings.request_body_max_bytes == 1024
 
 
 def test_whitespace_around_a_name_is_removed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -122,6 +125,15 @@ def test_rejects_a_timeout_that_is_not_positive_and_finite(
     monkeypatch.setenv(variable, value)
 
     assert_rejected(variable)
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "1.5", "abc", ""])
+def test_rejects_a_body_limit_that_is_not_a_positive_integer(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("REQUEST_BODY_MAX_BYTES", value)
+
+    assert_rejected("REQUEST_BODY_MAX_BYTES")
 
 
 @pytest.mark.parametrize(
@@ -249,6 +261,34 @@ def test_rejects_invalid_api_keys(monkeypatch: pytest.MonkeyPatch, value: str) -
     monkeypatch.setenv("API_KEYS", value)
 
     assert_rejected("API_KEYS")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        (),
+        (SecretStr(""),),
+        (SecretStr("two words"),),
+        (SecretStr("kéy-1"),),
+        (SecretStr("key-1"), SecretStr("")),
+    ],
+    ids=["no-keys", "empty", "space", "non-ascii", "good-and-empty"],
+)
+def test_api_keys_passed_directly_are_checked_like_the_environment(
+    monkeypatch: pytest.MonkeyPatch, value: tuple[SecretStr, ...]
+) -> None:
+    monkeypatch.setenv("API_KEYS", "")
+    with pytest.raises(ValidationError) as from_environment:
+        Settings()
+
+    with pytest.raises(ValidationError) as caught:
+        Settings(api_keys=value)
+
+    [error] = caught.value.errors()
+    assert error["loc"] == ("api_keys",)
+    assert error["msg"] == from_environment.value.errors()[0]["msg"]
+    assert "api_keys" in str(caught.value)
+    assert "two words" not in str(caught.value)
 
 
 def test_the_api_keys_are_never_shown(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -34,6 +34,12 @@ def test_the_422_title_follows_rfc_9110() -> None:
     assert json.loads(bytes(response.body))["title"] == "Unprocessable Content"
 
 
+def test_the_413_title_follows_rfc_9110() -> None:
+    response = problem_response(413, "Content Too Large")
+
+    assert json.loads(bytes(response.body))["title"] == "Content Too Large"
+
+
 @pytest.mark.parametrize(
     ("content_type", "expected"),
     [

@@ -3,7 +3,7 @@ import logging
 import pytest
 from starlette.types import Message, Receive, Scope, Send
 
-from app.api.middleware import RequestIdMiddleware
+from app.api.middleware import ContentLengthLimitMiddleware, RequestIdMiddleware
 from app.logging.setup import REQUEST_ID
 
 pytestmark = pytest.mark.usefixtures("isolated_logging")
@@ -135,3 +135,40 @@ async def test_other_requests_are_logged_at_info(
     assert record.levelno == logging.INFO
     assert vars(record)["path"] == path
     assert vars(record)["status"] == status
+
+
+async def test_the_length_check_passes_other_scopes_through() -> None:
+    scope: Scope = {"type": "lifespan"}
+
+    async def send(message: Message) -> None:
+        pass
+
+    seen: list[tuple[Scope, Receive, Send]] = []
+
+    async def inner(inner_scope: Scope, inner_receive: Receive, inner_send: Send) -> None:
+        seen.append((inner_scope, inner_receive, inner_send))
+
+    await ContentLengthLimitMiddleware(inner, 10)(scope, receive, send)
+
+    [(inner_scope, inner_receive, inner_send)] = seen
+    assert inner_scope is scope
+    assert inner_receive is receive
+    assert inner_send is send
+
+
+@pytest.mark.parametrize("length", [b"abc", b"-1", b"+11", b"1e3", b"\xb2"])
+async def test_a_content_length_that_is_not_digits_is_left_to_the_server(length: bytes) -> None:
+    sent: list[Message] = []
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    async def inner(scope: Scope, receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    scope = {**http_scope(), "method": "POST", "headers": [(b"content-length", length)]}
+
+    await ContentLengthLimitMiddleware(inner, 10)(scope, receive, send)
+
+    assert sent[0]["status"] == 200
