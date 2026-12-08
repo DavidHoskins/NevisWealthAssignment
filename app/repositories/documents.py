@@ -1,16 +1,13 @@
 import logging
 from typing import Protocol
 
-from opensearchpy import AsyncOpenSearch, ConnectionTimeout, TransportError
+from opensearchpy import AsyncOpenSearch
 
-from app.repositories.opensearch import hits, opensearch_errors, source_as
+from app.repositories.opensearch import hits, mapping, opensearch_errors, source_as, unexpected
 from app.schemas.documents import Document, DocumentSummary
 from app.search.queries import document_query
-from app.services.errors import DependencyUnavailable
 
 DOCUMENTS = "documents"
-OPENSEARCH = "opensearch"
-ERROR_TYPE_MAX_CHARS = 100
 USES_MAX_PHRASES = 5
 logger = logging.getLogger(__name__)
 
@@ -29,21 +26,15 @@ class OpenSearchDocuments:
         body = document.model_dump(mode="json")
         if uses is not None:
             body["uses"] = uses_phrases(uses)
-        try:
-            await self.opensearch.create(
+        with opensearch_errors(write=True):
+            answer = await self.opensearch.create(
                 index=DOCUMENTS,
                 id=document.id,
                 body=body,
                 params={"refresh": "wait_for"},
             )
-        except ConnectionTimeout as error:
-            raise DependencyUnavailable(
-                OPENSEARCH, "The document save timed out; it may still be stored", fields(error)
-            ) from error
-        except TransportError as error:
-            raise DependencyUnavailable(
-                OPENSEARCH, "The document save failed", fields(error)
-            ) from error
+        if mapping(answer).get("result") != "created":
+            unexpected()
 
     async def search(self, q: str, size: int, min_similarity: float) -> list[DocumentSummary]:
         with opensearch_errors(write=False):
@@ -73,12 +64,3 @@ def uses_phrases(line: str) -> list[str]:
         if phrase:
             phrases.setdefault(phrase.casefold(), phrase)
     return list(phrases.values())[:USES_MAX_PHRASES]
-
-
-def fields(error: TransportError) -> dict[str, object]:
-    return {"status_code": error.status_code, "opensearch_error": type_of(error)}
-
-
-def type_of(error: TransportError) -> str | None:
-    found: object = error.error
-    return found[:ERROR_TYPE_MAX_CHARS] if isinstance(found, str) else None

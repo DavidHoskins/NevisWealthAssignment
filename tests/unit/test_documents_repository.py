@@ -1,31 +1,31 @@
+import asyncio
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any, cast
 from uuid import uuid4
 
 import pytest
+from aiohttp import web
 from opensearchpy import (
     AsyncOpenSearch,
     ConflictError,
     ConnectionError,
     ConnectionTimeout,
     RequestError,
+    SerializationError,
     TransportError,
 )
 
+from app.bootstrap.opensearch import build_opensearch
 from app.repositories.documents import Documents, OpenSearchDocuments, uses_phrases
 from app.schemas.documents import Document
-from app.services.errors import DependencyUnavailable
+from app.services.errors import DependencyUnavailable, WriteOutcomeUnknown
 from tests.fakes import FakeDocuments
+from tests.unit.loopback import Handler, SettingsFor, closed_port, serve
 
 TITLE = "Quarterly statement marker-7f3a"
 CONTENT = "The supply rate rose marker-9c1d."
 USES = "Proof of payment, billing information"
-FAILED = "The document save failed"
-TIMED_OUT = "The document save timed out; it may still be stored"
-REFUSED_CONNECTION = (
-    "Cannot connect to host opensearch:9200 ssl:default [Connect call failed ('172.18.0.2', 9200)]"
-)
 
 
 def body(status: int, error_type: str, reason: str) -> dict[str, Any]:
@@ -37,14 +37,15 @@ class FakeOpenSearch:
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
         self.error: BaseException | None = None
+        self.answer: object = {"_id": "x", "result": "created"}
 
     async def create(
         self, *, index: str, id: str, body: dict[str, Any], params: dict[str, str]
-    ) -> dict[str, str]:
+    ) -> object:
         self.calls.append({"index": index, "id": id, "body": body, "params": params})
         if self.error is not None:
             raise self.error
-        return {"result": "created"}
+        return self.answer
 
 
 def document() -> Document:
@@ -125,7 +126,7 @@ async def test_save_without_a_uses_line_leaves_the_field_out() -> None:
     assert "uses" not in call["body"]
 
 
-FAILURES = [
+ERROR_ANSWERS = [
     pytest.param(
         RequestError(
             400,
@@ -136,14 +137,10 @@ FAILURES = [
                 "Model not ready yet. Please deploy the model first.",
             ),
         ),
-        400,
-        "illegal_argument_exception",
         id="model-not-ready",
     ),
     pytest.param(
         TransportError(500, "status_exception", {"error": {"type": "status_exception"}}),
-        500,
-        "status_exception",
         id="restart-window",
     ),
     pytest.param(
@@ -157,8 +154,6 @@ FAILURES = [
                 "_analyze has exceeded the allowed maximum of [25000].",
             ),
         ),
-        500,
-        "illegal_state_exception",
         id="token-limit",
     ),
     pytest.param(
@@ -171,8 +166,6 @@ FAILURES = [
                 "Memory Circuit Breaker is open, please check your resources!",
             ),
         ),
-        429,
-        "circuit_breaking_exception",
         id="ml-memory-breaker",
     ),
     pytest.param(
@@ -185,40 +178,19 @@ FAILURES = [
                 "[d1]: version conflict, document already exists (current version [1])",
             ),
         ),
-        409,
-        "version_conflict_engine_exception",
         id="conflict",
     ),
     pytest.param(
-        ConnectionError("N/A", REFUSED_CONNECTION, OSError(REFUSED_CONNECTION)),
-        "N/A",
-        REFUSED_CONNECTION,
-        id="connection-refused",
-    ),
-    pytest.param(
         TransportError(503, "cluster_block_exception", body(503, "cluster_block_exception", "")),
-        503,
-        "cluster_block_exception",
         id="unavailable",
     ),
-    pytest.param(
-        TransportError(500, "x" * 150, {}),
-        500,
-        "x" * 100,
-        id="long-error-type",
-    ),
-    pytest.param(
-        TransportError(500, {"type": "unexpected"}, {}),
-        500,
-        None,
-        id="error-type-not-text",
-    ),
+    pytest.param(SerializationError("cannot serialize"), id="serialization"),
 ]
 
 
-@pytest.mark.parametrize(("error", "status_code", "opensearch_error"), FAILURES)
-async def test_every_opensearch_failure_is_dependency_unavailable(
-    error: TransportError, status_code: object, opensearch_error: str | None
+@pytest.mark.parametrize("error", ERROR_ANSWERS)
+async def test_an_error_answer_or_other_failure_is_unavailable_not_outcome_unknown(
+    error: Exception,
 ) -> None:
     fake = FakeOpenSearch()
     fake.error = error
@@ -226,23 +198,22 @@ async def test_every_opensearch_failure_is_dependency_unavailable(
     with pytest.raises(DependencyUnavailable) as raised:
         await repository(fake).save(document(), USES)
 
+    assert type(raised.value) is DependencyUnavailable
     assert raised.value.dependency == "opensearch"
-    assert raised.value.reason == FAILED
-    assert raised.value.fields == {"status_code": status_code, "opensearch_error": opensearch_error}
     assert raised.value.__cause__ is error
 
 
-async def test_a_timeout_says_the_document_may_be_stored() -> None:
+@pytest.mark.parametrize("answer", [{}, {"_id": "x", "result": "updated"}, [], "created"], ids=str)
+async def test_an_answer_that_is_not_created_is_unexpected(answer: object) -> None:
     fake = FakeOpenSearch()
-    fake.error = ConnectionTimeout("TIMEOUT", "timed out", TimeoutError())
+    fake.answer = answer
 
     with pytest.raises(DependencyUnavailable) as raised:
         await repository(fake).save(document(), USES)
 
+    assert type(raised.value) is DependencyUnavailable
     assert raised.value.dependency == "opensearch"
-    assert raised.value.reason == TIMED_OUT
-    assert raised.value.fields == {"status_code": "TIMEOUT", "opensearch_error": "timed out"}
-    assert raised.value.__cause__ is fake.error
+    assert raised.value.reason == "unexpected response"
 
 
 async def test_no_document_text_reaches_the_error() -> None:
@@ -265,6 +236,59 @@ async def test_no_document_text_reaches_the_error() -> None:
         assert marker not in shown
 
 
+async def slow(request: web.Request) -> web.StreamResponse:
+    await asyncio.sleep(1)
+    return web.json_response({"_id": "x", "result": "created"}, status=201)
+
+
+async def drop(request: web.Request) -> web.StreamResponse:
+    await request.read()
+    assert request.transport is not None
+    request.transport.abort()
+    return web.Response()
+
+
+async def save_against(
+    settings_for: SettingsFor, url: str, seconds: float
+) -> DependencyUnavailable:
+    async with build_opensearch(settings_for(url, seconds)) as client:
+        with pytest.raises(DependencyUnavailable) as raised:
+            await OpenSearchDocuments(client).save(document(), USES)
+    assert raised.value.dependency == "opensearch"
+    return raised.value
+
+
+@pytest.mark.parametrize(
+    ("handler", "seconds", "cause"),
+    [(slow, 0.3, ConnectionTimeout), (drop, 15, ConnectionError)],
+    ids=["timed-out", "dropped"],
+)
+async def test_a_save_sent_without_an_answer_is_outcome_unknown(
+    settings_for: SettingsFor, handler: Handler, seconds: float, cause: type[Exception]
+) -> None:
+    seen: list[str] = []
+
+    async def counted(request: web.Request) -> web.StreamResponse:
+        seen.append(request.method)
+        return await handler(request)
+
+    async with serve(counted) as url:
+        error = await save_against(settings_for, url, seconds)
+
+    assert isinstance(error, WriteOutcomeUnknown)
+    assert isinstance(error.__cause__, cause)
+    assert seen == ["PUT"]
+
+
+async def test_a_refused_connection_is_unavailable(settings_for: SettingsFor) -> None:
+    error = await save_against(settings_for, f"http://127.0.0.1:{closed_port()}", 15)
+
+    assert not isinstance(error, WriteOutcomeUnknown)
+    cause = error.__cause__
+    assert isinstance(cause, ConnectionError)
+    assert not isinstance(cause, ConnectionTimeout)
+
+
 def through_the_client() -> tuple[Documents, Callable[[], None]]:
     fake = FakeOpenSearch()
 
@@ -278,7 +302,7 @@ def through_the_fake() -> tuple[Documents, Callable[[], None]]:
     fake = FakeDocuments()
 
     def fail() -> None:
-        fake.error = DependencyUnavailable("opensearch", FAILED)
+        fake.error = DependencyUnavailable("opensearch")
 
     return fake, fail
 

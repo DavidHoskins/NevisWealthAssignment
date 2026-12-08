@@ -335,7 +335,7 @@ class FakeDocuments:
         if self.error is not None:
             raise self.error
         if document.id in self.saved:
-            raise DependencyUnavailable("opensearch", "The document save failed")
+            raise DependencyUnavailable("opensearch")
         self.saved[document.id] = document
         self.uses[document.id] = uses
 

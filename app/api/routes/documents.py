@@ -2,24 +2,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.api.dependencies import get_clients, get_startup
+from app.api.dependencies import get_clients, get_documents, get_summarizer
 from app.api.errors import Problem
-from app.bootstrap.context import StartupContext
 from app.config import Settings
 from app.repositories.clients import Clients
-from app.repositories.documents import Documents, OpenSearchDocuments
+from app.repositories.documents import Documents
 from app.schemas.documents import Document, DocumentCreate, document_create_model
 from app.services.documents import create_document
-from app.summarizer.ollama import OllamaSummarizer
 from app.summarizer.protocol import Summarizer
-
-
-def get_documents(startup: Annotated[StartupContext, Depends(get_startup)]) -> Documents:
-    return OpenSearchDocuments(startup.opensearch)
-
-
-def get_summarizer(startup: Annotated[StartupContext, Depends(get_startup)]) -> Summarizer:
-    return OllamaSummarizer(startup.ollama, startup.settings)
 
 
 def build_router(settings: Settings) -> APIRouter:

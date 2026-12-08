@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from app.repositories.clients import Clients
 from app.repositories.documents import Documents
 from app.schemas.documents import Document, DocumentCreate
-from app.services.errors import NotFound
+from app.services.errors import NotFound, WriteOutcomeUnknown
 from app.summarizer.protocol import Summarizer
 
 CLIENT_NOT_FOUND = "Client not found"
@@ -55,6 +55,9 @@ async def create_document(
     start = time.perf_counter()
     try:
         await documents.save(document, uses)
+    except WriteOutcomeUnknown:
+        logger.error("Document save outcome unknown; it may be stored", extra={"context": context})
+        raise
     except Exception:
         logger.error("Document not saved", extra={"context": context})
         raise

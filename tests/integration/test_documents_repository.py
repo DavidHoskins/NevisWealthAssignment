@@ -3,7 +3,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from opensearchpy import AsyncOpenSearch
+from opensearchpy import AsyncOpenSearch, TransportError
 
 from app.repositories.documents import OpenSearchDocuments
 from app.schemas.documents import Document
@@ -54,6 +54,12 @@ def assert_embedded(source: dict[str, Any]) -> list[str]:
     assert len(vectors) == len(chunks)
     assert all(list(vector) == ["knn"] and len(vector["knn"]) == 384 for vector in vectors)
     return chunks
+
+
+def assert_cause(error: DependencyUnavailable, status: int, error_type: str) -> None:
+    cause = error.__cause__
+    assert isinstance(cause, TransportError)
+    assert (cause.status_code, cause.error) == (status, error_type)
 
 
 @pytest.mark.usefixtures("documents")
@@ -135,11 +141,9 @@ async def test_a_failed_ingest_pipeline_is_dependency_unavailable_and_stores_not
     with pytest.raises(DependencyUnavailable) as raised:
         await documents.save(saved, USES)
 
+    assert type(raised.value) is DependencyUnavailable
     assert raised.value.dependency == "opensearch"
-    assert raised.value.fields == {
-        "status_code": 500,
-        "opensearch_error": "illegal_state_exception",
-    }
+    assert_cause(raised.value, 500, "illegal_state_exception")
     assert not await opensearch.exists(index="documents", id=saved.id)
 
 
@@ -152,8 +156,6 @@ async def test_a_second_save_with_the_same_id_is_dependency_unavailable(
     with pytest.raises(DependencyUnavailable) as raised:
         await documents.save(saved.model_copy(update={"title": "Another title"}), USES)
 
-    assert raised.value.fields == {
-        "status_code": 409,
-        "opensearch_error": "version_conflict_engine_exception",
-    }
+    assert type(raised.value) is DependencyUnavailable
+    assert_cause(raised.value, 409, "version_conflict_engine_exception")
     assert (await source_of(opensearch, saved))["title"] == saved.title
