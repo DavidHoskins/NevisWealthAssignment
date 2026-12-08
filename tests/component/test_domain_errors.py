@@ -9,6 +9,7 @@ from opensearchpy import ConnectionError as OpenSearchConnectionError
 from app.api.errors import PROBLEM_JSON
 from app.services.errors import (
     Conflict,
+    DependencyError,
     DependencyFailed,
     DependencyTimeout,
     DependencyUnavailable,
@@ -24,8 +25,11 @@ ERRORS: dict[str, Callable[[], Exception]] = {
     "unavailable": lambda: DependencyUnavailable("opensearch"),
     "timeout": lambda: DependencyTimeout("ollama"),
     "failed": lambda: DependencyFailed("ollama"),
+    "base": lambda: DependencyError("opensearch"),
 }
 CAUSE = "Cannot connect to host opensearch.internal:9200 for jane.doe@neviswealth.com"
+REASON = "model 'llama' not found for jane.doe@neviswealth.com"
+CLIENT_ID = "6f1c2a9e-0b7d-4c55-9a1e-3d2f8b7c4e10"
 UNAVAILABLE = (503, "Service Unavailable", "A dependency is unavailable")
 
 
@@ -51,11 +55,23 @@ def routes(app: FastAPI) -> None:
         except OpenSearchConnectionError:
             unavailable()
 
+    async def chained() -> None:
+        try:
+            raise ValueError("handled")
+        except ValueError:
+            raise DependencyUnavailable("opensearch") from connection_error()
+
+    async def reasoned() -> None:
+        fields = {"client_id": CLIENT_ID, "email": "jane.doe@neviswealth.com"}
+        raise DependencyFailed("ollama", reason=REASON, fields=fields)
+
     async def domain(name: str) -> None:
         raise ERRORS[name]()
 
     app.add_api_route("/test/domain/caused", caused)
     app.add_api_route("/test/domain/context", context)
+    app.add_api_route("/test/domain/chained", chained)
+    app.add_api_route("/test/domain/reasoned", reasoned)
     app.add_api_route("/test/domain/{name}", domain)
 
 
@@ -79,6 +95,7 @@ def assert_problem(response: httpx.Response, status: int, title: str, detail: st
         ("unavailable", *UNAVAILABLE, "opensearch"),
         ("timeout", 504, "Gateway Timeout", "A dependency timed out", "ollama"),
         ("failed", 502, "Bad Gateway", "A dependency failed", "ollama"),
+        ("base", *UNAVAILABLE, "opensearch"),
     ],
 )
 async def test_each_domain_error_becomes_its_problem(
@@ -135,3 +152,29 @@ async def test_a_cause_raised_without_from_is_still_logged(
 
     [error] = [line for line in logs() if line["level"] == "ERROR"]
     assert "opensearch.internal:9200" in error["cause"]
+
+
+async def test_the_logged_cause_is_the_one_raised_from_not_the_one_handled(
+    client: httpx.AsyncClient, logs: Lines
+) -> None:
+    await client.get("/test/domain/chained")
+
+    [error] = [line for line in logs() if line["level"] == "ERROR"]
+    assert error["cause"].startswith("ConnectionError:")
+    assert "handled" not in error["cause"]
+
+
+async def test_a_reason_and_log_fields_are_logged_redacted_and_kept_out_of_the_body(
+    client: httpx.AsyncClient, logs: Lines
+) -> None:
+    response = await client.get("/test/domain/reasoned")
+
+    assert_problem(response, 502, "Bad Gateway", "A dependency failed")
+    for text in ("llama", "not found", "jane", "neviswealth", CLIENT_ID):
+        assert text not in response.text
+    [error] = [line for line in logs() if line["level"] == "ERROR"]
+    assert error["event"] == "Dependency error"
+    assert error["reason"] == "model 'llama' not found for j***@neviswealth.com"
+    assert error["client_id"] == CLIENT_ID
+    assert error["email"] == "j***@neviswealth.com"
+    assert error["cause"] is None

@@ -92,9 +92,11 @@ def dependency_error(status: int, detail: str) -> Handler:
         logger.error(
             "Dependency error",
             extra={
+                **exc.fields,
                 "dependency": exc.dependency,
                 "status": status,
                 "cause": None if cause is None else f"{type(cause).__name__}: {cause}",
+                "reason": exc.reason,
             },
         )
         return problem_response(status, detail)
@@ -110,6 +112,7 @@ ERROR_HANDLERS: dict[int | type[Exception], Handler] = {
     DependencyUnavailable: dependency_error(503, "A dependency is unavailable"),
     DependencyTimeout: dependency_error(504, "A dependency timed out"),
     DependencyFailed: dependency_error(502, "A dependency failed"),
+    DependencyError: dependency_error(503, "A dependency is unavailable"),
     Exception: server_error,
 }
 

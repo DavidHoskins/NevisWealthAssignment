@@ -20,9 +20,11 @@ merged output and `(exit N)` to its own new file, `$S/out/NN-<name>.txt`,
 and refuses to overwrite one that exists (`$S/lib.sh`). Every block below
 is pasted from the file named above it, unchanged unless marked *trimmed*.
 Where a command's own pipe (`tail`) shortens its output, that is part of
-the command and shown in it (collection counts and the
-`--continue-on-collection-errors` summaries only; no test run of `make` is
-shortened by a pipe). A rerun has a new number.
+the command and shown in it (collection counts, the
+`--continue-on-collection-errors` summaries and the baseline `make check`
+in block 05 only; block 05 passed, and `pipefail` makes its exit the
+exit of `make check`; no other test run of `make` is shortened by a pipe).
+A rerun has a new number.
 
 ## Before (Phase 1, item 1)
 
@@ -468,3 +470,295 @@ $ git status --porcelain
 
 The plan's list plus `pyproject.toml` (the `S603` per-file ignore, Phase 1)
 and this file.
+
+## Review round 1 fixes
+
+Fixes for `meta/reviews/prs/0037-domain-errors-as-problem-details-review-1.md`
+findings 1, 2, 3, 5, 6, 7, 9 and 11, recorded as above, numbering on
+from 25.
+
+- Finding 1: the README row and design 5.3's row split by dependency:
+  OpenSearch `503`; Ollama `503` / `504` / `502`.
+- Finding 2: the Recording paragraph names block 05.
+- Finding 3: `DependencyError` takes an optional `reason` and an optional
+  `fields` mapping; the handler logs `reason` and spreads `fields` into the
+  `Dependency error` line. The body is unchanged.
+- Finding 5: `DependencyError` is in `ERROR_HANDLERS` as `503`.
+- Findings 6, 7: design 5.4 (the `409` reservation conflict, a subclass
+  for 0039, the `__context__` fallback, `null`, `reason` and `fields`).
+- Finding 9: a route that raises `from` a connection error while handling
+  a `ValueError`; the logged cause must be the connection error.
+- Finding 11: the no-HTTP test walks subpackages (`walk_packages`).
+
+New tests: unit `test_a_dependency_error_carries_a_reason_and_log_fields`,
+and `reason`/`fields` defaults added to
+`test_dependency_errors_keep_the_dependency`; component
+`test_a_reason_and_log_fields_are_logged_redacted_and_kept_out_of_the_body`,
+`test_the_logged_cause_is_the_one_raised_from_not_the_one_handled` and a
+`base` case of `test_each_domain_error_becomes_its_problem`. Unit 508 → 509,
+component 109 → 112.
+
+### The red run
+
+Only the two test files changed.
+
+`$S/out/26-git-status.txt`
+
+```
+$ git status --porcelain
+ M tests/component/test_domain_errors.py
+ M tests/unit/test_domain_errors.py
+(exit 0)
+```
+
+`$S/out/27-make-test-unit.txt` (*trimmed*: the collection header, the
+other files' progress lines and three of the four tracebacks)
+
+```
+$ make test-unit 2>&1
+docker compose run --rm tools pytest -m unit
+[...]
+collected 664 items / 155 deselected / 509 selected
+[...]
+tests/unit/test_domain_errors.py ..FFFF.                                 [ 48%]
+[...]
+E       AttributeError: 'DependencyUnavailable' object has no attribute 'reason'
+[...]
+E       AttributeError: 'DependencyTimeout' object has no attribute 'reason'
+[...]
+E       AttributeError: 'DependencyFailed' object has no attribute 'reason'
+[...]
+___________ test_a_dependency_error_carries_a_reason_and_log_fields ____________
+
+    def test_a_dependency_error_carries_a_reason_and_log_fields() -> None:
+>       error = DependencyFailed("ollama", reason="model not found", fields={"client_id": "c1"})
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: DependencyError.__init__() got an unexpected keyword argument 'reason'
+
+tests/unit/test_domain_errors.py:47: TypeError
+=========================== short test summary info ============================
+FAILED tests/unit/test_domain_errors.py::test_dependency_errors_keep_the_dependency[DependencyUnavailable]
+FAILED tests/unit/test_domain_errors.py::test_dependency_errors_keep_the_dependency[DependencyTimeout]
+FAILED tests/unit/test_domain_errors.py::test_dependency_errors_keep_the_dependency[DependencyFailed]
+FAILED tests/unit/test_domain_errors.py::test_a_dependency_error_carries_a_reason_and_log_fields
+================ 4 failed, 505 passed, 155 deselected in 20.00s ================
+
+make: *** [Makefile:68: test-unit] Error 1
+(exit 2)
+```
+
+The `walk_packages` test is among the passes: it changes no behaviour.
+
+`$S/out/28-make-test-component.txt` (*trimmed*: the tracebacks, except
+each one's last frame)
+
+```
+$ make test-component 2>&1
+docker compose run --rm tools pytest -m component
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: respx-0.23.1, anyio-4.16.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 664 items / 552 deselected / 112 selected
+
+tests/component/test_app.py .....                                        [  4%]
+tests/component/test_auth.py ..................                          [ 20%]
+tests/component/test_body_limit.py .................                     [ 35%]
+tests/component/test_domain_errors.py .....F...F                         [ 44%]
+tests/component/test_errors.py ........................                  [ 66%]
+tests/component/test_health.py ...........                               [ 75%]
+tests/component/test_request_id.py ...........................           [100%]
+
+=================================== FAILURES ===================================
+_ test_each_domain_error_becomes_its_problem[base-503-Service Unavailable-A dependency is unavailable-opensearch] _
+[...]
+E       assert 500 == 503
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+[...]
+  File "/app/tests/component/test_domain_errors.py", line 69, in domain
+    raise ERRORS[name]()
+app.services.errors.DependencyError: opensearch
+INFO     app.api.middleware:middleware.py:69 Request handled
+__ test_a_reason_and_log_fields_are_logged_redacted_and_kept_out_of_the_body ___
+[...]
+E       assert 500 == 502
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+[...]
+  File "/app/tests/component/test_domain_errors.py", line 66, in reasoned
+    raise DependencyFailed("ollama", reason=REASON, fields=fields)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: DependencyError.__init__() got an unexpected keyword argument 'reason'
+INFO     app.api.middleware:middleware.py:69 Request handled
+=========================== short test summary info ============================
+FAILED tests/component/test_domain_errors.py::test_each_domain_error_becomes_its_problem[base-503-Service Unavailable-A dependency is unavailable-opensearch]
+FAILED tests/component/test_domain_errors.py::test_a_reason_and_log_fields_are_logged_redacted_and_kept_out_of_the_body
+================ 2 failed, 110 passed, 552 deselected in 10.40s ================
+
+make: *** [Makefile:71: test-component] Error 1
+(exit 2)
+```
+
+A bare `DependencyError` is a `500`, and `reason` isn't accepted. The
+chained-cause test passes already: the handler already prefers `__cause__`.
+
+### The green run
+
+`$S/out/29-make-test-unit.txt` (*trimmed* to its summary):
+`509 passed, 155 deselected`, `(exit 0)`.
+
+`$S/out/30-make-test-component.txt`
+
+```
+$ make test-component 2>&1
+docker compose run --rm tools pytest -m component
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: respx-0.23.1, anyio-4.16.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 664 items / 552 deselected / 112 selected
+
+tests/component/test_app.py .....                                        [  4%]
+tests/component/test_auth.py ..................                          [ 20%]
+tests/component/test_body_limit.py .................                     [ 35%]
+tests/component/test_domain_errors.py ..........                         [ 44%]
+tests/component/test_errors.py ........................                  [ 66%]
+tests/component/test_health.py ...........                               [ 75%]
+tests/component/test_request_id.py ...........................           [100%]
+
+===================== 112 passed, 552 deselected in 9.36s ======================
+(exit 0)
+```
+
+`$S/out/31-make-check.txt` (*trimmed*: the pytest header and the unit
+files' progress lines other than `test_domain_errors.py`)
+
+```
+$ make check 2>&1
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+81 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 81 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+[...]
+collected 664 items / 43 deselected / 621 selected
+[...]
+tests/component/test_domain_errors.py ..........                         [  8%]
+[...]
+tests/unit/test_domain_errors.py .......                                 [ 57%]
+[...]
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL     927      0    190      0   100%
+
+30 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 621 passed, 43 deselected in 35.10s ======================
+(exit 0)
+```
+
+621 = 509 + 112; the review's 617 plus four.
+
+`$S/out/32-make-test-integration.txt`
+
+```
+$ make test-integration 2>&1
+docker volume create nevis-test-ollama-models >/dev/null
+docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml up -d --wait opensearch ollama && \
+	docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml run --rm tools pytest -m integration; \
+	status=$?; docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml down -v; exit $status
+ Network nevis-test_llm  Creating
+ Network nevis-test_llm  Created
+ Network nevis-test_search  Creating
+ Network nevis-test_search  Created
+ Volume "nevis-test_opensearch-data"  Creating
+ Volume "nevis-test_opensearch-data"  Created
+ Container nevis-test-opensearch-1  Creating
+ Container nevis-test-ollama-1  Creating
+ Container nevis-test-ollama-1  Created
+ Container nevis-test-opensearch-1  Created
+ Container nevis-test-ollama-1  Starting
+ Container nevis-test-opensearch-1  Starting
+ Container nevis-test-opensearch-1  Started
+ Container nevis-test-ollama-1  Started
+ Container nevis-test-opensearch-1  Waiting
+ Container nevis-test-ollama-1  Waiting
+ Container nevis-test-ollama-1  Healthy
+ Container nevis-test-opensearch-1  Healthy
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: respx-0.23.1, anyio-4.16.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 664 items / 621 deselected / 43 selected
+
+tests/integration/test_client_mapping.py ...................             [ 44%]
+tests/integration/test_embedding_model.py ..                             [ 48%]
+tests/integration/test_health.py .                                       [ 51%]
+tests/integration/test_indices.py ..........                             [ 74%]
+tests/integration/test_pipelines.py ...                                  [ 81%]
+tests/integration/test_radial_search.py .                                [ 83%]
+tests/integration/test_stack.py ..                                       [ 88%]
+tests/integration/test_startup_check.py ..                               [ 93%]
+tests/integration/test_summary_model.py ...                              [100%]
+
+================ 43 passed, 621 deselected in 83.70s (0:01:23) =================
+ Container nevis-test-opensearch-1  Stopping
+ Container nevis-test-ollama-1  Stopping
+ Container nevis-test-ollama-1  Stopped
+ Container nevis-test-ollama-1  Removing
+ Container nevis-test-ollama-1  Removed
+ Container nevis-test-opensearch-1  Stopped
+ Container nevis-test-opensearch-1  Removing
+ Container nevis-test-opensearch-1  Removed
+ Volume nevis-test_opensearch-data  Removing
+ Network nevis-test_search  Removing
+ Network nevis-test_llm  Removing
+ Volume nevis-test_opensearch-data  Removed
+ Network nevis-test_search  Removed
+ Network nevis-test_llm  Removed
+(exit 0)
+```
+
+`$S/out/33-grep-docs.txt` (findings 1, 3, 6)
+
+```
+$ grep -nE "OpenSearch (fails|can.t be reached)|Ollama (fails|can.t be reached)|reason. \(optional|Conflict. \(.409.\)|outcome is" README.md meta/research/2026-12-01-search-api-architecture.md
+README.md:224:| OpenSearch fails during a request on a business endpoint (unreachable, a timeout or an error) | `503`, with a generic detail |
+README.md:225:| Ollama fails during a request on a business endpoint | `503` unreachable, `504` timed out, `502` an error, with a generic detail |
+README.md:370:   the list again. It stops at once if Ollama can't be reached or answers
+meta/research/2026-12-01-search-api-architecture.md:869:| OpenSearch can't be reached, times out or returns an error | — | `503` |
+meta/research/2026-12-01-search-api-architecture.md:870:| Ollama can't be reached / times out / returns an error | — | `503` / `504` / `502` |
+meta/research/2026-12-01-search-api-architecture.md:935:through redaction. `reason` (optional text) and `fields` (an optional
+meta/research/2026-12-01-search-api-architecture.md:941:reservation's `ConflictError` on `_create`, which is `Conflict` (`409`),
+meta/research/2026-12-01-search-api-architecture.md:944:that needs its own path, such as a timed-out write whose outcome is
+(exit 0)
+```
+
+`$S/out/34-git-status.txt` (before this section was written)
+
+```
+$ git status --porcelain
+ M README.md
+ M app/api/errors.py
+ M app/services/errors.py
+ M meta/research/2026-12-01-search-api-architecture.md
+ M meta/validations/2026-12-08-0037-domain-errors-as-problem-details.md
+ M tests/component/test_domain_errors.py
+ M tests/unit/test_domain_errors.py
+(exit 0)
+```
+
+`meta/validations/...` is modified by finding 2's fix, made before the run.

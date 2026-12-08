@@ -866,7 +866,8 @@ follow standard HTTP meaning, and **the README documents it**:
 | Missing or invalid `X-API-Key` | — | `401 Unauthorized` + `WWW-Authenticate: ApiKey` (8.4) |
 | Unknown or non-UUID resource ID | — | `404 Not Found` (5.5) |
 | Wrong HTTP method | `405` | `405` (problem details body) |
-| A dependency can't be reached / returns an error / times out | — | `503` / `502` / `504` |
+| OpenSearch can't be reached, times out or returns an error | — | `503` |
+| Ollama can't be reached / times out / returns an error | — | `503` / `504` / `502` |
 | Unexpected error | `500` | `500`; no internal details in the body, full details in the logs |
 
 For the table's `400` and `415` rows, FastAPI 0.165 itself returns `422`: a
@@ -924,15 +925,24 @@ from FastAPI or Starlette (a unit test checks every module in
 `DependencyUnavailable` → `503` (`A dependency is unavailable`),
 `DependencyTimeout` → `504` (`A dependency timed out`) and
 `DependencyFailed` → `502` (`A dependency failed`) with that fixed, generic
-detail. Details are constant strings, never values from the request or an
+detail; any other `DependencyError` is `503` like `DependencyUnavailable`.
+Details are constant strings, never values from the request or an
 exception's text (0028 review). A dependency error is raised `from` the
 library's exception and logged once by its handler, at `ERROR` as
-`Dependency error`, with `dependency`, `status` and `cause` (`Type:
-message` of the exception it was raised from), through redaction. Which
-error a failure becomes: every OpenSearch failure, a timeout and its
-`400`/`500` answers included, is `DependencyUnavailable` (1.3, 0032);
-Ollama's are the three of 3.3 (0033), so `DependencyTimeout` and
-`DependencyFailed` are Ollama's alone. A route declares the statuses it can
+`Dependency error`, with `dependency`, `status`, `cause` (`Type: message`
+of the exception it was raised from, or else of the one being handled when
+it was raised; `null` if neither) and `reason`, plus any `fields`, all
+through redaction. `reason` (optional text) and `fields` (an optional
+mapping of extra log keys, such as `client_id` or `email`) carry what has
+no exception to chain, such as Ollama's `error` or a failed reply check
+(0041), or the client ID (0040); neither reaches the body. Which error a
+failure becomes: every OpenSearch failure, a timeout and its `400`/`500`
+answers included, is `DependencyUnavailable` (1.3, 0032), except the
+reservation's `ConflictError` on `_create`, which is `Conflict` (`409`),
+not a `503` (3.1, 5.6). Ollama's are the three of 3.3 (0033), so
+`DependencyTimeout` and `DependencyFailed` are Ollama's alone. An error
+that needs its own path, such as a timed-out write whose outcome is
+unknown (0039), may subclass one of these and keep its status. A route declares the statuses it can
 return in `responses`, which `document_problems` documents as
 problem+json.
 
