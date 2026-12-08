@@ -14,28 +14,15 @@ from pydantic import (
     TypeAdapter,
 )
 
+from app.schemas.text import is_control, is_invisible, nfc_text
+
 HTTP_URL = TypeAdapter(HttpUrl)
 EMAIL_FORMAT = Field(json_schema_extra={"format": "email"})
 MAX_KEY_BYTES = 512
 
 
-def _is_control(char: str) -> bool:
-    return unicodedata.category(char) == "Cc"
-
-
-def _is_invisible(char: str) -> bool:
-    return char.isspace() or unicodedata.category(char) == "Cf"
-
-
-def _text(value: object) -> object:
-    if not isinstance(value, str):
-        return value
-    value = unicodedata.normalize("NFC", value)
-    return "" if all(map(_is_invisible, value)) else value
-
-
 def _check_name(value: str) -> str:
-    if any(map(_is_control, value)):
+    if any(map(is_control, value)):
         raise ValueError("must not contain control characters")
     return value
 
@@ -62,7 +49,7 @@ def _same_host(link: str) -> bool:
 
 
 def _check_link(value: str) -> str:
-    unsafe = any(char == "\\" or _is_control(char) or _is_invisible(char) for char in value)
+    unsafe = any(char == "\\" or is_control(char) or is_invisible(char) for char in value)
     if unsafe or not _same_host(value):
         raise ValueError("must be an http(s) URL with a host")
     return value
@@ -81,10 +68,10 @@ Name = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
     AfterValidator(_check_name),
-    BeforeValidator(_text),
+    BeforeValidator(nfc_text),
 ]
 Description = Annotated[
-    str, StringConstraints(strip_whitespace=True, max_length=2000), BeforeValidator(_text)
+    str, StringConstraints(strip_whitespace=True, max_length=2000), BeforeValidator(nfc_text)
 ]
 Email = Annotated[
     str,

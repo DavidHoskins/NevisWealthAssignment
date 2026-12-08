@@ -14,9 +14,18 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.bootstrap.indices import MAPPINGS
 from app.logging.redaction import STRATEGIES, Strategy, field_key
+from app.schemas.documents import TITLE_MAX_CHARS
 
 API_KEY = re.compile(r"[!-~]+")
+COMPACT_BODY_FRAME = len('{"title":"","content":""}')
+ESCAPED_CHAR_BYTES = 12
+
+
+def documents_token_limit() -> int:
+    mapping = next(mapping for mapping in MAPPINGS if mapping.alias == "documents")
+    return int(mapping.template()["settings"]["index"]["analyze"]["max_token_count"])
 
 
 def _require_http_url(value: str) -> str:
@@ -119,6 +128,7 @@ class Settings(BaseSettings):
     summary_max_tokens: PositiveInt = 150
     summary_temperature: Temperature = 0.2
     summary_timeout_seconds: Timeout = 110
+    document_content_max_chars: PositiveInt = 20000
     log_level: LogLevel = "INFO"
     log_redact_fields: RedactFields = DEFAULT_REDACT_FIELDS
     log_redact_hmac_key: Annotated[SecretStr | None, BeforeValidator(_blank_as_none)] = Field(
@@ -131,6 +141,22 @@ class Settings(BaseSettings):
         num_ctx = info.data.get("summary_num_ctx")
         if num_ctx is not None and value >= num_ctx:
             raise ValueError("must be less than SUMMARY_NUM_CTX")
+        return value
+
+    @field_validator("document_content_max_chars")
+    @classmethod
+    def _cap_fits_the_limits(cls, value: int, info: ValidationInfo) -> int:
+        body_limit = info.data.get("request_body_max_bytes")
+        largest = ESCAPED_CHAR_BYTES * (TITLE_MAX_CHARS + value) + COMPACT_BODY_FRAME
+        if body_limit is not None and largest > body_limit:
+            raise ValueError(
+                f"needs a request body of up to {largest} bytes, over REQUEST_BODY_MAX_BYTES"
+            )
+        if TITLE_MAX_CHARS + value > documents_token_limit():
+            raise ValueError(
+                f"with the {TITLE_MAX_CHARS}-character title, can exceed the documents index's "
+                "index.analyze.max_token_count (one token per character)"
+            )
         return value
 
     @field_validator("log_redact_hmac_key")

@@ -13,7 +13,8 @@ from tests.conftest import TEST_API_KEYS as KEYS
 
 pytestmark = pytest.mark.usefixtures("isolated_logging")
 
-LIMIT = 1024
+LIMIT = 4096
+CONTENT_CAP = 100
 JSON = {"Content-Type": "application/json"}
 KEY = {"X-API-Key": KEYS[0]}
 MODES = ["content-length", "chunked"]
@@ -27,6 +28,7 @@ class Payload(BaseModel):
 def settings(environment: None, monkeypatch: pytest.MonkeyPatch) -> Settings:
     monkeypatch.setenv("API_KEYS", ",".join(KEYS))
     monkeypatch.setenv("REQUEST_BODY_MAX_BYTES", str(LIMIT))
+    monkeypatch.setenv("DOCUMENT_CONTENT_MAX_CHARS", str(CONTENT_CAP))
     return Settings()
 
 

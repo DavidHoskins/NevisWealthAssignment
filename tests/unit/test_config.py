@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr, ValidationError
 
+from app import config
 from app.config import Settings
 from tests.conftest import TEST_API_KEY
 
@@ -27,6 +28,7 @@ DEFAULTS = {
     "summary_max_tokens": 150,
     "summary_temperature": 0.2,
     "summary_timeout_seconds": 110,
+    "document_content_max_chars": 20000,
     "log_level": "INFO",
     "log_redact_fields": {
         "email": "mask",
@@ -65,11 +67,12 @@ def test_values_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("OPENSEARCH_REQUEST_TIMEOUT_SECONDS", "7.5")
     monkeypatch.setenv("SUMMARY_MODEL", "llama3.2:1b")
     monkeypatch.setenv("HEALTH_CHECK_TIMEOUT_SECONDS", "0.5")
-    monkeypatch.setenv("REQUEST_BODY_MAX_BYTES", "1024")
+    monkeypatch.setenv("REQUEST_BODY_MAX_BYTES", "100000")
     monkeypatch.setenv("SUMMARY_NUM_CTX", "4096")
     monkeypatch.setenv("SUMMARY_MAX_TOKENS", "99")
     monkeypatch.setenv("SUMMARY_TEMPERATURE", "0.7")
     monkeypatch.setenv("SUMMARY_TIMEOUT_SECONDS", "30.5")
+    monkeypatch.setenv("DOCUMENT_CONTENT_MAX_CHARS", "5000")
 
     settings = Settings()
 
@@ -78,11 +81,12 @@ def test_values_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> No
     assert settings.opensearch_request_timeout_seconds == 7.5
     assert settings.summary_model == "llama3.2:1b"
     assert settings.health_check_timeout_seconds == 0.5
-    assert settings.request_body_max_bytes == 1024
+    assert settings.request_body_max_bytes == 100000
     assert settings.summary_num_ctx == 4096
     assert settings.summary_max_tokens == 99
     assert settings.summary_temperature == 0.7
     assert settings.summary_timeout_seconds == 30.5
+    assert settings.document_content_max_chars == 5000
 
 
 def test_whitespace_around_a_name_is_removed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -147,6 +151,53 @@ def test_rejects_a_body_limit_that_is_not_a_positive_integer(
     monkeypatch.setenv("REQUEST_BODY_MAX_BYTES", value)
 
     assert_rejected("REQUEST_BODY_MAX_BYTES")
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "1.5", "abc", ""])
+def test_rejects_a_content_cap_that_is_not_a_positive_integer(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("DOCUMENT_CONTENT_MAX_CHARS", value)
+
+    assert_rejected("DOCUMENT_CONTENT_MAX_CHARS")
+
+
+def refused_cap(monkeypatch: pytest.MonkeyPatch, body_limit: str, cap: str | None) -> str:
+    monkeypatch.setenv("REQUEST_BODY_MAX_BYTES", body_limit)
+    if cap is not None:
+        monkeypatch.setenv("DOCUMENT_CONTENT_MAX_CHARS", cap)
+    with pytest.raises(ValidationError) as caught:
+        Settings()
+    [error] = caught.value.errors()
+    assert error["loc"] == ("document_content_max_chars",)
+    assert "document_content_max_chars" in str(caught.value)
+    return str(caught.value)
+
+
+def test_the_content_cap_must_fit_the_body_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DOCUMENT_CONTENT_MAX_CHARS", "21643")
+    assert Settings().document_content_max_chars == 21643
+
+    assert "REQUEST_BODY_MAX_BYTES" in refused_cap(monkeypatch, "262144", "21644")
+
+
+def test_a_small_body_limit_refuses_the_default_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert "REQUEST_BODY_MAX_BYTES" in refused_cap(monkeypatch, "1024", None)
+
+
+def test_the_content_cap_must_fit_the_token_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REQUEST_BODY_MAX_BYTES", "1000000")
+    monkeypatch.setenv("DOCUMENT_CONTENT_MAX_CHARS", "24800")
+    assert Settings().document_content_max_chars == 24800
+
+    message = refused_cap(monkeypatch, "1000000", "24801")
+
+    assert "index.analyze.max_token_count" in message
+    assert "REQUEST_BODY_MAX_BYTES" not in message
+
+
+def test_the_token_limit_is_read_from_the_documents_mapping() -> None:
+    assert config.documents_token_limit() == 25000
 
 
 @pytest.mark.parametrize("variable", ["SUMMARY_NUM_CTX", "SUMMARY_MAX_TOKENS"])

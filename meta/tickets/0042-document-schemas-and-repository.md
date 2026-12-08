@@ -4,7 +4,7 @@ title: "Document Schemas and Repository"
 date: "2026-12-08T00:47:40+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0031"
 tags: [schemas, opensearch, repositories, documents]
@@ -13,7 +13,7 @@ tags: [schemas, opensearch, repositories, documents]
 # 0042: Document Schemas and Repository
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -57,19 +57,19 @@ document and the index's default pipeline adds chunks and vectors (2.2,
 
 ## Acceptance Criteria
 
-- [ ] Each limit is accepted at its maximum and refused one over; blank
+- [x] Each limit is accepted at its maximum and refused one over; blank
       fields and unknown fields fail; no message holds the input (unit).
-- [ ] Given a `DOCUMENT_CONTENT_MAX_CHARS` whose largest body exceeds
+- [x] Given a `DOCUMENT_CONTENT_MAX_CHARS` whose largest body exceeds
       `REQUEST_BODY_MAX_BYTES`, settings fail naming both (unit).
-- [ ] On `nevis-test`, a saved document has chunks and vectors and is
+- [x] On `nevis-test`, a saved document has chunks and vectors and is
       found by a search straight after `save` returns (integration).
-- [ ] Given the ingest failure 0032 found, `save` raises
+- [x] Given the ingest failure 0032 found, `save` raises
       `DependencyUnavailable` and nothing is stored (unit with the
       recorded answer; integration if 0032 found a cheap way to cause it).
-- [ ] On `nevis-test`, a document with `title` and `content` at their
+- [x] On `nevis-test`, a document with `title` and `content` at their
       maximums, made of one-letter words, is stored with its chunks
       (integration).
-- [ ] `make check` and `make test-integration` pass.
+- [x] `make check` and `make test-integration` pass.
 
 ## Open Questions
 
@@ -86,7 +86,7 @@ document and the index's default pipeline adds chunks and vectors (2.2,
 
 ## Technical Notes
 
-- The search model without `content` (`DocumentSummary`) is step 4's, with
+- The search model without `content` (`DocumentSummary`) is 0044's, with
   the search results.
 - `index.analyze.max_token_count` is dynamic: a `PUT _settings` on the
   open index takes it with no close or reindex (0032's validation). But the

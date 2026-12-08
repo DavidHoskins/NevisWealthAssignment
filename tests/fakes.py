@@ -12,6 +12,7 @@ from app.bootstrap.ollama import TAGS_PATH
 from app.bootstrap.steps.cluster import ML_NODE_SETTING
 from app.repositories.emails import EmailTaken
 from app.schemas.clients import Client
+from app.schemas.documents import Document
 from app.services.errors import DependencyUnavailable
 
 HANG = object()
@@ -298,6 +299,21 @@ class FakeSummarizer:
         if self.error is not None:
             raise self.error
         return self.summary
+
+
+class FakeDocuments:
+    def __init__(self) -> None:
+        self.saved: dict[str, Document] = {}
+        self.error: BaseException | None = None
+        self.calls: list[Document] = []
+
+    async def save(self, document: Document) -> None:
+        self.calls.append(document)
+        if self.error is not None:
+            raise self.error
+        if document.id in self.saved:
+            raise DependencyUnavailable("opensearch", "The document save failed")
+        self.saved[document.id] = document
 
 
 class FakeOllama:

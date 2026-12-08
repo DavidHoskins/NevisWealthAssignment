@@ -25,6 +25,7 @@ def test_the_documents_mapping_follows_the_design() -> None:
                 "knn": True,
                 "default_pipeline": "documents-ingest",
                 "search": {"default_pipeline": "documents-hybrid"},
+                "analyze": {"max_token_count": 25000},
             }
         },
         "mappings": {

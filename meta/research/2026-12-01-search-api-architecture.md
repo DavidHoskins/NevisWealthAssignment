@@ -363,6 +363,10 @@ No `created_at` on clients: the spec's Client model doesn't have one
   document, and OpenSearch adds chunks and embeddings
 - `index.search.default_pipeline: documents-hybrid`: the API never names a
   pipeline
+- `index.analyze.max_token_count: 25000`: every accepted document can be
+  analysed by the pipeline. The worst case is one analyser token per
+  character (CJK, emoji), so `title` and `content` at their maximums are
+  200 + 20,000 tokens at the defaults (0042)
 
 **Mapping:**
 
@@ -454,10 +458,32 @@ is rejected with `500` `illegal_state_exception` and nothing is stored;
 normal prose at the cap is about 3,400 tokens and is stored (28 chunks).
 With `index.analyze.max_token_count: 20000` on a scratch copy of the index,
 the same document is stored with 84 chunks (under `text_chunking`'s
-`max_chunk_limit` of 100). Not fixed yet: the `documents` mapping needs
-that setting (or the cap must come down) so every accepted document can be
-saved (0042). Notes in
+`max_chunk_limit` of 100). Notes in
 `meta/notes/2026-12-08-0032-opensearch-write-path-behaviour.md`.
+
+0042 found the true worst case: the standard analyser gives one token per
+character for CJK ideographs and emoji, against one per two characters for
+one-letter words. So `title` and `content` at their maximums can be 20,200
+tokens, and a limit of 20000 refuses CJK at the cap (`500`
+`illegal_state_exception`). Fixed in 0042: the `documents` mapping sets
+`index.analyze.max_token_count: 25000`, and the settings refuse at startup
+a `DOCUMENT_CONTENT_MAX_CHARS` whose worst case (200 + cap tokens) exceeds
+it (6.7).
+
+**Chunk limit (found in 0042):**
+
+- `text_chunking`'s `max_chunk_limit` (default 100, set inside
+  `fixed_token_length`) folds everything past about 12,030 tokens into the
+  last chunk, whose embedding sees only its first ~256 subwords.
+- CJK or emoji at the cap is stored in 100 chunks, the last one 8,320
+  characters long, so about 40% of such a document is invisible to
+  semantic search (BM25 still sees all of it).
+- `max_chunk_limit: -1` stores it in 169 chunks, but one such document
+  pushed the 2 GiB heap past ML Commons' 85% `jvm_heap_memory_threshold`,
+  and every embedding then got `429` for over a minute. So the limit
+  stays, and the fold is a known limitation (8.7, REVIEW).
+- The summary's 8192-token context refuses most content that dense with
+  `502` before the save (3.3, 0033).
 
 **Chunking alternatives considered:**
 
@@ -565,10 +591,13 @@ it, and a description may contain control characters. `q` stays NFKC
 
 ### 3.2 `POST /clients/{id}/documents`
 
-1. **Validate** → `422`: `title` and `content` required, trimmed, can't be
-   blank. `content` is capped at `DOCUMENT_CONTENT_MAX_CHARS` (default
-   20,000), and longer content is rejected with a clear message rather than
-   silently cut off (see 3.3).
+1. **Validate** → `422`: `title` (1–200) and `content` required, trimmed,
+   NFC-normalised, can't be blank. `content` is capped at
+   `DOCUMENT_CONTENT_MAX_CHARS` (default 20,000), and longer content is
+   rejected with a clear message rather than silently cut off (see 3.3).
+   Both limits are counted on the text as sent (trimmed) and again after
+   NFC, so neither a decomposed nor an expanding input gets past them, and
+   the body bound in 6.7 holds (0042).
 2. **Check the client exists:** `GET clients/_doc/{id}` (sees new writes
    immediately) → `404` if missing.
 3. **Summarise** with Ollama (3.3), **during the request, before saving**.
@@ -579,8 +608,9 @@ it, and a description may contain control characters. `q` stays NFKC
    nothing is stored. OpenSearch's own answer is not a 5xx every time
    (0032): an undeployed model is `400` `illegal_argument_exception`
    ("Model not ready yet"), and just after a restart it is a `500`, then
-   that `400`. All are `503` here, since the body is valid by schema. A
-   timeout is the exception to "nothing is stored": OpenSearch can finish
+   that `400`. ML Commons' memory circuit breaker answers `429`
+   `circuit_breaking_exception` (0042). All are `503` here, since the body
+   is valid by schema. A timeout is the exception to "nothing is stored": OpenSearch can finish
    the write after the client gave up, so the `503` can hide a stored
    document, and a retried upload can store it twice (8.7).
 5. `201` + Document, **including `summary`**.
@@ -924,8 +954,8 @@ All business endpoints require `X-API-Key` (section 8.4). A request body over
 |---|---|---|
 | `ClientCreate` (request) | `first_name` (1–100), `last_name` (1–100), `email` (a valid address, ≤254, kept as sent), `description` (≤2,000, optional), `social_links` (≤10 http(s) URLs with a host, each ≤2,048, kept as sent, optional) | Trimmed; names and description NFC; blank name → `422`, blank description → `null`; unknown fields → `422`; no error message holds a value |
 | `Client` | `id`, `first_name`, `last_name`, `email`, `description`, `social_links` | As in the spec; every key required in the OpenAPI schema |
-| `DocumentCreate` (request) | `title` (1–200), `content` (1–`DOCUMENT_CONTENT_MAX_CHARS`) | Trimmed; blank → `422`; unknown fields → `422` |
-| `Document` | `id`, `client_id`, `title`, `content`, `created_at`, **`summary`** | `summary` is the one extension (section 3.2) |
+| `DocumentCreate` (request) | `title` (1–200), `content` (1–`DOCUMENT_CONTENT_MAX_CHARS`) | Trimmed; NFC; blank → `422`; unknown fields → `422`; the limits counted as sent and after NFC; no error message holds a value |
+| `Document` | `id`, `client_id`, `title`, `content`, `created_at` (UTC, ISO 8601), **`summary`** | `summary` is the one extension (section 3.2); every key required in the OpenAPI schema |
 | `DocumentSummary` | `Document` without `content` | Only in search results |
 | `SearchResult` | a union selected by `type`: `{type: "client", client: Client}` or `{type: "document", document: DocumentSummary}` | Swagger shows `oneOf` with a `discriminator` |
 
@@ -1015,7 +1045,11 @@ exception's text (0028 review). A dependency error is raised `from` the
 library's exception and logged once by its handler, at `ERROR` as
 `Dependency error`, with `dependency`, `status`, `cause` (`Type: message`
 of the exception it was raised from, or else of the one being handled when
-it was raised; `null` if neither), `reason` and `context`, all through
+it was raised; `null` if neither; an opensearch-py `TransportError` is
+logged as `Type: status_code error` instead, with `error` cut to 100
+characters and `None` unless it is a string, because its text includes
+OpenSearch's reason, which can quote a field's value (0042 review)),
+`reason` and `context`, all through
 redaction. `reason` (optional text) and `fields` (an optional mapping, such
 as `client_id` or `email`) carry what has no exception to chain, such as
 Ollama's `error` or a failed reply check (0041), or the client ID (0040);
@@ -1456,8 +1490,8 @@ All runtime settings are environment variables, loaded and validated by
 | `SUMMARY_MAX_TOKENS` | `150` | Maximum summary length (`num_predict`); must be below `SUMMARY_NUM_CTX` |
 | `SUMMARY_TEMPERATURE` | `0.2` | Sampling temperature, 0 to 2 |
 | `SUMMARY_TIMEOUT_SECONDS` | `110` | Timeout for each summary, the whole call. 0033: the slowest allowed summary took 50.9 s cold; × 2, rounded up |
-| `DOCUMENT_CONTENT_MAX_CHARS` | `20000` | Maximum `content` length. Fits `SUMMARY_NUM_CTX` for English; denser text can exceed it, and the summary call then fails with `502` (3.3, 0033) |
-| `REQUEST_BODY_MAX_BYTES` | `262144` | Largest request body in bytes; over it, `413` before the body is parsed or the key checked (5.3). Must stay above a compact body (no padding whitespace) of 200 title and 20,000 content characters, each a JSON `\uXXXX` surrogate pair: about 242 KB (0042 checks it) |
+| `DOCUMENT_CONTENT_MAX_CHARS` | `20000` | Maximum `content` length. Fits `SUMMARY_NUM_CTX` for English; denser text can exceed it, and the summary call then fails with `502` (3.3, 0033). Checked at startup: the largest compact body (`12 × (200 + cap) + 25` bytes) must fit `REQUEST_BODY_MAX_BYTES`, and `200 + cap` must fit the `documents` mapping's `index.analyze.max_token_count` (25000) |
+| `REQUEST_BODY_MAX_BYTES` | `262144` | Largest request body in bytes; over it, `413` before the body is parsed or the key checked (5.3). Must stay above a compact body (no padding whitespace) of 200 title and 20,000 content characters, each a JSON `\uXXXX` surrogate pair: about 242 KB (checked at startup) |
 | `SEARCH_QUERY_MAX_CHARS` | `256` | Maximum `q` length |
 | `SEARCH_QUERY_MAX_TERMS` | `10` | Maximum words in `q` (limits query cost) |
 | `SEARCH_MAX_CLIENTS` | `10` | Client results before merging |
@@ -1902,6 +1936,18 @@ test-deploy-smoke` passing before deployment.
   of Greek, 6,800 of emoji). Its upload fails with `502` rather than being
   summarised from part of the text (3.3). Notes in
   `meta/notes/2026-12-08-0033-ollama-summary-call-behaviour.md`.
+- **REVIEW: dense content is only partly embedded.** `text_chunking`'s
+  `max_chunk_limit` (default 100) folds everything past about 12,030
+  analyser tokens into the last chunk, and that chunk's embedding sees only
+  its start. CJK or emoji at the 20,000-character cap is stored in 100
+  chunks, the last 8,320 characters long, so about 40% of it is invisible
+  to semantic search (BM25 still finds it). Most such content is refused
+  first by the summary's context (`502`). Raising the limit trips ML
+  Commons' memory breaker (next item), so it stays (2.4, 0042).
+- A burst of large documents can trip ML Commons' memory circuit breaker
+  (`jvm_heap_memory_threshold` 85% of the 2 GiB heap). Embeddings, so
+  uploads and searches, then answer `503` (OpenSearch's `429`) until the
+  heap recovers, which took over a minute in 0042's probe.
 - **The brief's "address proof" example isn't met:** MiniLM doesn't link
   "address proof" to a utility bill that never says "address", and none of
   the fixes tried in 0022 did either. LLM query expansion is the next

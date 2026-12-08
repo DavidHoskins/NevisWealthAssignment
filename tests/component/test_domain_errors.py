@@ -5,6 +5,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from opensearchpy import ConnectionError as OpenSearchConnectionError
+from opensearchpy import RequestError
 
 from app.api.errors import PROBLEM_JSON
 from app.services.errors import (
@@ -48,6 +49,18 @@ def connection_error() -> OpenSearchConnectionError:
     return OpenSearchConnectionError("N/A", CAUSE, OSError("refused"))
 
 
+PREVIEW = {"reason": "Preview of field value: SECRET"}
+QUOTED = {"error": {**PREVIEW, "root_cause": [PREVIEW]}}
+QUOTING: dict[str, tuple[RequestError, str]] = {
+    "text": (
+        RequestError(400, "mapper_parsing_exception", QUOTED),
+        "RequestError: 400 mapper_parsing_exception",
+    ),
+    "long": (RequestError(400, "x" * 150, QUOTED), f"RequestError: 400 {'x' * 100}"),
+    "object": (RequestError(400, QUOTED, QUOTED), "RequestError: 400 None"),
+}
+
+
 def unavailable() -> NoReturn:
     raise DependencyUnavailable("opensearch")
 
@@ -79,6 +92,15 @@ def routes(app: FastAPI) -> None:
     async def colliding() -> None:
         raise DependencyUnavailable("opensearch", fields=COLLIDING)
 
+    async def quoting(kind: str) -> None:
+        try:
+            raise QUOTING[kind][0]
+        except RequestError as error:
+            raise DependencyUnavailable("opensearch") from error
+
+    async def other() -> None:
+        raise DependencyUnavailable("opensearch") from OSError("Connection refused")
+
     async def domain(name: str) -> None:
         raise ERRORS[name]()
 
@@ -87,6 +109,8 @@ def routes(app: FastAPI) -> None:
     app.add_api_route("/test/domain/chained", chained)
     app.add_api_route("/test/domain/reasoned", reasoned)
     app.add_api_route("/test/domain/colliding", colliding)
+    app.add_api_route("/test/domain/quoting/{kind}", quoting)
+    app.add_api_route("/test/domain/other", other)
     app.add_api_route("/test/domain/{name}", domain)
 
 
@@ -217,3 +241,26 @@ async def test_log_fields_cannot_replace_the_line_s_own_keys(
     assert error["dependency"] == "opensearch"
     assert error["status"] == 503
     assert error["context"] == {**COLLIDING, "email": "j***@neviswealth.com"}
+
+
+@pytest.mark.parametrize("kind", QUOTING)
+async def test_an_opensearch_cause_is_logged_without_its_reason_text(
+    client: httpx.AsyncClient, logs: Lines, kind: str
+) -> None:
+    response = await client.get(f"/test/domain/quoting/{kind}")
+
+    assert_problem(response, *UNAVAILABLE)
+    lines = logs()
+    assert not [line for line in lines if "SECRET" in str(line)]
+    [error] = [line for line in lines if line["level"] == "ERROR"]
+    assert error["cause"] == QUOTING[kind][1]
+
+
+async def test_any_other_cause_is_logged_with_its_text(
+    client: httpx.AsyncClient, logs: Lines
+) -> None:
+    response = await client.get("/test/domain/other")
+
+    assert_problem(response, *UNAVAILABLE)
+    [error] = [line for line in logs() if line["level"] == "ERROR"]
+    assert error["cause"] == "OSError: Connection refused"

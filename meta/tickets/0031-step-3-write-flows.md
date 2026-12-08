@@ -87,8 +87,9 @@ from 0029 (an allowlist test, API key parsing, a body size limit).
 
 ## Assumptions
 
-- The dev stack's state from step 1 is reused. No mapping or pipeline
-  changes, so no `make clean`.
+- The dev stack's state from step 1 is reused. One mapping change, 0042's
+  analyser token limit; an existing dev stack needs `make clean` or a
+  one-line `PUT _settings` (README).
 - 0026 and 0028 are still unmerged, awaiting the user; this step builds on
   `base/after-0028`, as the run log describes.
 
