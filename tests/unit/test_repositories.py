@@ -2,7 +2,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import unquote
 
@@ -72,23 +72,22 @@ class Seen:
     path: str
     query: dict[str, str]
     body: Any = None
+    raw_path: str = field(default="", compare=False)
 
 
 class Loopback:
     def __init__(self, *replies: Reply) -> None:
         self.replies = list(replies)
         self.seen: list[Seen] = []
-        self.raw_paths: list[str] = []
 
     async def handle(self, request: web.Request) -> web.Response:
         raw = await request.read()
-        self.raw_paths.append(request.raw_path)
         path = unquote(request.raw_path.partition("?")[0])
         body = json.loads(raw) if raw else None
-        self.seen.append(Seen(request.method, path, dict(request.query), body))
+        self.seen.append(Seen(request.method, path, dict(request.query), body, request.raw_path))
         reply = self.replies[len(self.seen) - 1]
         if reply is SLOW:
-            await asyncio.sleep(1)
+            await asyncio.sleep(0.5)
             reply = CREATED
         assert isinstance(reply, tuple)
         status, answer = reply
@@ -162,9 +161,8 @@ async def test_the_key_is_sent_as_one_opaque_path_segment(
     [seen] = loopback.seen
     assert seen.path == f"/client-emails/_create/{key}"
     assert seen.query == {}
-    [raw_path] = loopback.raw_paths
-    assert "?" not in raw_path
-    assert "#" not in raw_path
+    assert "?" not in seen.raw_path
+    assert "#" not in seen.raw_path
 
 
 async def test_save_creates_the_client_and_waits_for_refresh(settings_for: SettingsFor) -> None:

@@ -3,10 +3,10 @@ from uuid import uuid4
 import pytest
 from opensearchpy import AsyncOpenSearch
 
-from app.repositories.clients import OpenSearchClients
-from app.repositories.emails import OpenSearchEmailReservations
+from app.repositories.clients import CLIENTS, OpenSearchClients
+from app.repositories.emails import CLIENT_EMAILS, OpenSearchEmailReservations
 from app.schemas.clients import Client, email_key
-from tests.integration.helpers import RunSteps
+from tests.integration.helpers import RunSteps, client
 from tests.repository_scenarios import SCENARIO_IDS, SCENARIOS, Scenario
 
 Repositories = tuple[OpenSearchEmailReservations, OpenSearchClients]
@@ -36,26 +36,19 @@ async def test_a_key_is_stored_as_exactly_that_id(
 
     await reservations.reserve(key, client_id)
 
-    found = await opensearch.get(index="client-emails", id=key)
+    found = await opensearch.get(index=CLIENT_EMAILS, id=key)
     assert found["_id"] == key
     assert found["_source"] == {"client_id": client_id}
-    assert await opensearch.exists(index="client-emails", id=f"{prefix}a") is False
+    assert await opensearch.exists(index=CLIENT_EMAILS, id=f"{prefix}a") is False
 
 
 async def test_a_saved_client_is_found_by_a_term_search_at_once(
     opensearch: AsyncOpenSearch, repositories: Repositories
 ) -> None:
     _, clients = repositories
-    client = Client(
-        id=str(uuid4()),
-        first_name="Jane",
-        last_name="Doe",
-        email="jane.doe@neviswealth.com",
-        description="Plans retirement.",
-        social_links=["https://www.linkedin.com/in/janedoe"],
-    )
+    saved = Client(**client())
 
-    await clients.save(client)
+    await clients.save(saved)
 
-    found = await opensearch.search(index="clients", body={"query": {"term": {"id": client.id}}})
-    assert [hit["_source"] for hit in found["hits"]["hits"]] == [client.model_dump()]
+    found = await opensearch.search(index=CLIENTS, body={"query": {"term": {"id": saved.id}}})
+    assert [hit["_source"] for hit in found["hits"]["hits"]] == [saved.model_dump()]

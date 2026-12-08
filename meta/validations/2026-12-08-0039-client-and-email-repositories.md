@@ -614,3 +614,52 @@ $ git -C F:/Nevis-lanes/laneA status --porcelain --untracked-files=all
 ?? tests/unit/test_repositories.py
 (exit 0)
 ```
+
+## Simplify
+
+A fresh agent ran the `simplify` skill on the change. These changes are to tests only:
+
+- `tests/unit/test_repositories.py`:
+  - `Loopback` kept a separate `raw_paths` list next to `seen`. The raw path is now a `Seen.raw_path` field with `compare=False`.
+  - The `SLOW` reply sleeps 0.5s instead of 1s. The client timeout in these tests is 0.1s.
+- `tests/unit/test_domain_errors.py`: removed the `isinstance(error, DependencyError)` check. It is redundant because the `DependencyUnavailable` check before it already implies it.
+- `tests/integration/test_repositories.py`:
+  - Uses the `CLIENT_EMAILS` and `CLIENTS` constants instead of the index name literals.
+  - Builds its client with the existing `tests.integration.helpers.client()`.
+
+`$S/out/70-make-format.txt`:
+
+```
+$ make format 2>&1
+docker compose run --rm tools ruff format
+93 files left unchanged
+(exit 0)
+```
+
+`$S/out/71-make-check.txt` (first and last lines):
+
+```
+$ make check 2>&1
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+93 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 93 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+...
+TOTAL    1086      0    216      0   100%
+
+36 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 829 passed, 55 deselected in 43.76s ======================
+(exit 0)
+```
+
+`$S/out/72-collect-integration.txt`: the integration tests still collect. They were not run.
+
+```
+$ docker compose run --rm -T tools pytest -m integration --collect-only -q 2>&1 | tail -1
+55/884 tests collected (829 deselected) in 5.37s
+(exit 0)
+```

@@ -65,7 +65,6 @@ def test_a_write_outcome_unknown_is_unavailable() -> None:
     error = WriteOutcomeUnknown("opensearch")
 
     assert isinstance(error, DependencyUnavailable)
-    assert isinstance(error, DependencyError)
     assert error.dependency == "opensearch"
 
 
