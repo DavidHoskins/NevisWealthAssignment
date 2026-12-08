@@ -24,7 +24,7 @@ Search finds the new client at once. `make seed` sends this request:
            "description": "Advisor at Nevis Wealth", "social_links": ["https://www.linkedin.com/in/johndoe"]}'
 
 ```json
-{"id": "1607a9d8-…", "first_name": "John", "last_name": "Doe", "email": "john.doe@neviswealth.com",
+{"id": "39c73143-…", "first_name": "John", "last_name": "Doe", "email": "john.doe@neviswealth.com",
  "description": "Advisor at Nevis Wealth", "social_links": ["https://www.linkedin.com/in/johndoe"]}
 ```
 
@@ -63,9 +63,9 @@ bill.
       -d '{"title": "Electricity bill, March 2026", "content": "Northgrid Energy. Customer: Ms Anika Patel. Account number 4417 2290 18. Billing period 1 to 31 March 2026. Supply at 14 Elm Street, Leeds LS6 2QT. Electricity used: 312 kWh at 28.6p per kWh. Standing charge £14.20. Amount due £103.43, collected by direct debit on 15 April 2026."}'
 
 ```json
-{"id": "e2fe8b3a-…", "client_id": "d162f74c-…", "title": "Electricity bill, March 2026",
+{"id": "0232b24a-…", "client_id": "bc168d6a-…", "title": "Electricity bill, March 2026",
  "content": "Northgrid Energy. Customer: Ms Anika Patel. Account number 4417 2290 18. Billing period 1 to 31 March 2026. Supply at 14 Elm Street, Leeds LS6 2QT. Electricity used: 312 kWh at 28.6p per kWh. Standing charge £14.20. Amount due £103.43, collected by direct debit on 15 April 2026.",
- "created_at": "2026-12-08T21:23:28.191096Z", "summary": "Ms Anika Patel's electricity bill for March 2026 shows usage of 312 kWh at 28.6p per kWh, standing charge of £14.20, and an amount due of £103.43 collected by direct debit on April 15, 2026."}
+ "created_at": "2026-12-08T23:31:59.583193Z", "summary": "Ms Anika Patel's electricity bill for March 2026 shows usage of 312 kWh at 28.6p per kWh, standing charge of £14.20, and a total amount due of £103.43, collected by direct debit on 15 April 2026."}
 ```
 
 Each upload makes two calls to the summary model:
@@ -76,7 +76,8 @@ Each upload makes two calls to the summary model:
    keeps up to 5 uses phrases.
 
 The ingest pipeline divides the title and the content into chunks of 150
-words. It also makes one chunk for each uses phrase. The embedding model
+tokens. A token is one English word, or one CJK character. It also makes
+one chunk for each uses phrase. The embedding model
 makes an embedding for each chunk. The API never returns the uses line
 ([the uses line](configuration.md#the-uses-line)).
 

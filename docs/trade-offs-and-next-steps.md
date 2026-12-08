@@ -69,7 +69,8 @@ evidence.
 
 - **Decision:** OpenSearch ML Commons runs the embedding model,
   `all-MiniLM-L6-v2` (384 dimensions). The ingest pipeline cuts the title
-  and the content into chunks of 150 tokens and embeds each chunk. The API
+  and the content into chunks of 150 tokens (about 150 English words) and
+  embeds each chunk. The API
   sends only plain text.
 - **Why:** the stack needs no API key for a model provider, and no data
   leaves the stack. The API image has no ML libraries. One model makes the
@@ -302,10 +303,10 @@ How to run an evaluation: [Evaluation](evaluation.md).
 - **A restart of OpenSearch alone gives `503` for a time.**
   OpenSearch starts again, and then ML Commons loads the embedding model
   again by itself. Until the load ends, searches, uploads and `/health`
-  answer `503`. In a test, this took about 40 s in all. The
-  model load was about 17 s of that time. After a
-  stop and a start (`make down`, `make up`), the API waits for the
-  embedding model ([health](operations.md#health)).
+  answer `503`. In a test, this took about 40 s in all: about 24 s until
+  OpenSearch answered, then about 17 s for the model load. After a stop
+  and a start (`make down`, `make up`), the API waits for the embedding
+  model ([health](operations.md#health)).
 - **A request can wait about 10 s after OpenSearch stops.** In that time,
   the API can wait until its timeout instead of a fast failure.
 - **An interrupted first start can register the embedding model twice.**

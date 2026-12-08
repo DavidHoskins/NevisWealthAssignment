@@ -16,8 +16,8 @@
 
 `EVAL_RESULTS` is `meta/evaluation/local` by default. Git ignores this
 folder, so a new run does not change the recorded runs. `make eval` does
-not touch the stack. Do not run it at the same time as
-`make test-integration`.
+not change the stack from `make up` or its data. Do not run it at the same
+time as `make test-integration`.
 
 `make eval-report` prints the tables from every run in `EVAL_RESULTS`. If
 the folder has no runs, the command says so and stops.

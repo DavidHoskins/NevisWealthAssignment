@@ -4,7 +4,7 @@ title: "Documentation Pass: Quick Start, Lean README, Trade-offs, STE"
 date: "2026-12-08T23:59:00+00:00"
 author: DavidHoskins
 type: epic
-status: todo
+status: done
 priority: high
 parent: ""
 tags: [documentation, readme, quick-start, ste, review]
@@ -13,7 +13,7 @@ tags: [documentation, readme, quick-start, ste, review]
 # 0060: Documentation Pass: Quick Start, Lean README, Trade-offs, STE
 
 **Type**: Epic
-**Status**: Todo
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -78,17 +78,37 @@ State on `master` (`3638357`), after epic 0051:
 
 ## Acceptance Criteria
 
-- [ ] Tickets 0061-0066 are done.
-- [ ] `wc -l`: `QUICKSTART.md` at most 100, `README.md` at most 150.
-- [ ] The STE check finds no sentence over the limits and no contraction
+- [x] Tickets 0061-0066 are done.
+- [x] `wc -l`: `QUICKSTART.md` at most 100, `README.md` at most 150.
+- [x] The STE check finds no sentence over the limits and no contraction
       in the documents in scope, apart from the exceptions listed in the
       validation records.
-- [ ] The link check over `README.md`, `QUICKSTART.md` and `docs/*.md`
+- [x] The link check over `README.md`, `QUICKSTART.md` and `docs/*.md`
       finds 0 broken links and anchors.
-- [ ] On a stack after `make clean`, every command in `QUICKSTART.md`,
+- [x] On a stack after `make clean`, every command in `QUICKSTART.md`,
       `README.md`, `docs/api.md` and `docs/examples.md` gives the
       documented result (IDs and times aside).
-- [ ] `make check` and `make test-integration` pass on `master`.
+- [x] `make check` and `make test-integration` pass on `master`.
+
+## Outcome
+
+Done on 2026-12-08, in lean mode (one review round each, no critical or
+major finding left open):
+
+- 0061: `QUICKSTART.md`, 98 lines.
+- 0062: `docs/trade-offs-and-next-steps.md`.
+- 0063: `README.md` cut to 149 lines; the API detail in `docs/api.md`.
+- 0064: STE pass and open review comments on `docs/`; the `make eval`
+  default is `meta/evaluation/local`.
+- 0065: the system explainer up to date after 0052-0059.
+- 0066: accuracy review on a fresh stack. Every documented command run,
+  outputs recaptured, 9 wrong claims and 8 review items fixed.
+  `make check` (1276 passed, 100%) and `make test-integration` (82
+  passed) on the 0066 branch, which holds all of `master`; `make check`
+  runs again on `master` at the merge.
+
+Minor comments left open are in each ticket's PR doc (`meta/prs/0061-*`
+to `meta/prs/0066-*`).
 
 ## Open Questions
 
