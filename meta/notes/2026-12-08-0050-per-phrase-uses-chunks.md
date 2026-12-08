@@ -110,9 +110,10 @@ ADR-0004). The trade-offs, stated in the README's Known limitations:
 
 - a wrongly generated use matches in full: the gym membership scores 1.0
   for "proof of address" at any threshold;
-- "utility bill" no longer reaches the gas bill (0.4772). Keywords don't
-  return it either, since a document is returned only when one of its
-  chunks reaches the threshold: at 0.564 the app's document query
+- "utility bill" no longer finds the gas bill. It doesn't say "utility",
+  so the keywords miss it, and its best chunk scores 0.4772 (corrected
+  2026-12-08: keyword matches are returned at any threshold; the gas bill
+  has no keyword match): at 0.564 the app's document query
   returned only the electricity bill for "utility bill" in all three runs
   (`make eval-report`, "Documents returned at the tuned threshold");
 - whether a document is found by its use depends on the model naming it.

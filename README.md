@@ -395,13 +395,18 @@ document, selected by `type`; documents come without `content`. See
   characters, and is at most `SEARCH_QUERY_MAX_CHARS` (256) characters and
   `SEARCH_QUERY_MAX_TERMS` (10) words. Otherwise `422`.
 - Clients match on name and email (exact, whole words, prefixes, one or two
-  typos, the middle of a word) and on description words. Documents match on
-  title and content words, or by meaning: a document counts only if one of
-  its chunks (its content in pieces, plus one per phrase of its uses line)
-  reaches a cosine similarity of `SEARCH_DOCUMENT_MIN_SIMILARITY` (0.56)
-  with `q`. 0.56 comes from 0050's evaluation of one chunk per uses
-  phrase: the tuned value was 0.564–0.569 in three runs, with a margin of
-  0.005 or less, on a small set (25 documents, 22 queries).
+  typos, the middle of a word) and on description words. Documents are
+  found by keywords or by meaning, and a document found either way is
+  returned. Keywords: the title or the content holds the query's words: all
+  of them for a query of one or two words, three quarters (rounded down) of
+  a longer one, in the same field. Meaning: one of its chunks (its content
+  in pieces, plus one per phrase of its uses line) reaches a cosine
+  similarity of `SEARCH_DOCUMENT_MIN_SIMILARITY` (0.56) with `q`; the
+  threshold applies only here. The two scores are normalised and combined,
+  0.3 keywords and 0.7 meaning. 0.56 comes from 0050's evaluation of one
+  chunk per uses phrase: the tuned value was 0.564–0.569 in three runs,
+  with a margin of 0.005 or less, on a small set (25 documents, 22
+  queries).
 - Up to `SEARCH_MAX_CLIENTS` (10) clients and `SEARCH_MAX_DOCUMENTS` (10)
   documents are merged by reciprocal rank fusion (`SEARCH_RRF_K`, 60): the
   two lists alternate, a client first on a tie, cut to `SEARCH_MAX_RESULTS`
@@ -466,8 +471,9 @@ When the line does name "proof of address", that phrase alone scores
 ]
 ```
 
-Keywords: "utility bill" in Mary's description, "bill" in the document's
-title.
+Mary matches on her description's words. The bill matches by meaning: it
+never says "utility", so the keywords don't match, but its content chunk
+scores 0.58.
 
     curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=holiday%20in%20Portugal'
 
@@ -675,9 +681,8 @@ twice.
     because short "proof of …" phrases match each other at 0.45–0.65 (for
     example "proof of employment" scores 0.55 for "proof of residence";
     0.56 removes the weaker ones, not all of them).
-    The cost: "utility bill" no longer reaches the gas bill, whose best
-    chunk scores 0.477. Keywords don't bring it back, since a document is
-    returned only when a chunk reaches the threshold
+    The cost: "utility bill" no longer finds the gas bill. It doesn't say
+    "utility", so the keywords miss it, and its best chunk scores 0.477
     (`meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md`).
 - **aiohttp private attribute.** Resending a request on a dropped
   connection is turned off through aiohttp's private
