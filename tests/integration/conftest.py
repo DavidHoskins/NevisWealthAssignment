@@ -7,6 +7,7 @@ from opensearchpy import AsyncOpenSearch, NotFoundError
 
 from app.bootstrap.context import StartupContext
 from app.bootstrap.indices import MAPPINGS
+from app.bootstrap.opensearch import build_opensearch
 from app.bootstrap.runner import run_startup_check
 from app.bootstrap.steps.cluster import AUTO_CREATE_SETTING
 from app.config import Settings
@@ -25,8 +26,8 @@ def ollama_url() -> str:
 
 
 @pytest.fixture
-async def opensearch(opensearch_url: str) -> AsyncIterator[AsyncOpenSearch]:
-    async with AsyncOpenSearch(hosts=[opensearch_url]) as client:
+async def opensearch() -> AsyncIterator[AsyncOpenSearch]:
+    async with build_opensearch(Settings()) as client:
         yield client
 
 

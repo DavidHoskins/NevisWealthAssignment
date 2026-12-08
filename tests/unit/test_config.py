@@ -13,6 +13,7 @@ DEFAULTS = {
     "api_keys": (SecretStr(TEST_API_KEY),),
     "opensearch_url": "http://opensearch:9200",
     "opensearch_startup_timeout_seconds": 120,
+    "opensearch_request_timeout_seconds": 15,
     "embedding_model_name": "huggingface/sentence-transformers/all-MiniLM-L6-v2",
     "embedding_model_version": "1.0.2",
     "embedding_model_content_hash": CONTENT_HASH,
@@ -56,6 +57,7 @@ def test_defaults_follow_the_design() -> None:
 def test_values_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENSEARCH_URL", "https://search.example:9200")
     monkeypatch.setenv("OPENSEARCH_STARTUP_TIMEOUT_SECONDS", "2.5")
+    monkeypatch.setenv("OPENSEARCH_REQUEST_TIMEOUT_SECONDS", "7.5")
     monkeypatch.setenv("SUMMARY_MODEL", "llama3.2:1b")
     monkeypatch.setenv("HEALTH_CHECK_TIMEOUT_SECONDS", "0.5")
 
@@ -63,6 +65,7 @@ def test_values_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> No
 
     assert settings.opensearch_url == "https://search.example:9200"
     assert settings.opensearch_startup_timeout_seconds == 2.5
+    assert settings.opensearch_request_timeout_seconds == 7.5
     assert settings.summary_model == "llama3.2:1b"
     assert settings.health_check_timeout_seconds == 0.5
 
@@ -106,6 +109,7 @@ def test_whitespace_and_trailing_slashes_are_removed_from_a_url(
     "variable",
     [
         "OPENSEARCH_STARTUP_TIMEOUT_SECONDS",
+        "OPENSEARCH_REQUEST_TIMEOUT_SECONDS",
         "EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS",
         "HEALTH_CHECK_TIMEOUT_SECONDS",
         "SUMMARY_MODEL_PULL_TIMEOUT_SECONDS",

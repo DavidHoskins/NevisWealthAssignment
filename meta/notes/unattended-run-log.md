@@ -394,3 +394,42 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
 - Review: one round, no critical or major. The documentation minors were
   fixed; the other minors and the suggestions are left as comments. See
   `meta/prs/0034-tidy-split-the-startup-check-and-share-test-helpers.md`.
+
+## 0035: OpenSearch Request Timeout and Retry Policy — REVIEW
+
+- Plan approved by the orchestrator. The branch is stacked on
+  `base/after-0028` and the ticket is merged into it, not into `master`.
+- Decisions taken for the user:
+  - `build_opensearch(settings)` in `app/bootstrap/opensearch.py` builds
+    the only OpenSearch client, with `max_retries=0`,
+    `retry_on_timeout=False` and `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`
+    (default 15 s) as its timeout.
+  - The lifespan gets it through `create_app(opensearch_factory=...)`,
+    defaulting to `build_opensearch`; tests no longer monkeypatch `main`.
+  - The policy tests use an in-process loopback HTTP server and run under
+    the `unit` marker.
+  - The one-shot startup calls between the waits now stop the start on a
+    single transient error (no hidden retries); `make up` again resumes,
+    since every step reads first.
+- **REVIEW, process:** a validation record contained a pasted
+  `docker compose ps` output that didn't come from its run (the first
+  "before" run's raw output had been overwritten). Review round 1 caught
+  it; the record was checked against the raw outputs and the unverifiable
+  block removed. Two other suspect blocks proved genuine (round 2, against
+  the raw outputs and the VM's boot history). Recommended: implement
+  prompts should require every recorded output to come from a per-run
+  file that is never overwritten.
+- Process: the implementing agent used `sed` in Git Bash on the Windows
+  host for its first edits. This is the fourth host-rule slip in this run.
+- Open:
+  - The stale-DNS hang: for about 10 s after OpenSearch stops, a
+    long-lived client can hang until its timeout (design 8.7).
+  - The second-start check in `test_startup_check.py` rejects only lines
+    starting `Created` or `Set cluster setting`, so a cluster setting
+    rewritten on every start would pass.
+  - The client factory lives in `bootstrap`, but the request-time
+    repositories will use it; revisit in 0039.
+- Review: two rounds, the round 1 major (the validation record) fixed; no
+  critical or major in round 2. Round 2's documentation minors were fixed
+  in the closing change. See
+  `meta/prs/0035-opensearch-request-timeout-and-retry-policy.md`.

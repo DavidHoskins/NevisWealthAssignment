@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Callable
 from types import ModuleType
 
@@ -10,31 +11,32 @@ from opensearchpy import AsyncOpenSearch
 from app import main
 from app.bootstrap.context import StartupContext
 from app.bootstrap.ollama import TAGS_PATH
+from app.bootstrap.opensearch import build_opensearch
 from app.bootstrap.pipelines import INGEST_PIPELINE, SEARCH_PIPELINE
 from app.bootstrap.runner import StartupCheckError, Step
 from app.config import Settings
 from tests.fakes import DEPLOYED_MODEL_ID, FakeCluster, FakeClusterFactory, tags
 
+OpenSearchFactory = Callable[[Settings], AsyncOpenSearch]
+
 
 @pytest.fixture
-def client_arguments() -> list[dict[str, object]]:
+def cluster(fake_cluster: FakeClusterFactory) -> FakeCluster:
+    return fake_cluster("green")
+
+
+@pytest.fixture
+def built_for() -> list[Settings]:
     return []
 
 
 @pytest.fixture
-async def cluster(
-    monkeypatch: pytest.MonkeyPatch,
-    fake_cluster: FakeClusterFactory,
-    client_arguments: list[dict[str, object]],
-) -> FakeCluster:
-    cluster = fake_cluster("green")
-
-    def build(**arguments: object) -> AsyncOpenSearch:
-        client_arguments.append(arguments)
+def factory(cluster: FakeCluster, built_for: list[Settings]) -> OpenSearchFactory:
+    def build(settings: Settings) -> AsyncOpenSearch:
+        built_for.append(settings)
         return cluster.client
 
-    monkeypatch.setattr(main, "AsyncOpenSearch", build)
-    return cluster
+    return build
 
 
 async def start_and_stop(app: FastAPI) -> None:
@@ -67,14 +69,25 @@ def test_importing_the_module_does_not_read_the_environment(
     assert not hasattr(import_fresh("app.main"), "app")
 
 
-async def test_lifespan_runs_the_check_with_a_client_for_the_configured_url(
-    settings: Settings, cluster: FakeCluster, client_arguments: list[dict[str, object]]
+def test_create_app_builds_the_client_with_build_opensearch_by_default() -> None:
+    parameter = inspect.signature(main.create_app).parameters["opensearch_factory"]
+
+    assert parameter.default is build_opensearch
+
+
+async def test_lifespan_runs_the_check_with_the_client_the_factory_builds(
+    settings: Settings,
+    cluster: FakeCluster,
+    factory: OpenSearchFactory,
+    built_for: list[Settings],
 ) -> None:
     seen: list[StartupContext] = []
 
-    await start_and_stop(main.create_app(settings, steps=(recorder(seen),)))
+    await start_and_stop(
+        main.create_app(settings, steps=(recorder(seen),), opensearch_factory=factory)
+    )
 
-    assert client_arguments == [{"hosts": [settings.opensearch_url]}]
+    assert built_for == [settings]
     [context] = seen
     assert context.settings is settings
     assert context.opensearch is cluster.client
@@ -83,10 +96,10 @@ async def test_lifespan_runs_the_check_with_a_client_for_the_configured_url(
 
 
 async def test_lifespan_closes_the_client_on_shutdown(
-    settings: Settings, cluster: FakeCluster
+    settings: Settings, cluster: FakeCluster, factory: OpenSearchFactory
 ) -> None:
     seen: list[StartupContext] = []
-    app = main.create_app(settings, steps=(recorder(seen),))
+    app = main.create_app(settings, steps=(recorder(seen),), opensearch_factory=factory)
 
     async with app.router.lifespan_context(app):
         [context] = seen
@@ -98,12 +111,13 @@ async def test_lifespan_closes_the_client_on_shutdown(
 
 
 async def test_lifespan_closes_the_client_when_the_check_fails(
-    settings: Settings, cluster: FakeCluster
+    settings: Settings, cluster: FakeCluster, factory: OpenSearchFactory
 ) -> None:
     seen: list[StartupContext] = []
+    app = main.create_app(settings, steps=(recorder(seen, fail=True),), opensearch_factory=factory)
 
     with pytest.raises(StartupCheckError):
-        await start_and_stop(main.create_app(settings, steps=(recorder(seen, fail=True),)))
+        await start_and_stop(app)
 
     [context] = seen
     assert cluster.closed
@@ -111,14 +125,16 @@ async def test_lifespan_closes_the_client_when_the_check_fails(
 
 
 async def test_lifespan_keeps_the_startup_context_on_the_app(
-    settings: Settings, cluster: FakeCluster
+    settings: Settings, cluster: FakeCluster, factory: OpenSearchFactory
 ) -> None:
     seen: list[StartupContext] = []
 
     async def set_model_id(context: StartupContext) -> None:
         context.embedding_model_id = DEPLOYED_MODEL_ID
 
-    app = main.create_app(settings, steps=(recorder(seen), set_model_id))
+    app = main.create_app(
+        settings, steps=(recorder(seen), set_model_id), opensearch_factory=factory
+    )
 
     async with app.router.lifespan_context(app):
         [context] = seen
@@ -130,9 +146,9 @@ async def test_lifespan_keeps_the_startup_context_on_the_app(
 
 
 async def test_a_failed_check_keeps_no_startup_context(
-    settings: Settings, cluster: FakeCluster
+    settings: Settings, factory: OpenSearchFactory
 ) -> None:
-    app = main.create_app(settings, steps=(recorder([], fail=True),))
+    app = main.create_app(settings, steps=(recorder([], fail=True),), opensearch_factory=factory)
 
     with pytest.raises(StartupCheckError):
         await start_and_stop(app)
@@ -140,10 +156,12 @@ async def test_a_failed_check_keeps_no_startup_context(
     assert not hasattr(app.state, "startup")
 
 
-async def test_create_app_runs_the_default_steps(settings: Settings, cluster: FakeCluster) -> None:
+async def test_create_app_runs_the_default_steps(
+    settings: Settings, cluster: FakeCluster, factory: OpenSearchFactory
+) -> None:
     with respx.mock(base_url=settings.ollama_url) as ollama:
         listed = ollama.get(TAGS_PATH).respond(json=tags(settings.summary_model))
-        await start_and_stop(main.create_app(settings))
+        await start_and_stop(main.create_app(settings, opensearch_factory=factory))
 
         assert listed.call_count == 1
     assert cluster.calls == 1

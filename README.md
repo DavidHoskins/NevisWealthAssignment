@@ -240,8 +240,11 @@ compose check's 30 s timeout):
   embedding model is `DEPLOYED`.
 - Ollama is up when it lists `SUMMARY_MODEL`.
 
-Anything else, an error, a timeout or another state, is down. All up gives
-`200`:
+Anything else, an error, a timeout or another state, is down. Each
+OpenSearch request is also bounded by `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`;
+`HEALTH_CHECK_TIMEOUT_SECONDS`, the shorter at the defaults, bounds the
+whole check. An error from OpenSearch is down at once; it isn't retried.
+All up gives `200`:
 
 ```json
 {"status": "up", "dependencies": {"opensearch": "up", "ollama": "up"}}
@@ -267,7 +270,8 @@ the api 40 minutes to start (`start_period`): the worst case of the
 default timeouts, 32 minutes (`OPENSEARCH_STARTUP_TIMEOUT_SECONDS`, three
 waits of `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` and
 `SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`), plus margin for the requests
-between the waits and the api's own start (design 8.3). Whoever raises those raises
+between the waits (each bounded by `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`)
+and the api's own start (design 8.3). Whoever raises those raises
 `start_period` in `docker-compose.yml` too. A normal first start takes a
 few minutes, and the api is healthy at the first passing check.
 
@@ -284,7 +288,10 @@ Before it serves, the api checks the services it depends on, in order:
 1. It waits up to `OPENSEARCH_STARTUP_TIMEOUT_SECONDS` for OpenSearch to
    report `yellow` or `green`, logging each attempt, and stops if it
    doesn't. Only connection errors and HTTP 5xx are retried; any other HTTP
-   error stops it at once.
+   error stops it at once. Each attempt is one request, bounded by
+   `OPENSEARCH_REQUEST_TIMEOUT_SECONDS` (default 15). The OpenSearch client
+   never retries on its own, so the failed attempts logged are all the
+   failed attempts made.
 2. It sets the cluster setting `plugins.ml_commons.only_run_on_ml_node`
    to `false`, and `action.auto_create_index` to
    `-client-emails*,-clients*,-documents*,+*`, if either is missing. The second
@@ -348,6 +355,11 @@ one restart recreates them.
    still isn't listed, or after `SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`. To
    change the model, change `SUMMARY_MODEL` and run `make up`; the old
    model stays in the volume until `make clean`.
+
+The OpenSearch calls between the waits (steps 2 to 6) aren't retried: a
+single transient error, such as a `503` or a dropped connection, stops the
+start. Run `make up` again to resume, since every step reads first (with
+one exception during model registration: see design 8.7).
 
 To change the embedding model, change `EMBEDDING_MODEL_NAME`,
 `EMBEDDING_MODEL_VERSION` and `EMBEDDING_MODEL_CONTENT_HASH` together (the

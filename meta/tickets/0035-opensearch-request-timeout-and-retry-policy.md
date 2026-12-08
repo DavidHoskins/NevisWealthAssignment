@@ -4,7 +4,7 @@ title: "OpenSearch Request Timeout and Retry Policy"
 date: "2026-12-08T00:47:40+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0031"
 tags: [opensearch, config, reliability]
@@ -13,7 +13,7 @@ tags: [opensearch, config, reliability]
 # 0035: OpenSearch Request Timeout and Retry Policy
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -51,14 +51,14 @@ credentials to the same construction (8.5).
 
 ## Acceptance Criteria
 
-- [ ] Given the settings, the factory's client has no retries, the
+- [x] Given the settings, the factory's client has no retries, the
       configured timeout and the configured URL (unit).
-- [ ] Given an invalid timeout, settings fail naming the variable (unit).
-- [ ] Given a cluster that answers `503` once, a request made with the
+- [x] Given an invalid timeout, settings fail naming the variable (unit).
+- [x] Given a cluster that answers `503` once, a request made with the
       client fails at once, and opensearch-py logs no retry (unit).
-- [ ] The startup check still passes on an empty cluster and on a second
+- [x] The startup check still passes on an empty cluster and on a second
       start (integration).
-- [ ] `make check` and `make test-integration` pass.
+- [x] `make check` and `make test-integration` pass.
 
 ## Open Questions
 

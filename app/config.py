@@ -95,6 +95,7 @@ class Settings(BaseSettings):
     api_keys: ApiKeys
     opensearch_url: HttpUrlText = "http://opensearch:9200"
     opensearch_startup_timeout_seconds: Timeout = 120
+    opensearch_request_timeout_seconds: Timeout = 15
     embedding_model_name: Name = "huggingface/sentence-transformers/all-MiniLM-L6-v2"
     embedding_model_version: Name = "1.0.2"
     embedding_model_content_hash: Sha256 = (
