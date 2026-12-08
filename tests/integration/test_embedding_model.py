@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 from opensearchpy import AsyncOpenSearch
 
+from app.bootstrap.opensearch import live_model_state
 from app.bootstrap.steps.cluster import ML_NODE_SETTING
 from app.config import Settings
 from tests.integration.helpers import RunSteps
@@ -84,3 +85,13 @@ async def test_a_second_run_registers_and_deploys_nothing(
     logged = messages(caplog)
     assert any(ML_NODE_SETTING in message and "already false" in message for message in logged)
     assert f"Embedding model {second.embedding_model_id} is deployed" in logged
+
+
+async def test_the_live_state_reads_the_nodes(
+    opensearch: AsyncOpenSearch, run_steps: RunSteps
+) -> None:
+    context = await run_steps()
+    assert context.embedding_model_id
+
+    assert await live_model_state(opensearch, context.embedding_model_id) == "DEPLOYED"
+    assert await live_model_state(opensearch, "no-such-model") == "not loaded on any node"

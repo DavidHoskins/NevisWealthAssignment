@@ -117,6 +117,7 @@ class FakeMLCommons(FakeApi):
         self.tasks: dict[str, dict[str, str]] = {}
         self.task_scripts: dict[str, Script] = {}
         self.model_script: Script | None = None
+        self.profile_script: Script | None = None
 
     def new_task(self, task_type: str, model_id: str = "") -> dict[str, str]:
         task_id = f"task-{len(self.tasks) + 1}"
@@ -169,6 +170,23 @@ class FakeMLCommons(FakeApi):
             if state is not EXHAUSTED:
                 found["model_state"] = str(state)
         return found
+
+    async def get_profile_models(self, *, model_id: str, **_: object) -> dict[str, Any]:
+        self.fail_if_set("plugins.ml.get_profile_models")
+        script = self.profile_script
+        reply = "DEPLOYED" if script is None else await answer(script.next())
+        return reply if isinstance(reply, dict) else profile({model_id: str(reply)})
+
+
+def profile(*nodes: dict[str, str]) -> dict[str, Any]:
+    return {
+        "nodes": {
+            f"node-{number}": {
+                "models": {model_id: {"model_state": state} for model_id, state in node.items()}
+            }
+            for number, node in enumerate(nodes, 1)
+        }
+    }
 
 
 class FakePipelines(FakeApi):

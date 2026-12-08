@@ -44,6 +44,53 @@ async def test_a_deployed_model_is_used_as_it_is(
     assert any(DEPLOYED_MODEL_ID in message for message in messages(logs, logging.INFO))
 
 
+async def test_a_model_stored_as_deployed_is_waited_for_until_a_node_has_it_loaded(
+    fake_cluster: FakeClusterFactory, make_context: ContextFactory, logs: pytest.LogCaptureFixture
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.profile_script = Script([{}, "DEPLOYING", "DEPLOYED"])
+
+    context = await ensure_model(make_context(cluster))
+
+    assert cluster.ml.profile_script.calls == 3
+    assert cluster.ml.deployed == []
+    assert context.embedding_model_id == DEPLOYED_MODEL_ID
+    assert messages(logs, logging.INFO)[-1] == f"Embedding model {DEPLOYED_MODEL_ID} is deployed"
+
+
+async def test_a_model_stored_as_deployed_that_never_loads_stops_startup(
+    fake_cluster: FakeClusterFactory, make_context: ContextFactory
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.profile_script = Script([{}])
+    context = make_context(cluster)
+    started = time.monotonic()
+
+    with pytest.raises(
+        StartupCheckError, match=rf"{DEPLOYED_MODEL_ID} did not load on a node within 0\.3 s"
+    ) as raised:
+        await ensure_model(context)
+
+    assert time.monotonic() - started < 1
+    assert f"POST _plugins/_ml/models/{DEPLOYED_MODEL_ID}/_deploy" in str(raised.value)
+    assert cluster.ml.deployed == []
+    assert context.embedding_model_id is None
+
+
+async def test_a_model_deployed_by_the_step_is_also_checked_on_the_nodes(
+    fake_cluster: FakeClusterFactory, make_context: ContextFactory
+) -> None:
+    cluster = fake_cluster("green")
+    cluster.ml.models = {FOUND_ID: model("REGISTERED")}
+    cluster.ml.profile_script = Script([{}, "DEPLOYED"])
+
+    context = await ensure_model(make_context(cluster))
+
+    assert cluster.ml.deployed == [FOUND_ID]
+    assert cluster.ml.profile_script.calls == 2
+    assert context.embedding_model_id == FOUND_ID
+
+
 @pytest.mark.parametrize("state", ["REGISTERED", "UNDEPLOYED"])
 async def test_a_registered_model_is_deployed_not_registered_again(
     fake_cluster: FakeClusterFactory, make_context: ContextFactory, state: str
