@@ -398,10 +398,10 @@ document, selected by `type`; documents come without `content`. See
   typos, the middle of a word) and on description words. Documents match on
   title and content words, or by meaning: a document counts only if one of
   its chunks (its content in pieces, plus one per phrase of its uses line)
-  reaches a cosine
-  similarity of
-  `SEARCH_DOCUMENT_MIN_SIMILARITY` (0.45, set on 0047's small evaluation
-  set) with `q`.
+  reaches a cosine similarity of `SEARCH_DOCUMENT_MIN_SIMILARITY` (0.56)
+  with `q`. 0.56 comes from 0050's evaluation of one chunk per uses
+  phrase: the tuned value was 0.564–0.569 in three runs, with a margin of
+  0.005 or less, on a small set (25 documents, 22 queries).
 - Up to `SEARCH_MAX_CLIENTS` (10) clients and `SEARCH_MAX_DOCUMENTS` (10)
   documents are merged by reciprocal rank fusion (`SEARCH_RRF_K`, 60): the
   two lists alternate, a client first on a tie, cut to `SEARCH_MAX_RESULTS`
@@ -419,7 +419,8 @@ three clients and four documents. The clients are John Doe
 description is "Sent a utility bill as proof of her new address". The
 documents are Anika's electricity bill with her name and address, a
 passport scan, a portfolio review and garden notes, from
-`data/evaluation/documents.json`. Every call is in
+`data/evaluation/documents.json`. The searches were run at the 0.56
+threshold (and gave the same results at 0.45). Every call is in
 `meta/validations/2026-12-08-0050-per-phrase-uses-chunks.md`.
 
     curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=NevisWealth'
@@ -474,7 +475,7 @@ title.
 []
 ```
 
-No word matches and no document chunk reaches the 0.45 threshold.
+No word matches and no document chunk reaches the 0.56 threshold.
 
 ## Health
 
@@ -650,23 +651,30 @@ twice.
   times in 10 in the 0045 probe, 6 times in 6 in 0047's evaluation, 2 times
   in 3 in 0050's, and not in 0050's smoke test, so there the bill wasn't
   returned ([Example queries](#example-queries)). Its limits:
-  - the line is generated, so it can miss the use or be wrong (the probe
-    gave a council tax bill "proof of employment"), and the uploader can
-    steer it by prompt injection, making a document match searches it
-    shouldn't;
+  - **whether a document is found by its use depends on the model naming
+    it.** A phrase that names the use scores about 0.95; when the line
+    doesn't name it, the document's best chunk usually stays under 0.35
+    and it isn't returned;
+  - **a wrongly generated use matches in full.** The line is generated,
+    so it can be wrong (the probe gave a council tax bill "proof of
+    employment"), and as its own chunk a wrong phrase scores as if it were
+    true: the gym membership, which shows no address, was given "proof of
+    address" in every evaluation run and scores 1.0 for that query. No
+    threshold removes it. The uploader can also steer the line by prompt
+    injection, making a document match searches it shouldn't;
   - it costs a second model call per upload: under a second warm for a
     short document, more for long ones, since the model reads the whole
     document again;
-  - **the 0.45 similarity threshold rests on a small set, and was chosen
-    for the whole-line chunk.** 0047 chose it on 25 documents and 22
-    queries, where no threshold separates every pair. With one chunk per
-    phrase, a wrong or generic use counts in full: at 0.45 0050's
-    evaluation found 60–66 errors against 0047's 33–34, mostly false hits
-    such as the gym membership for "proof of address" (1.0) and "proof of
-    employment" for "address proof" (0.45). Its tuned threshold is about
-    0.56; the threshold is unchanged until the user decides
-    (`meta/notes/2026-12-08-0047-evaluation.md`,
-    `meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md`).
+  - **the 0.56 similarity threshold rests on a small set.** 0050 tuned it
+    on 25 documents and 22 queries (0.564–0.569 in three runs, 33–36
+    errors of 526 pairs, a margin of 0.005 or less); no threshold
+    separates every pair. The threshold is higher than 0047's 0.45
+    because short "proof of …" phrases match each other at 0.45–0.55 (for
+    example "proof of employment" scores 0.55 for "proof of residence").
+    The cost: "utility bill" no longer reaches the gas bill, whose best
+    chunk scores 0.477. Keywords don't bring it back, since a document is
+    returned only when a chunk reaches the threshold
+    (`meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md`).
 - **aiohttp private attribute.** Resending a request on a dropped
   connection is turned off through aiohttp's private
   `ClientSession._retry_connection`, as there is no public setting. A test

@@ -125,6 +125,9 @@ deployed in ML Commons.
   model, as this decision says. `SEARCH_DOCUMENT_MIN_SIMILARITY` went from
   0.35 to 0.45, with the uses line on
   (`meta/notes/2026-12-08-0047-evaluation.md`).
+- 2026-12-08: each phrase of the uses line is embedded as its own chunk
+  (0050), and `SEARCH_DOCUMENT_MIN_SIMILARITY` went from 0.45 to 0.56
+  (`meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md`).
 
 ## References
 

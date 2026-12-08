@@ -36,7 +36,7 @@ DEFAULTS = {
     "search_max_documents": 10,
     "search_max_results": 20,
     "search_rrf_k": 60,
-    "search_document_min_similarity": 0.45,
+    "search_document_min_similarity": 0.56,
     "log_level": "INFO",
     "log_redact_fields": {
         "email": "mask",

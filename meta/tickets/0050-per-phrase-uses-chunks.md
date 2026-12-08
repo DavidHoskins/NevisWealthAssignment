@@ -46,27 +46,32 @@ approved this change.
 - Tests first; `make check` and `make test-integration` pass.
 - Evaluation: three `make eval DOCUMENT_USES_EXPANSION=true` runs into
   `meta/evaluation/0050/`, compared with 0047's MiniLM uses-on runs at
-  0.45. The threshold isn't changed here; a recommendation is reported.
+  0.45. A recommendation is reported; the user sets the threshold.
 - Smoke test on a fresh dev stack with 0049's data and four searches; the
   README's Example queries and Known limitations are updated.
+- Added after the evaluation (user's decision): `SEARCH_DOCUMENT_MIN_SIMILARITY`
+  0.45 → 0.56, test first, with the docs and the README searches redone.
 
 ## Acceptance Criteria
 
-- [ ] The phrase split: trims, drops a trailing full stop, drops empty and
+- [x] The phrase split: trims, drops a trailing full stop, drops empty and
       duplicate phrases, keeps at most 5 (unit).
-- [ ] The repository stores `uses` as the list of phrases (unit,
+- [x] The repository stores `uses` as the list of phrases (unit,
       integration).
-- [ ] The ingest pipeline version 3 adds one chunk per phrase (unit,
+- [x] The ingest pipeline version 3 adds one chunk per phrase (unit,
       integration).
-- [ ] Seeded with 0049's uses line, "address proof" returns the bill at the
-      0.45 threshold and "NevisWealth" returns no documents (integration).
-- [ ] A real upload stores its phrases as its last chunks (integration).
-- [ ] `make check` and `make test-integration` pass.
-- [ ] Three evaluation runs and the comparison with 0047 are in
+- [x] Seeded with 0049's uses line, "address proof" returns the bill and
+      "NevisWealth" returns no documents (integration), at 0.45 and again
+      at 0.56.
+- [x] A real upload stores its phrases as its last chunks (integration).
+- [x] `make check` and `make test-integration` pass.
+- [x] Three evaluation runs and the comparison with 0047 are in
       `meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md`.
-- [ ] The smoke test and every command are in
+- [x] The smoke test and every command are in
       `meta/validations/2026-12-08-0050-per-phrase-uses-chunks.md`; the
       README matches the results.
+- [x] The default threshold is 0.56 in `app/config.py` and `.env.example`
+      (test first), and the README and design give it with its reason.
 
 ## Open Questions
 
@@ -80,7 +85,7 @@ approved this change.
 ## Assumptions
 
 - `SEARCH_DOCUMENT_MIN_SIMILARITY` stays 0.45 unless the user changes it
-  after the evaluation.
+  after the evaluation. The user set it to 0.56.
 - Existing dev stacks are rebuilt with `make clean` (no migrations).
 
 ## Drafting Notes

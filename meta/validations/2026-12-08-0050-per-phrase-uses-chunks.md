@@ -2281,3 +2281,274 @@ nevis-opensearch-1 Up 5 minutes (healthy)
 (exit 0)
 
 ````
+
+## Threshold 0.56
+
+Added after the evaluation: the user chose per-phrase chunks with
+`SEARCH_DOCUMENT_MIN_SIMILARITY=0.56`. Run after commit `8821c2b`.
+
+| Check | Expected | Got | Output |
+|---|---|---|---|
+| `make check` with the three default tests moved to 0.56 | red | 4 failed: `test_search_returns_both_kinds_merged`, `test_defaults_follow_the_design`, `test_env_example_lists_every_setting_with_its_default`, `test_both_searches_run_with_the_settings_and_their_results_merge` (the `(exit 0)` is `grep`'s, at the end of the pipe; make printed `Error 1`) | `o50` |
+| `make check` with 0.56 in `app/config.py` and `.env.example` | pass | 1249 passed, 100% coverage | `o51` |
+| `make test-integration` | pass, including the seeded "address proof" test | 81 passed; `test_address_proof_returns_the_bill_through_one_phrase_of_its_uses_line` passes at 0.56 (the "proof of address" chunk scores 0.948) | `o52` |
+| `make up` on the dev stack (no clean, v3 data from the smoke test) | healthy, 0.56 | `/health` 200; the api's settings give 0.56 | `smoke056/01` |
+| `q=NevisWealth` | John Doe | John Doe only | `smoke056/10` |
+| `q=address proof` | the bill only if its line names the use | Mary Smith only (the bill's phrases don't name it; best 0.277) | `smoke056/11` |
+| `q=utility bill` | Mary, then the bill | Mary, then the bill (the bill's content chunk scores 0.58) | `smoke056/12` |
+| `q=holiday in Portugal` | `[]` | `[]` | `smoke056/13` |
+
+The four searches give the same results as at 0.45 (section above). The
+dev stack's `.env` has no `SEARCH_DOCUMENT_MIN_SIMILARITY` line, so the new
+default applies.
+
+### `o50-red-056.txt`
+
+````
+$ git log --oneline -1; git status --short
+8821c2b Per-phrase uses chunks with evaluation and smoke test (ticket 0050, not yet accepted)
+ M tests/component/test_search.py
+ M tests/unit/test_config.py
+ M tests/unit/test_search_service.py
+(exit 0)
+
+$ make check 2>&1 | grep -E '^(FAILED|ERROR)|passed|failed|Error'
+All checks passed!
+E       AssertionError: assert [('John Doe', 10, 0.45)] == [('John Doe', 10, 0.56)]
+tests/component/test_search.py:93: AssertionError
+E       AssertionError: assert {'api_keys': ...': 120.0, ...} == {'api_keys': ...ds': 120, ...}
+tests/unit/test_config.py:69: AssertionError
+E       AssertionError: assert {'api_keys': ...': 120.0, ...} == {'api_keys': ...ds': 120, ...}
+tests/unit/test_config.py:484: AssertionError
+E       AssertionError: assert [('utility bill', 10, 0.45)] == [('utility bill', 10, 0.56)]
+tests/unit/test_search_service.py:97: AssertionError
+FAILED tests/component/test_search.py::test_search_returns_both_kinds_merged
+FAILED tests/unit/test_config.py::test_defaults_follow_the_design - Assertion...
+FAILED tests/unit/test_config.py::test_env_example_lists_every_setting_with_its_default
+FAILED tests/unit/test_search_service.py::test_both_searches_run_with_the_settings_and_their_results_merge
+================ 4 failed, 1245 passed, 81 deselected in 42.54s ================
+make: *** [Makefile:89: check] Error 1
+(exit 0)
+
+````
+
+### `o51-green-check-056.txt`
+
+````
+$ make check
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+133 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 129 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: respx-0.23.1, anyio-4.16.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 1330 items / 81 deselected / 1249 selected
+
+tests/component/test_app.py .....                                        [  0%]
+tests/component/test_auth.py ..................                          [  1%]
+tests/component/test_body_limit.py .................                     [  3%]
+tests/component/test_clients.py ............                             [  4%]
+tests/component/test_documents.py ...............                        [  5%]
+tests/component/test_domain_errors.py ................                   [  6%]
+tests/component/test_errors.py ........................                  [  8%]
+tests/component/test_health.py ...........                               [  9%]
+tests/component/test_request_id.py ...........................           [ 11%]
+tests/component/test_search.py .............                             [ 12%]
+tests/unit/steps/test_cluster.py ....................................    [ 15%]
+tests/unit/steps/test_embedding_model.py ........................        [ 17%]
+tests/unit/steps/test_indices.py ......................                  [ 19%]
+tests/unit/steps/test_order.py .                                         [ 19%]
+tests/unit/steps/test_pipelines.py .................                     [ 20%]
+tests/unit/steps/test_summary_model.py ................                  [ 21%]
+tests/unit/test_asgi.py .......                                          [ 22%]
+tests/unit/test_client_schemas.py ...................................... [ 25%]
+........................................................................ [ 31%]
+..........................                                               [ 33%]
+tests/unit/test_client_service.py ..........                             [ 34%]
+tests/unit/test_config.py .............................................. [ 37%]
+........................................................................ [ 43%]
+...........................................................              [ 48%]
+tests/unit/test_context.py ..                                            [ 48%]
+tests/unit/test_dependencies.py ............                             [ 49%]
+tests/unit/test_document_dependencies.py .                               [ 49%]
+tests/unit/test_document_schemas.py ...................................  [ 52%]
+tests/unit/test_document_service.py ...................                  [ 53%]
+tests/unit/test_documents_repository.py .......................          [ 55%]
+tests/unit/test_domain_errors.py ..........                              [ 56%]
+tests/unit/test_errors.py ...............                                [ 57%]
+tests/unit/test_evaluation_report.py ...............                     [ 58%]
+tests/unit/test_fake_repositories.py ............                        [ 59%]
+tests/unit/test_health.py ....................                           [ 61%]
+tests/unit/test_indices.py .........................                     [ 63%]
+tests/unit/test_logging.py ...................                           [ 65%]
+tests/unit/test_main.py ..........                                       [ 65%]
+tests/unit/test_middleware.py ...............                            [ 67%]
+tests/unit/test_ollama.py ........                                       [ 67%]
+tests/unit/test_opensearch.py .....                                      [ 68%]
+tests/unit/test_pipelines.py .........                                   [ 68%]
+tests/unit/test_redaction.py ........................................... [ 72%]
+........................................................................ [ 77%]
+...................                                                      [ 79%]
+tests/unit/test_repositories.py ........................................ [ 82%]
+.............................                                            [ 85%]
+tests/unit/test_rrf.py ........                                          [ 85%]
+tests/unit/test_runner.py ........                                       [ 86%]
+tests/unit/test_search_queries.py .............                          [ 87%]
+tests/unit/test_search_query.py .....................                    [ 89%]
+tests/unit/test_search_repositories.py ................................  [ 91%]
+tests/unit/test_search_service.py ........                               [ 92%]
+tests/unit/test_summarizer.py .......................................... [ 95%]
+.......................................................                  [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL    1560      0    270      0   100%
+
+52 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 1249 passed, 81 deselected in 41.24s =====================
+(exit 0)
+
+````
+
+### `o52-green-integration-056.txt`
+
+````
+$ make test-integration
+docker volume create nevis-test-ollama-models >/dev/null
+docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml up -d --wait opensearch ollama && \
+	docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml run --rm tools pytest -m integration; \
+	status=$?; docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml down -v; exit $status
+ Network nevis-test_search  Creating
+ Network nevis-test_search  Created
+ Network nevis-test_llm  Creating
+ Network nevis-test_llm  Created
+ Volume "nevis-test_opensearch-data"  Creating
+ Volume "nevis-test_opensearch-data"  Created
+ Container nevis-test-opensearch-1  Creating
+ Container nevis-test-ollama-1  Creating
+ Container nevis-test-opensearch-1  Created
+ Container nevis-test-ollama-1  Created
+ Container nevis-test-opensearch-1  Starting
+ Container nevis-test-ollama-1  Starting
+ Container nevis-test-ollama-1  Started
+ Container nevis-test-opensearch-1  Started
+ Container nevis-test-ollama-1  Waiting
+ Container nevis-test-opensearch-1  Waiting
+ Container nevis-test-ollama-1  Healthy
+ Container nevis-test-opensearch-1  Healthy
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: respx-0.23.1, anyio-4.16.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 1330 items / 1249 deselected / 81 selected
+
+tests/integration/test_client_mapping.py ...................             [ 23%]
+tests/integration/test_clients.py ..                                     [ 25%]
+tests/integration/test_documents.py ...                                  [ 29%]
+tests/integration/test_documents_repository.py .......                   [ 38%]
+tests/integration/test_embedding_model.py ..                             [ 40%]
+tests/integration/test_health.py .                                       [ 41%]
+tests/integration/test_indices.py ..........                             [ 54%]
+tests/integration/test_pipelines.py ....                                 [ 59%]
+tests/integration/test_radial_search.py .                                [ 60%]
+tests/integration/test_repositories.py ............                      [ 75%]
+tests/integration/test_search.py ..........                              [ 87%]
+tests/integration/test_stack.py ..                                       [ 90%]
+tests/integration/test_startup_check.py ..                               [ 92%]
+tests/integration/test_summarizer.py ...                                 [ 96%]
+tests/integration/test_summary_model.py ...                              [100%]
+
+=============== 81 passed, 1249 deselected in 148.23s (0:02:28) ================
+ Container nevis-test-ollama-1  Stopping
+ Container nevis-test-opensearch-1  Stopping
+ Container nevis-test-ollama-1  Stopped
+ Container nevis-test-ollama-1  Removing
+ Container nevis-test-ollama-1  Removed
+ Container nevis-test-opensearch-1  Stopped
+ Container nevis-test-opensearch-1  Removing
+ Container nevis-test-opensearch-1  Removed
+ Network nevis-test_search  Removing
+ Network nevis-test_llm  Removing
+ Volume nevis-test_opensearch-data  Removing
+ Volume nevis-test_opensearch-data  Removed
+ Network nevis-test_search  Removed
+ Network nevis-test_llm  Removed
+(exit 0)
+
+````
+
+### `smoke056/01-up.txt`
+
+````
+$ make up 2>&1 | tail -n 6
+ Container nevis-opensearch-1  Waiting
+ Container nevis-ollama-1  Waiting
+ Container nevis-api-1  Waiting
+ Container nevis-opensearch-1  Healthy
+ Container nevis-api-1  Healthy
+ Container nevis-ollama-1  Healthy
+(exit 0)
+
+health after 1 tries: 200
+$ docker compose exec -T api python -c 'from app.config import Settings; print(Settings().search_document_min_similarity)'
+0.56
+(exit 0)
+
+````
+
+### `smoke056/10-search-neviswealth.txt`
+
+````
+$ curl -H 'X-API-Key: <key>' 'http://127.0.0.1:8000/search?q=NevisWealth'
+status: 200
+[{"type":"client","client":{"id":"bb9f6490-a928-4978-b404-3c498dac719f","first_name":"John","last_name":"Doe","email":"john.doe@neviswealth.com","description":"Advisor at Nevis Wealth","social_links":["https://www.linkedin.com/in/johndoe"]}}]
+(exit 0)
+````
+
+### `smoke056/11-search-address-proof.txt`
+
+````
+$ curl -H 'X-API-Key: <key>' 'http://127.0.0.1:8000/search?q=address%20proof'
+status: 200
+[{"type":"client","client":{"id":"4fedc5ae-b174-43cf-93d5-57ea6f7394a1","first_name":"Mary","last_name":"Smith","email":"mary.smith@example.com","description":"Sent a utility bill as proof of her new address","social_links":[]}}]
+(exit 0)
+````
+
+### `smoke056/12-search-utility-bill.txt`
+
+````
+$ curl -H 'X-API-Key: <key>' 'http://127.0.0.1:8000/search?q=utility%20bill'
+status: 200
+[{"type":"client","client":{"id":"4fedc5ae-b174-43cf-93d5-57ea6f7394a1","first_name":"Mary","last_name":"Smith","email":"mary.smith@example.com","description":"Sent a utility bill as proof of her new address","social_links":[]}},{"type":"document","document":{"id":"f374ce11-6fc7-4455-9068-e8ec9cb76b5b","client_id":"5f58162a-f137-4f87-b37c-3eae323cb1c1","title":"Electricity bill, March 2026","created_at":"2026-12-08T19:15:35.834817Z","summary":"Ms Anika Patel's electricity bill for March 2026 shows usage of 312 kWh at 28.6 pence per kWh, standing charge of £14.20, and an amount due of £103.43 collected by direct debit on April 15, 2026."}}]
+(exit 0)
+````
+
+### `smoke056/13-search-holiday.txt`
+
+````
+$ curl -H 'X-API-Key: <key>' 'http://127.0.0.1:8000/search?q=holiday%20in%20Portugal'
+status: 200
+[]
+(exit 0)
+````
+
+### `smoke056/19-key-check.txt`
+
+````
+key in any output file: 0
+````

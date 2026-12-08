@@ -11,8 +11,8 @@ embedded as its own chunk (ingest pipeline v3), written to
 `meta/evaluation/0050/minilm-uses-true-run{1,2,3}/`. They are compared with
 0047's three MiniLM uses-on runs (`meta/evaluation/0047/minilm-uses-true-run{1,2,3}/`,
 whole line as one chunk), on the same labelled set (25 documents, 22
-queries, 526 judged pairs) and the same harness. The threshold was not
-changed: the app default is 0.45. Every command and output is in
+queries, 526 judged pairs) and the same harness. The runs used the
+threshold of the time, 0.45; the user then set 0.56 (Decision). Every command and output is in
 `meta/validations/2026-12-08-0050-per-phrase-uses-chunks.md` (sections 4
 and 5).
 
@@ -68,7 +68,7 @@ depends only on whether the model names the use: 0.95 if it does, under
 - The negatives are unaffected: no phrase reaches 0.25 for "NevisWealth",
   "cryptocurrency mining rig" or "holiday in Portugal".
 
-## Is 0.45 still the right threshold?
+## Was 0.45 still the right threshold?
 
 No, not with per-phrase chunks. At 0.45 the errors nearly double (60–66
 against 33–34). The tuned threshold moves to 0.564–0.569 with 33–36
@@ -79,7 +79,7 @@ gym's "proof of address").
 
 ## Recommendation
 
-The threshold was not changed here; the user decides.
+Written before the decision below, when the threshold was still 0.45.
 
 1. **If per-phrase chunks stay, raise `SEARCH_DOCUMENT_MIN_SIMILARITY` to
    about 0.56.** That matches 0047's error count at 0.45 (33–36 against
@@ -100,6 +100,26 @@ line not diluting it). Its cost is precision on "proof of …" queries,
 which the uses line was already weak on. A larger labelled set would be
 needed to tell the two options apart with confidence: their best error
 counts are 1–5 apart on 526 pairs, with margins of 0.011 or less.
+
+## Decision
+
+The user chose option 1 after reading this report: per-phrase uses chunks
+ship, and `SEARCH_DOCUMENT_MIN_SIMILARITY` goes from 0.45 to **0.56**
+(`app/config.py`, `.env.example`, README, design 4.4, 6.7 and 8.7,
+ADR-0004). The trade-offs, stated in the README's Known limitations:
+
+- a wrongly generated use matches in full: the gym membership scores 1.0
+  for "proof of address" at any threshold;
+- "utility bill" no longer reaches the gas bill (0.4772). Keywords don't
+  return it either, since a document is returned only when one of its
+  chunks reaches the threshold: at 0.564 the app's document query
+  returned only the electricity bill for "utility bill" in all three runs
+  (`make eval-report`, "Documents returned at the tuned threshold");
+- whether a document is found by its use depends on the model naming it.
+
+The change and its test runs are in
+`meta/validations/2026-12-08-0050-per-phrase-uses-chunks.md`, section
+"Threshold 0.56".
 
 ## Caveats
 

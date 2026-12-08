@@ -21,10 +21,10 @@ mapping, the search query and the API response don't change.
 | 3. Docs | README: Documents, Search, Startup check upgrade note (`make clean`), Known limitations; design and ADR lines that describe the uses chunk | Read through |
 | 4. Evaluation | `make eval DOCUMENT_USES_EXPANSION=true RUN=1..3 EVAL_RESULTS=meta/evaluation/0050`, `make eval-report`, compared with 0047's MiniLM uses-on runs at 0.45 | `meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md` |
 | 5. Smoke test | `make clean && make up`, 0049's three clients and four documents, the four README searches; README Example queries updated; the stack left running | `meta/validations/2026-12-08-0050-per-phrase-uses-chunks.md` |
+| 6. Threshold 0.56 (added after the evaluation, the user's decision) | **Done:** the three tests that pin the default (`tests/unit/test_config.py`, `tests/unit/test_search_service.py`, `tests/component/test_search.py`) moved to 0.56 and ran red (4 failed, including the `.env.example` check); then `app/config.py` and `.env.example` set 0.56. The seeded "address proof" integration test still passes at 0.56. README Search, Example queries (re-run on the dev stack) and Known limitations; design 4.4, 6.7, 8.7, Future Work, open question 2 and build step 5; ADR-0003 and ADR-0004; the design's Makefile table gained `make eval` and `make eval-report` | Red `make check`, then green `make check` and `make test-integration`, and the four searches, in the validation record |
 
 Every command, its output and `(exit N)` go in the validation record.
 
 ## Not done
 
-- No threshold change: the evaluation reports a recommendation.
 - No prompt change and no mapping version bump.

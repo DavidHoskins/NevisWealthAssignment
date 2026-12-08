@@ -885,8 +885,8 @@ always gives the best result 1.0. Without an *absolute* check, a search for
   Certain to work, at the cost of one extra request per search and the
   filtering logic sitting in the API.
 - **Threshold:** `SEARCH_DOCUMENT_MIN_SIMILARITY`, expressed as **cosine
-  similarity** (default **0.45** since 0047, 0.35 before). The API converts
-  it to a Lucene score, `(1 + cos) / 2` (0.45 → 0.725). MiniLM
+  similarity** (default **0.56** since 0050; 0.45 from 0047, 0.35 before).
+  The API converts it to a Lucene score, `(1 + cos) / 2` (0.56 → 0.78). MiniLM
   was expected to give about 0.5–0.8 for paraphrases, 0.3–0.5 for related
   topics and below about 0.2 for unrelated text. 0012 measured 0.58–0.63 for
   "utility bill" and "electricity bill" against a bill, but 0.093 for
@@ -916,8 +916,14 @@ always gives the best result 1.0. Without an *absolute* check, a search for
   the whole line diluted a named use (0.396 for the bill in 0049's smoke
   test). A named "proof of address" now scores 0.948, but wrong and
   generic phrases count in full too: at 0.45 the same evaluation makes
-  60–66 errors, and the tuned threshold moves to about 0.56 (33–36
-  errors). The threshold is left at 0.45 for the user to decide (notes in
+  60–66 errors, and the tuned threshold moves to 0.564–0.569 (33–36
+  errors, margins of 0.005 or less). The user set the default to **0.56**.
+  The trade-offs: a wrongly generated use matches in full (the gym
+  membership scores 1.0 for "proof of address"), "utility bill" no longer
+  reaches the gas bill (0.477, and keywords alone don't return a
+  document), and whether a document is found by its use depends on the
+  model naming it. Like 0.45, it is the best value a small set supports,
+  not a calibrated constant (notes in
   `meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md`).
 - **Lexical side:** `minimum_should_match: "2<75%"` stops a document that
   shares only one word (e.g. "proof") from coming back.
@@ -1531,6 +1537,8 @@ which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
 | `make test-unit` | Unit tests (`tools` container, no services needed) |
 | `make test-component` | Component tests (`tools` container, no services needed) |
 | `make test-integration` | Integration tests against a **separate** compose project (`-p nevis-test`), so dev data isn't touched; torn down afterwards. Ollama's models stay in the external volume `nevis-test-ollama-models`, created if missing and kept by the teardown |
+| `make eval` | One evaluation run (`DOCUMENT_USES_EXPANSION`, `RUN`, `EVAL_RESULTS`) on a fresh, separate `nevis-eval` stack with no ports, sharing `nevis-test-ollama-models`: uploads `data/evaluation/` through the API, records cosines, `/search` results, latency and memory, then removes the stack (0047) |
+| `make eval-report` | Tables from every evaluation run in `EVAL_RESULTS` (default `meta/evaluation/0047`): errors, gaps and tuned thresholds (0047) |
 | `make test-eval` | Relevance evaluation set (section 7.4) |
 | `make seed` | Load the synthetic dataset into the dev stack through the API; `SEED_DIR=` for custom data (7.4) |
 | `make test` | All test suites |
@@ -1587,7 +1595,7 @@ All runtime settings are environment variables, loaded and validated by
 | `SEARCH_MAX_DOCUMENTS` | `10` | Document results before merging |
 | `SEARCH_MAX_RESULTS` | `20` | Results after RRF merge |
 | `SEARCH_RRF_K` | `60` | RRF rank constant |
-| `SEARCH_DOCUMENT_MIN_SIMILARITY` | `0.45` | Absolute relevance threshold for documents, as cosine similarity (converted to a Lucene score internally); set from 0047's evaluation (4.4) |
+| `SEARCH_DOCUMENT_MIN_SIMILARITY` | `0.56` | Absolute relevance threshold for documents, as cosine similarity (converted to a Lucene score internally); set from 0050's evaluation of per-phrase uses chunks (4.4) |
 | `LOG_LEVEL` | `INFO` | One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` (any case); `DEBUG` logs scores and matched clauses |
 | `LOG_REDACT_FIELDS` | `email:mask,first_name,last_name,full_name,description,social_links,title,content,summary,embedding_chunks,q,query,query_text` | Sensitive log fields and their strategy (`mask`/`redact`/`hash`; default `redact`). Names are case-insensitive, `-` read as `_`, a dotted key matched by its first part; blank names, unknown strategies and duplicates stop startup |
 | `LOG_REDACT_HMAC_KEY` | _(unset)_ | Secret for the `hash` strategy, held as a secret; startup fails if `hash` is used without it. A blank value counts as unset |
@@ -2047,18 +2055,21 @@ test-deploy-smoke` passing before deployment.
   The uses line (3.3, 0045, `DOCUMENT_USES_EXPANSION`) covers what the
   summary model infers, with limits: it is generated, so it can be wrong
   or missing (`qwen2.5:1.5b` names "proof of address" for the bill only
-  about 4 times in 10 in the 0045 probe, 6 of 6 in 0047's evaluation, so
-  the brief's example isn't guaranteed, and it
+  about 4 times in 10 in the 0045 probe, 6 of 6 in 0047's evaluation and
+  2 of 3 in 0050's, so the brief's example isn't guaranteed, and it
   gave a council tax bill "proof of employment") or steered by the
-  uploader through prompt injection (4.1); it costs a second model call
-  per upload (under a second warm for a short document, more for long
-  ones); and the 0.45 threshold rests on a small set: on 0047's 25
-  documents no threshold separates every pair, and at 0.45 the uses line
-  still lets a gym membership in for "proof of address" and misses most
-  address documents other than the bills.
+  uploader through prompt injection (4.1). Since 0050 each phrase is its
+  own chunk, so a named use scores about 0.95 and a wrong one matches in
+  full too: the gym membership, which shows no address, scores 1.0 for
+  "proof of address". It costs a second model call per upload (under a
+  second warm for a short document, more for long ones). The 0.56
+  threshold rests on a small set: on 0050's 25 documents no threshold
+  separates every pair, the tuned margin is 0.005 or less, and at 0.56
+  "utility bill" no longer reaches the gas bill (0.477).
   Fixes are in Future Work. Notes in
-  `meta/notes/2026-12-08-0045-uses-expansion-probe.md` and
-  `meta/notes/2026-12-08-0047-evaluation.md`.
+  `meta/notes/2026-12-08-0045-uses-expansion-probe.md`,
+  `meta/notes/2026-12-08-0047-evaluation.md` and
+  `meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md`.
 - For a few seconds after OpenSearch restarts, ML Commons reports the model
   `DEPLOYED` before it redeploys it; the startup check accepts it,
   `/health` can report up, and an embedding request in that window fails
@@ -2096,7 +2107,7 @@ test-deploy-smoke` passing before deployment.
 |---|---|---|
 | Versioned migration scripts | Version mismatches should point to a traceable history; during development a version change is wiped with `make clean` | 1.2 |
 | Stronger embedding model | bge-m3 through Ollama was tried (0046) and lost to MiniLM on every measure in 0047's evaluation, so it was removed (ADR-0010, withdrawn); another model would need to beat MiniLM on that set first | 4.4, 8.7 |
-| Threshold calibrated on a larger evaluation set | 0.45 comes from 0047's 25 documents, with tuned margins of 0.011 or less | 4.4, 7.4 |
+| Threshold calibrated on a larger evaluation set | 0.56 comes from 0050's 25 documents, with tuned margins of 0.005 or less | 4.4, 7.4 |
 | Query-time expansion with the LLM (0023) | Covers queries the uses line misses, if search latency allows an LLM call | 4.4 |
 | Cross-encoder re-rank on a larger model | MiniLM's cross-encoder failed in 0022 | 4.4 |
 | Curated synonym list for common phrases | Cheap and predictable for known phrases ("address proof" → "utility bill") | 4.4 |
@@ -2131,13 +2142,13 @@ The build steps, one epic each:
 | 2 | API foundations: JSON logs, redaction, request IDs, problem+json errors, API keys, `/health` (0024, built; 0026 and 0028 awaiting the user's review) |
 | 3 | Write flows (0031): spikes on OpenSearch's write answers and Ollama's summary call, then schemas, repositories, `POST /clients`, summaries, `POST /clients/{id}/documents` (3, 5), with the OpenSearch request policy, a request body limit and domain errors. Includes one tidy ticket: split `app/bootstrap/checks.py`, 0020's simplify follow-ups and the test tidies from the 0016–0021 reviews. Since the scope cut (2026-12-08) it also holds `GET /search` (0044: the client and document queries and RRF, 4), then a README pass |
 | 4 | Future work (scope cut, 2026-12-08): query expansion (0023) |
-| 5 | Future work (scope cut, 2026-12-08): synthetic dataset, `make seed`, `make test-eval` and question 2's threshold calibration (7.4); 0047 set the threshold to 0.45 on its own held-out set |
+| 5 | Future work (scope cut, 2026-12-08): synthetic dataset, `make seed`, `make test-eval` and question 2's threshold calibration (7.4); 0047 set the threshold to 0.45 on its own held-out set, and 0050 to 0.56 on the same set with per-phrase uses chunks |
 | 6 | Future work (scope cut, 2026-12-08): deployment security: OpenSearch security, `make certs`, `make deploy-env`, `make test-deploy-smoke` (8.5) |
 
 | # | Question | Resolve by |
 |---|---|---|
 | 1 | Does radial `min_score` work on a nested lucene `knn_vector` inside a `hybrid` query in 3.10? If not, switch to fallback B (4.4) | **Resolved (0012):** yes. Approach A, through the index's default search pipeline; kept as an integration test (7.3) |
-| 2 | Is MiniLM good enough for the brief's "address proof" → "utility bill" example, and what's the right `SEARCH_DOCUMENT_MIN_SIMILARITY`? | The threshold: **0.45 since 0047**, from a held-out set of 25 documents and 22 queries (4.4; notes in `meta/notes/2026-12-08-0047-evaluation.md`), where no threshold separates every pair and the tuned margins are 0.011 or less; the 7.4 calibration report is still future work. The model: MiniLM stays; bge-m3 lost on every measure in 0047 and was removed (ADR-0010, withdrawn). The example: **not met reliably (0045).** "address proof" gave the bill a cosine of 0.093 and "NevisWealth" 0.226 (0012), and none of the fixes tried in 0022 (the summary embedded with the chunks, two other embedding models, a cross-encoder re-rank) separated them. 0045 embeds a generated uses line as one more chunk (switchable): 0.61 for the bill when the line names "proof of address", "NevisWealth" unchanged, but `qwen2.5:1.5b` names that use only about 4 times in 10 in the 0045 probe, 6 of 6 in 0047 (8.7). Notes in `meta/notes/2026-12-08-0045-uses-expansion-probe.md`, `meta/notes/2026-12-06-0012-radial-search-inside-hybrid-open-question-1.md` and `meta/notes/2026-12-06-0022-brief-address-proof-example.md` |
+| 2 | Is MiniLM good enough for the brief's "address proof" → "utility bill" example, and what's the right `SEARCH_DOCUMENT_MIN_SIMILARITY`? | The threshold: **0.56 since 0050** (0.45 from 0047), from a held-out set of 25 documents and 22 queries (4.4; notes in `meta/notes/2026-12-08-0047-evaluation.md` and `meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md`), where no threshold separates every pair and the tuned margins are 0.005 or less with per-phrase uses chunks; the 7.4 calibration report is still future work. The model: MiniLM stays; bge-m3 lost on every measure in 0047 and was removed (ADR-0010, withdrawn). The example: **not met reliably (0045).** "address proof" gave the bill a cosine of 0.093 and "NevisWealth" 0.226 (0012), and none of the fixes tried in 0022 (the summary embedded with the chunks, two other embedding models, a cross-encoder re-rank) separated them. 0045 embeds a generated uses line as one more chunk (switchable): 0.61 for the bill when the line names "proof of address", "NevisWealth" unchanged, but `qwen2.5:1.5b` names that use only about 4 times in 10 in the 0045 probe, 6 of 6 in 0047, 2 of 3 in 0050 (8.7). Since 0050 each phrase is its own chunk, so a named use scores about 0.95. Notes in `meta/notes/2026-12-08-0045-uses-expansion-probe.md`, `meta/notes/2026-12-06-0012-radial-search-inside-hybrid-open-question-1.md` and `meta/notes/2026-12-06-0022-brief-address-proof-example.md` |
 | 3 | Does `search.allow_expensive_queries: false` block any query type the design uses: nested, neural, `hybrid`, or `multi_match` with `fuzziness` (4.2)? | **Resolved (0013):** yes, `fuzziness` and `nested`, so the setting was dropped (4.1). Notes in `meta/notes/2026-12-06-0013-expensive-queries-setting-open-question-3.md` |
 | 4 | Are MiniLM (in OpenSearch 3.10's pretrained list) and `qwen2.5:1.5b` (in the Ollama library) available under those names? | **Resolved (0009):** yes. MiniLM at version `1.0.2` (8.1, 6.7) |
 | 5 | Deployment: a possible future option to revisit | User decision (8.6) |
