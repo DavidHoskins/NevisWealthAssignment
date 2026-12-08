@@ -20,6 +20,7 @@ stack, then fix and recheck. Documentation and live commands; no code.
 | 4. Without make | `make down`; `.env` set aside; the documented commands; `/health`; one search with the placeholder key; `docker compose down`; `.env` restored; `make up`; `make seed` | Output in the validation record |
 | 5. Tests | `make check`; `make test-integration`; `make -n eval`, `make -n eval-report` | Output in the validation record |
 | 6. Fix and recapture | Wrong claims fixed; changed outputs pasted; notes under the examples rechecked; design or ADR factual errors fixed and listed | Diff and a "fixed" column in the claim table |
+| 6a. Review items | The eight items from the epic's reviews (ticket, "Items from the epic's reviews"): README brief examples, chunk unit, "the dev stack", the redeploy window, the restart figures, design 6.1 and 6.6, explainer 1.4, 3.5, 8.2 and 12, `QUICKSTART.md` step 6 hints | Each item in the "fixed" list of the validation record; the chunk unit checked live with the ingest pipeline's `_simulate` |
 | 7. Final checks | `ste_check.py` and the terms grep on all documents in scope; `link_check.py` (no `pending`); `wc -l` limits; `make check` | Output in the validation record |
 
 ## Not done

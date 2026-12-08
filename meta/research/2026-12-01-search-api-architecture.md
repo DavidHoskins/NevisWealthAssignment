@@ -453,17 +453,19 @@ Steps:
    with the model ID filled in at startup
 5. **`remove`**: `embedding_source`
 
-**Why 150 words:**
+**Why 150 tokens (about 150 English words):**
 
-- The chunker counts words, but MiniLM's limit is 256 *subword* tokens,
-  including 2 marker tokens.
+- The chunker counts the tokens of the standard analyser: one per English
+  word, one per CJK character (0066 checked this with the pipeline's
+  `_simulate`). MiniLM's limit is 256 *subword* tokens, including 2 marker
+  tokens.
 - English averages about 1.3 subwords per word, and number-heavy financial
   text (IBANs, amounts, surnames) splits further.
 - Anything over the limit is cut off silently, which would hide the end of
   every chunk from similarity search (against ADR-0008).
 - MiniLM also works best on short passages (about 128 subwords, what it was
   mostly trained on).
-- 150 words leaves room for about 1.7 subwords per word; the 20% overlap
+- 150 tokens leaves room for about 1.7 subwords per word; the 20% overlap
   keeps context across chunk edges.
 
 **Analyser token limit (found in 0032):** `text_chunking` analyses the text
@@ -1310,6 +1312,7 @@ Rate limiting on creates would slow down anyone probing emails.
 │   └── seed.py                 # make seed: loads data/seed.json through the public API
 └── tests/
     ├── unit/, component/, integration/      # section 7
+    ├── evaluation/             # an empty package (__init__.py only); no tests yet
     └── fakes.py, logs.py       # shared fakes and the log helper
 ```
 
@@ -1564,7 +1567,7 @@ which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
 | `make test-component` | Component tests (`tools` container, no services needed) |
 | `make test-integration` | Integration tests against a **separate** compose project (`-p nevis-test`), so dev data isn't touched; torn down afterwards. Ollama's models stay in the external volume `nevis-test-ollama-models`, created if missing and kept by the teardown |
 | `make eval` | One evaluation run (`DOCUMENT_USES_EXPANSION`, `RUN`, `EVAL_RESULTS`) on a fresh, separate `nevis-eval` stack with no ports, sharing `nevis-test-ollama-models`: uploads `data/evaluation/` through the API, records cosines, `/search` results, latency and memory, then removes the stack (0047) |
-| `make eval-report` | Tables from every evaluation run in `EVAL_RESULTS` (default `meta/evaluation/0047`): errors, gaps and tuned thresholds (0047) |
+| `make eval-report` | Tables from every evaluation run in `EVAL_RESULTS` (default `meta/evaluation/local`, git-ignored, since 0064; with no runs there it stops with a hint): errors, gaps and tuned thresholds (0047) |
 | `make test-eval` | **Planned, not built (7.4).** Relevance checks on a labelled dataset as a pytest suite |
 | `make seed` | Load `data/seed.json` (the README's example data: three clients, four documents) into the running dev stack through the API, with `docker-compose.seed.yml`; a seed client's `409` stops it with a hint to run `make clean` (7.4) |
 | `make test` | **Planned, not built.** All test suites |
@@ -2120,10 +2123,12 @@ test-deploy-smoke` passing before deployment.
   `meta/notes/2026-12-08-0047-evaluation.md` and
   `meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md`.
 - After OpenSearch restarts on existing data, ML Commons redeploys the
-  embedding model by itself, about 15–20 s here, and embedding requests
-  fail until it ends (`400` "Model not ready yet", answered `503`). The
-  model's stored state reads `DEPLOYED` for the first seconds of that
-  window. Since 0059 the startup check and `/health` read the live state
+  embedding model by itself, and embedding requests fail until it ends
+  (`400` "Model not ready yet", answered `503`). In 0059's tests the load
+  took up to about 17 s after OpenSearch answered, and the model's stored
+  state read `DEPLOYED` for its first 8 s; a restart of OpenSearch alone
+  gave about 40 s of `503` in all (about 24 s until OpenSearch answered,
+  then the load). Since 0059 the startup check and `/health` read the live state
   from the profile API instead, so after `make down` and `make up` the api
   doesn't serve until a node has the model loaded, and `make up` returns
   once searches work. If OpenSearch restarts under a running api, searches

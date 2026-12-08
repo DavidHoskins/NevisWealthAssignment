@@ -74,6 +74,32 @@ behaviour.
   and listed (CLAUDE.md rule 7 under `/orchestrate`). Anything else is
   listed for the user.
 - **Final STE and terms check** on all documents in scope.
+- **Items from the epic's reviews** (0061-0065), fixed here:
+  1. `README.md`: show the brief's two example queries, `NevisWealth` and
+     `address proof`, briefly (real output, or one line each and a link to
+     `docs/examples.md`). The README stays at 150 lines or fewer.
+  2. Chunk size: "150 words" (`README.md`, `docs/api.md`,
+     `docs/operations.md`) against "150 tokens"
+     (`docs/trade-offs-and-next-steps.md`). Check the pipeline resource and
+     the design, and make every document agree.
+  3. `docs/evaluation.md` and `docs/operations.md`: "does not touch the
+     stack" is ambiguous after the text about the test and eval stacks. Say
+     "the dev stack" (or similar), as in the terms table.
+  4. `docs/operations.md` (Health): searches fail until the redeploy ends,
+     not only in the ~8 s while the stored record reads `DEPLOYED`.
+  5. The restart-window figures (8 s, the stored record; about 17 s, the
+     model load; about 40 s, the whole `503` window after an OpenSearch
+     restart): each place that gives them says which part each one is
+     (`docs/operations.md`, `docs/trade-offs-and-next-steps.md`, explainer
+     3.5 and 8.2, design 8.7, where "15-20 s" is inconsistent).
+  6. Design: the old `EVAL_RESULTS` default (`meta/evaluation/0047`) in
+     6.6; the 6.1 layout leaves out the empty `tests/evaluation/` package.
+  7. Explainer: section 12 is not "the only place that names tickets as
+     history"; 1.4 and 3.5 give two names for the fourth model wait; "it
+     does not read up" in 8.2 is a phrasal verb.
+  8. `QUICKSTART.md`: the hint for a status other than `201` names only
+     `KEY` (a `503` or `422` has another cause); an empty `CLIENT` gives an
+     unexplained `404` on the upload. At most 100 lines, STE-clean.
 
 ## Acceptance Criteria
 

@@ -163,7 +163,7 @@ The worst case of the default startup timeouts is 37 minutes (design 8.3):
 - 120 s for the cluster health (`OPENSEARCH_STARTUP_TIMEOUT_SECONDS`).
 - Four waits of 300 s for the embedding model
   (`EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS`). These are the register task,
-  the deploy task, the settle and the load on a node (section 3.5).
+  the deploy task, the settle and the live state (section 3.5).
 - 900 s for the pull of the summary model
   (`SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`).
 
@@ -585,9 +585,11 @@ anything but `CREATED`, `RUNNING` or `COMPLETED` stops the start
 (`app/bootstrap/steps/embedding_model.py:129-148`).
 
 **The live state.** The stored state is a record in the ML Commons model
-index. After an OpenSearch restart on data that exists, that record reads
-`DEPLOYED` for about 8 s while no node has the model loaded. In that time a
-search or an upload fails (0059). The ML Commons profile API,
+index. After an OpenSearch restart on data that exists, ML Commons loads
+the model again. In the 0059 tests, the load took up to about 17 s after
+OpenSearch answered. For the first 8 s of the load, the record still read
+`DEPLOYED`, but no node had the model loaded. A search or an upload fails
+until the load ends. The ML Commons profile API,
 `GET /_plugins/_ml/profile/models/<id>`, gives the state on each node.
 `live_model_state` reads it (`app/bootstrap/opensearch.py:12-21`):
 
@@ -1100,7 +1102,9 @@ embedding_chunks_vector:
 ```
 
 A long document has several content chunks before the phrases. Each content
-chunk holds up to 150 tokens, with a 20% overlap with the next chunk.
+chunk holds up to 150 tokens, with a 20% overlap with the next chunk. A token
+is one word of the standard analyser: one English word, or one CJK character
+(0066 checked this with the pipeline's `_simulate`).
 
 **Why 150 tokens.** MiniLM reads at most 256 subword tokens, two of them
 markers. It cuts longer input silently. English has about 1.3 subwords for
@@ -1379,9 +1383,9 @@ tie goes to the client. The response is `[Mary, bill]`. The bill item has no
 `content` and no `uses` (`tests/integration/test_search.py:130-137`).
 
 **The weak point.** This works only when the LLM names "proof of address".
-In the README's real run, the model gave the bill "Record of electricity
-usage, billing details, payment method". The best phrase reached a cosine of
-0.277, and the bill did not come back (README, Example queries). The hit
+In the run recorded in Example queries (0066), the model gave the bill
+"Record of payment, billing information, utility usage". The best chunk
+reached a cosine of 0.285, and the bill was not in the results. The hit
 rate was about 4 in 10 in 0045, 6 of 6 in 0047 and 2 of 3 in 0050 (design
 8.7). The integration test seeds a fixed uses line to make the result
 stable.
@@ -1587,8 +1591,10 @@ restart:
   `200`.
 - **OpenSearch restarts while the API runs.** The API does not run the
   startup check again. Uploads, searches and `/health` give `503` until the
-  redeploy ends. In the 0059 test, this took about 40 s. `/health` reads the
-  live state, so it does not read up before searches work (design 8.7).
+  redeploy ends. In the 0059 test, this took about 40 s in all: about 24 s
+  until OpenSearch answered, then about 17 s for the model load. `/health`
+  reads the live state, so it gives `200` only when searches work (design
+  8.7).
 
 ### 8.3 At request time: Ollama
 
@@ -1892,8 +1898,6 @@ The code is the reference. The first version of this explainer, at
 `63a7846`, found ten places where the documents and the code did not agree.
 Each item below gives the old document text and the old code fact, as a
 record. "Fixed in" gives the change that fixed it, and the current state.
-This section is the only place in the explainer that names tickets as
-history.
 
 1. **Make targets that do not exist.** Design 6.6 listed `make certs`,
    `make deploy-env`, `make test-deploy-smoke`, `make test-eval`,
@@ -1960,9 +1964,6 @@ Count: 10 differences, all fixed. One small gap in item 4 stays open.
   How `min_max` treats a result set with one hit, and a document that only
   one sub-query returned, comes from OpenSearch internals. The repository
   does not test those values.
-- **The token unit of `text_chunking`.** The design says "150 words". The
-  processor counts tokens of its own tokenizer, which is close to words for
-  English. The explainer did not verify the tokenizer in OpenSearch 3.10.1.
 - **The reason for the step order of pipelines before indices.** The
   explainer infers that the `documents` index needs its default pipelines to
   exist. The code does not state this, and the explainer did not verify

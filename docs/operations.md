@@ -23,7 +23,7 @@ later.
 | `make typecheck` | `mypy` in strict mode |
 | `make test-unit` | Unit tests |
 | `make test-component` | Component tests |
-| `make test-integration` | Integration tests against a separate test stack (`nevis-test`). The target removes the test stack after the tests. It does not touch the stack or its data. The first run downloads the summary model (about 1 GB). Later runs use the copy in the volume `nevis-test-ollama-models` |
+| `make test-integration` | Integration tests against a separate test stack (`nevis-test`). The target removes the test stack after the tests. It does not change the stack from `make up` or its data. The first run downloads the summary model (about 1 GB). Later runs use the copy in the volume `nevis-test-ollama-models` |
 | `make check` | Lint, type check, unit and component tests, 90% coverage minimum |
 | `make lock` | Make `uv.lock` again after a change to `pyproject.toml` |
 | `make eval`, `make eval-report` | Search-quality evaluation (see [Evaluation](evaluation.md)) |
@@ -85,15 +85,18 @@ them is down, it answers `503` with the detail `A dependency is down`.
 
 The check does not use the stored record of the model. After a restart on
 data that exists (`make down`, then `make up`), ML Commons redeploys the
-model. For the first seconds of the redeploy, the stored record still reads
-`DEPLOYED`. In a test, this took about 8 s. Searches and uploads need the
-model, so they fail in that time. The profile API shows the live state of
-the model. The startup check and `/health` wait for the live state. So when
-`make up` returns, searches and uploads work.
+model. Searches and uploads need the model, so they fail until the redeploy
+ends. In tests, the model load took up to about 17 s after OpenSearch
+answered. For the first 8 s of the load, the stored record still read
+`DEPLOYED`.
+The profile API shows the live state of the model. The startup check and
+`/health` wait for the live state. So when `make up` returns, searches and
+uploads work.
 
 A restart of OpenSearch alone, while the API runs, also causes a redeploy.
 Searches, uploads and `/health` answer `503` until the redeploy ends. In a
-test, this took about 40 s.
+test, this took about 40 s in all: about 24 s until OpenSearch answered,
+then about 17 s for the model load.
 
 `GET /health` checks both dependencies at the same time. Each check has a
 limit of `HEALTH_CHECK_TIMEOUT_SECONDS` (default 5). Keep this value under
@@ -177,7 +180,8 @@ order:
    stops, and the error gives the redeploy steps.
 4. It creates the ingest pipeline `documents-ingest` if it is missing, with
    the ID of the embedding model in it. The pipeline cuts the text into
-   chunks of 150 words with 20% overlap, and embeds each chunk.
+   chunks of 150 tokens with 20% overlap, and embeds each chunk. A token is
+   one English word, or one CJK character.
 5. It creates the search pipeline `documents-hybrid` in the same way. The
    pipeline sets the model for `neural` queries. Then it combines the
    keyword search scores and the semantic search scores, with the weights

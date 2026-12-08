@@ -34,7 +34,7 @@ The first command puts the first API key from `.env` in `KEY`. The second comman
 
 The response is John Doe, because the domain of his email matches the query. Your IDs are different. [Example queries](docs/examples.md) has the other example searches.
 
-    [{"type":"client","client":{"id":"1607a9d8-a47f-4b0c-92a5-9427ec24c9d1","first_name":"John","last_name":"Doe","email":"john.doe@neviswealth.com","description":"Advisor at Nevis Wealth","social_links":["https://www.linkedin.com/in/johndoe"]}}]
+    [{"type":"client","client":{"id":"39c73143-2abd-46c1-b804-80be86e18ae4","first_name":"John","last_name":"Doe","email":"john.doe@neviswealth.com","description":"Advisor at Nevis Wealth","social_links":["https://www.linkedin.com/in/johndoe"]}}]
 
 ## 5. Use Swagger
 
@@ -49,11 +49,11 @@ This step stores a new client and a new document. After it, some searches can gi
     echo "$RESPONSE"
     CLIENT=$(echo "$RESPONSE" | grep -o '"id":"[^"]*"' | cut -d'"' -f4)
 
-Each email must be unique, so the first command makes a new email each time. The API returns the new client with its `id`, and the last line of the output is `201`. The last command puts that `id` in `CLIENT`. If the status is not `201`, `CLIENT` is empty: check `KEY` (step 3).
+Each email must be unique, so the first command makes a new email each time. The API returns the new client with its `id`, and the last line of the output is `201`. The last command puts that `id` in `CLIENT`. If the status is not `201`, `CLIENT` is empty. The `detail` of the response gives the cause. For `401`, check `KEY` (step 3). For `503`, see [If something fails](#if-something-fails).
 
     curl -sS -w '\n%{http_code}\n' -X POST "http://127.0.0.1:8000/clients/$CLIENT/documents" -H "X-API-Key: $KEY" -H "Content-Type: application/json" -d '{"title": "Pension transfer note", "content": "Tomasz Nowak asks to move his workplace pension from Harbour Life to a self-invested personal pension. Transfer value 48,200 GBP. No exit fee."}'
 
-The API returns the document with its `id`, `created_at` and `summary`, and the last line of the output is `201`. The summary model writes the summary during the request, so an upload takes some seconds.
+The API returns the document with its `id`, `created_at` and `summary`, and the last line of the output is `201`. The summary model writes the summary during the request, so an upload takes some seconds. If `CLIENT` is empty, this command gets `404` with the detail `Not Found`. Fix the cause. Then run the first four commands of this step again.
 
     curl -H "X-API-Key: $KEY" 'http://127.0.0.1:8000/search?q=pension%20transfer'
 

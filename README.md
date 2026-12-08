@@ -41,9 +41,9 @@ makes the embeddings.
 **Upload:** the API validates the request and checks that the client
 exists. The summary model writes a summary of 2 to 3 sentences, then a
 uses line ("proof of payment, proof of address, …"). The ingest pipeline
-divides the title and the content into chunks of 150 words, and makes one
-chunk for each uses phrase. The embedding model makes an embedding for
-each chunk. Then the API returns `201`.
+divides the title and the content into chunks of 150 tokens (about 150
+English words). It makes one chunk for each uses phrase. The embedding
+model makes an embedding for each chunk. Then the API returns `201`.
 
 **Search:** a client search and a document search run at the same time.
 Clients match on the name, the email and the description, with keyword
@@ -100,19 +100,20 @@ The `utility bill` search, on the data from `make seed`:
     curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=utility%20bill'
 
 ```json
-[{"type": "client", "client": {"id": "75d354ad-…", "first_name": "Mary", "last_name": "Smith",
+[{"type": "client", "client": {"id": "6cdc515b-…", "first_name": "Mary", "last_name": "Smith",
    "email": "mary.smith@example.com",
    "description": "Sent a utility bill as proof of her new address", "social_links": []}},
- {"type": "document", "document": {"id": "989c5cf1-…", "client_id": "d162f74c-…",
-   "title": "Electricity bill, March 2026", "created_at": "2026-12-08T21:23:08.890499Z",
-   "summary": "Ms Anika Patel's electricity bill for March 2026 shows usage of 312 kWh …"}}]
+ {"type": "document", "document": {"id": "671d7c97-…", "client_id": "bc168d6a-…",
+   "title": "Electricity bill, March 2026", "created_at": "2026-12-08T23:31:07.252721Z",
+   "summary": "Ms Anika Patel's electricity bill for the period from 1 to 31 March 2026, …"}}]
 ```
 
-Mary Smith matches on the words of her description. The bill does not
-contain "utility", so keyword search does not find it. Semantic search
-finds it: its best chunk has a similarity of 0.572, over the 0.56
-threshold. [Example queries](docs/examples.md) has three more searches,
-with `NevisWealth`.
+Mary Smith matches on her description. The bill does not contain
+"utility", so keyword search does not find it. Semantic search finds it:
+its best chunk has a similarity of 0.655, over the 0.56 threshold.
+[Example queries](docs/examples.md) shows the brief's two examples.
+`NevisWealth` returns John Doe, from his email. `address proof` returns
+Mary Smith, but not the bill in the recorded run ([why](#key-limitations)).
 
 Each error is `application/problem+json` (RFC 9457), with `type`, `title`,
 `status` and `detail`. The [API reference](docs/api.md) has the input
