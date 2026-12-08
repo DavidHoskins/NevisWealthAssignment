@@ -3,7 +3,7 @@ date: "2026-12-08T02:40:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0034"
-status: approved
+status: complete
 ---
 
 # 0034: Tidy: Split the Startup Check and Share Test Helpers Implementation Plan
@@ -611,7 +611,8 @@ file under `app/` changes in this phase.
 - [x] The counts are unit 475 (474 plus the stepped-clock test), component
       84 and integration 42.
 - [x] `grep -rn "tests.unit.fakes\|from tests.integration.test_" tests`
-      finds nothing.
+      finds nothing. (Run with `--include=*.py`: the first run matched
+      stale `__pycache__` bytecode; see validation, Phase 1.)
 
 ---
 
@@ -738,7 +739,9 @@ differ. Then change the code.
 
 #### Automated Verification
 
-- [x] **Red run** (validation, Phase 3):
+- [x] **Red run** (validation, Phase 3; `test_main.py`'s asserts were
+      removed with the green code, not the red tests, so that
+      `make typecheck` passes; see the deviation there):
   - `make test-unit`: exactly
     `test_the_context_needs_an_ollama_client` and the two
     `test_a_pipeline_step_without_the_model_id_stops_startup` cases fail;

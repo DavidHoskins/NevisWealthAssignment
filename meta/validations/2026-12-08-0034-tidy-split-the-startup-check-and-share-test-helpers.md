@@ -447,6 +447,10 @@ What changed (tests only; no production code):
   for `ContextFactory` in `tests/fakes.py`; `tests/integration/conftest.py`
   and `tests/integration/test_summary_model.py` use `ContextFactory`.
 
+The output of `make check`, `make test-unit` and `make test-integration`
+below is filtered: only their summary lines (coverage total and the pytest
+result line) are shown.
+
 ```
 $ make lint typecheck 2>&1 | grep -E 'All checks|formatted|Success|error|Found'
 All checks passed!
@@ -470,3 +474,21 @@ $ make test-integration
 ```
 
 Counts are unchanged: unit 474, component 84, integration 42.
+
+## Close-out
+
+After the round 1 documentation fixes (README, plan, this file; no code
+changed).
+
+```
+$ make check 2>&1 | grep -E 'passed|failed|TOTAL|Required test coverage|Success|error|Found|All checks|already formatted'
+All checks passed!
+76 files already formatted
+Success: no issues found in 76 source files
+tests/component/test_errors.py ........................                  [  8%]
+tests/unit/test_errors.py ..............                                 [ 57%]
+TOTAL     868      0    188      0   100%
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 558 passed, 42 deselected in 29.89s ======================
+(exit 0)
+```

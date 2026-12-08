@@ -263,10 +263,11 @@ The api's compose health check calls `/health` every 5 s, so `make ps`
 shows the api `healthy` once its startup check has passed and both
 dependencies are up. A `200` from `/health` logs its `Request handled` line
 at `DEBUG`, so `make logs` shows only the failing checks. The check allows
-the api 40 minutes to start (`start_period`), the worst case of the
-default timeouts: `OPENSEARCH_STARTUP_TIMEOUT_SECONDS`, three waits of
-`EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` and
-`SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`. Whoever raises those raises
+the api 40 minutes to start (`start_period`): the worst case of the
+default timeouts, 32 minutes (`OPENSEARCH_STARTUP_TIMEOUT_SECONDS`, three
+waits of `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` and
+`SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`), plus margin for the requests
+between the waits and the api's own start (design 8.3). Whoever raises those raises
 `start_period` in `docker-compose.yml` too. A normal first start takes a
 few minutes, and the api is healthy at the first passing check.
 

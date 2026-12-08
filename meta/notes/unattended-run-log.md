@@ -365,3 +365,32 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
     with `truncate: false` (`p3b.sh`); both runs are recorded.
   - An extra check outside the plan (`p4b.sh`, `num_predict` 400) measured
     the uncut summary length; the After state was taken again after it.
+
+## 0034: Tidy: Split the Startup Check and Share Test Helpers
+
+- Plan approved by the orchestrator. The branch is stacked on
+  `base/after-0028` and the ticket is merged into it, not into `master`.
+- Decisions taken for the user:
+  - `app/bootstrap/checks.py` became `context.py`, `runner.py`,
+    `opensearch.py` and a `steps/` package, one module per resource, with
+    `STEPS` in `steps/__init__.py`.
+  - Logger names follow the modules: the `Startup check passed` line's
+    logger is now `app.bootstrap.runner` (was `app.bootstrap.checks`).
+  - The api's `start_period` is `40m`: the 32-minute worst case of the
+    default timeouts plus margin.
+  - A new `tests/unit/conftest.py` holds the unit fixtures
+    (`short_delays`, `short_timeout`, `make_context`, `logs`).
+  - The context factory type, `ContextFactory`, lives in `tests/fakes.py`
+    (the plan had `MakeContext` in `tests/integration/helpers.py`).
+- Open minors worth knowing:
+  - `ContextFactory` (`Callable[..., StartupContext]`) covers two
+    signatures, so mypy checks neither call.
+  - The fakes' `EXHAUSTED` sentinel is handled only by `get_model`.
+  - `fake_ollama` takes the model from the settings default, not the
+    test's settings.
+  - The cluster setting constants (`ML_NODE_SETTING`,
+    `AUTO_CREATE_SETTING`) would sit better in `opensearch.py` than in
+    `steps/cluster.py`; the shared fakes import them from the step module.
+- Review: one round, no critical or major. The documentation minors were
+  fixed; the other minors and the suggestions are left as comments. See
+  `meta/prs/0034-tidy-split-the-startup-check-and-share-test-helpers.md`.
