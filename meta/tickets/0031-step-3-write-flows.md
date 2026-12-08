@@ -133,18 +133,19 @@ ticket records its own in more detail):
   body is parsed and before the key. **REVIEW:** this adds a status code
   and a setting to the contract in 5.1, 5.3 and 6.7, which the design
   didn't have; 0029's review left it to this step.
-- **The email is kept as sent** (0038). Pydantic's `EmailStr` returns a
-  normalised address with the domain lower-cased
-  (`John.Doe@NevisWealth.COM` → `John.Doe@neviswealth.com`, checked in
-  the `tools` image while drafting), which 3.1's "stored exactly as
-  entered" rules out. The uniqueness key is the normalised address,
-  lower-cased. Likewise, `social_links` are validated as http(s) URLs but
-  kept as sent: pydantic's `HttpUrl` adds a trailing slash and lower-cases
-  the host.
+- **The email is kept as sent** (0038), checked with `email-validator`
+  directly. Pydantic's `EmailStr` returns a normalised address with the
+  domain lower-cased (`John.Doe@NevisWealth.COM` →
+  `John.Doe@neviswealth.com`, checked in the `tools` image while drafting),
+  which 3.1's "stored as sent, trimmed only" rules out, and accepts
+  `Name <address>`. The uniqueness key is the email key (design 3.1).
+  Likewise, `social_links` are validated as http(s) URLs but kept as sent:
+  pydantic's `HttpUrl` adds a trailing slash and lower-cases the host.
 - **Text fields are NFC-normalised on write** (0038, 0042): names,
   description, title and content. Decomposed accents split or escape the
   analyzers (0019 review), and that review placed the fix in the write
-  path. NFC is lossless; `q`'s NFKC (4.1) stays a step 4 matter.
+  path. NFC keeps canonical equivalence; `q`'s NFKC (4.1) stays a step 4
+  matter.
 - **The compensating delete's retry count and backoff are fixed in code**
   (0040), like the startup check's delays; each try is bounded by
   `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`.

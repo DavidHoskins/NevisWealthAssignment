@@ -515,3 +515,48 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
   minor. Round 3 had no critical or major; its documentation minors were
   fixed in the closing change. See
   `meta/prs/0037-domain-errors-as-problem-details.md`.
+
+## 0038: Client Schemas — REVIEW
+
+- Plan approved by the orchestrator. Built in lane A, in the worktree
+  `F:\Nevis-lanes\laneA`. The branch is stacked on `base/after-0028` and the
+  ticket is merged into it, not into `master`.
+- **REVIEW**, decisions taken for the user:
+  - The email key (the future `client-emails` `_id`) is the normalised
+    address after NFKC, `casefold()` and NFKC again.
+    - Look-alike, case and `ß` variants share a key, the domain included,
+      so `straße.de` and `strasse.de` give a false `409`.
+    - Keys over 512 bytes are refused with `422`.
+    - The key is opaque: passed only as the `_id`, never parsed or
+      validated again.
+  - `email-validator` is used directly instead of `EmailStr`, so display
+    names (`Jane Doe <jane@x.com>`) are refused rather than dropped.
+- Other decisions:
+  - Links are refused if they contain control, format or whitespace
+    characters or a backslash (after trimming), or if `HttpUrl` and
+    `urlsplit` disagree on the host. IPv6 hosts are refused. Userinfo is
+    accepted.
+  - Names: control characters are refused; text made only of invisible
+    characters counts as blank (a blank description is `null`).
+- Open (stated in design 3.1):
+  - Names can keep bidi and other format characters inside them, and a
+    description may contain control characters.
+  - Link text is untrusted and must be encoded on output.
+  - ADR-0007 still says "lowercased email as the record `_id`" (line 77)
+    and `client-emails/_create/{email}` (line 85); left as a past decision,
+    for the user to accept or have updated.
+- Process notes:
+  - The lane agents read files with host Git Bash at the start, read-only.
+    The closing agent did too (`ls`, `cat`, `head`, `sed -n`, `grep`, `wc`
+    on the scratchpad output files), and wrote output 46 (`git status`) with
+    a host redirect, as 01, 14, 25 and 40 were.
+  - The accelerator config scripts have CRLF line endings and fail in WSL.
+  - git doesn't work inside WSL in the worktrees, so `git status` runs on
+    the host with read-only `git -C`.
+- Review: two rounds, COMMENT each time. Round 1's 2 majors (links stored
+  raw after the parsers cleaned them; the untraceable Simplify block) were
+  fixed with its key and text minors. Round 2 had no critical or major. Its
+  minors 1, 7 and 8 (the key's second NFKC, link tests, the 512-byte
+  boundary) were fixed test-first after round 2 without another review,
+  because the key becomes a stored format in 0039; its documentation minors
+  were fixed in the closing change. See `meta/prs/0038-client-schemas.md`.
