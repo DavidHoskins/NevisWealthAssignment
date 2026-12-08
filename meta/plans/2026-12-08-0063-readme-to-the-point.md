@@ -2,7 +2,7 @@
 date: "2026-12-08"
 type: plan
 ticket: "0063"
-status: approved
+status: complete
 ---
 
 # 0063: README Cut to the Point, API Detail to `docs/api.md` (lean plan)

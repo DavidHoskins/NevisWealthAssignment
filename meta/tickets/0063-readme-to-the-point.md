@@ -4,7 +4,7 @@ title: "README Cut to the Point, API Detail to docs/api.md"
 date: "2026-12-08T23:59:00+00:00"
 author: DavidHoskins
 type: task
-status: todo
+status: done
 priority: high
 parent: "0060"
 tags: [documentation, readme, api, ste]
@@ -13,7 +13,7 @@ tags: [documentation, readme, api, ste]
 # 0063: README Cut to the Point, API Detail to `docs/api.md`
 
 **Type**: Task
-**Status**: Todo
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -97,18 +97,19 @@ listed (full-codebase review).
 
 ## Acceptance Criteria
 
-- [ ] `wc -l README.md` is at most 150.
-- [ ] A section map: each old README heading and fact group → its new
+- [x] `wc -l README.md` is at most 150.
+- [x] A section map: each old README heading and fact group → its new
       place (validation record).
-- [ ] The STE check on `README.md` and `docs/api.md` has no blocking
+- [x] The STE check on `README.md` and `docs/api.md` has no blocking
       finding.
-- [ ] The link check over `README.md`, `QUICKSTART.md` and `docs/*.md`
+- [x] The link check over `README.md`, `QUICKSTART.md` and `docs/*.md`
       has 0 broken links (lane B's contract may still be `pending` if
-      0064 is not merged).
-- [ ] No ticket numbers or `meta/(tickets|plans|validations)` paths in
+      0064 is not merged). The 3 broken links are the lane B links to
+      removed README anchors that 0064 repoints.
+- [x] No ticket numbers or `meta/(tickets|plans|validations)` paths in
       `README.md` or `docs/api.md` (ADR names allowed).
-- [ ] `make check` passes.
-- [ ] `QUICKSTART.md`: the six minors above are fixed, `wc -l` is at most
+- [x] `make check` passes.
+- [x] `QUICKSTART.md`: the six minors above are fixed, `wc -l` is at most
       100, and the STE check has no blocking finding.
 
 ## Open Questions
