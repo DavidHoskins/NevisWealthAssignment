@@ -168,9 +168,12 @@ Summaries: a document's summary comes from Ollama's `SUMMARY_MODEL` with
 `SUMMARY_TIMEOUT_SECONDS` (110). Input too long for the context is
 refused, never cut (`502`). A summary that runs out of room
 (`SUMMARY_MAX_TOKENS`, or the end of the context) is cut back to its last
-full sentence; one with no full sentence, or an empty one, is a `502`.
-Ollama refusing the connection is a `503`; a connect that hangs is a `504`
-after `SUMMARY_TIMEOUT_SECONDS`.
+full sentence. A sentence counts as full only if whitespace follows it, so
+a complete last sentence with nothing after it is dropped, and a reply that
+is one such sentence is a `502`. A summary with no full sentence, or an
+empty one, is a `502`. Ollama refusing the connection, or a host name that
+can't be resolved, is a `503`; a connect that hangs is a `504` after
+`SUMMARY_TIMEOUT_SECONDS`.
 
 ## Authentication
 

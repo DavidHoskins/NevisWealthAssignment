@@ -555,12 +555,15 @@ full, and search results return it without `content`.
     second part is 4.1's "treat the content as data only".
   - the prompt: `<document>`, a newline, the title, a blank line, the
     content, a newline, `</document>`.
-  - in the title and content, every `<` that starts `<document` or
-    `</document`, in any case, with spaces after `<` or `/`, and with or
-    without a closing `>`, is escaped as `&lt;`, so the prompt holds
-    exactly one ASCII `<document` and one `</document` (0041). Unicode
-    lookalikes, such as a full-width `<`, aren't escaped (known limit;
-    plain-text injection works anyway, 4.1).
+  - in the title and content, joined as above, every `<` that begins
+    `document` or `/document` is escaped as `&lt;`: in any case, with or
+    without a closing `>`, and also when the word goes on (`<documents>`).
+    Whitespace and invisible format characters (Unicode `Cf`, such as a
+    zero-width space) after `<` or `/` are skipped, and so are format
+    characters inside the word. So the prompt holds exactly one ASCII
+    `<document` and one `</document` (0041). Unicode lookalikes, such as
+    a full-width `<` or a Cyrillic letter in `document`, aren't escaped
+    (known limit; plain-text injection works anyway, 4.1).
   - the top-level fields `truncate: false` and `shift: false` (0033,
     below).
 - **Why `num_ctx` is set explicitly:** Ollama's default context window is
@@ -627,7 +630,8 @@ full, and search results return it without `content`.
   The error body format is in section 5.
 - **Throughput:** Ollama handles requests one at a time by default
   (`OLLAMA_NUM_PARALLEL`), so concurrent uploads wait in a queue.
-  Acceptable at this scale.
+  Acceptable at this scale. Time spent waiting in that queue counts
+  against `SUMMARY_TIMEOUT_SECONDS`; handling that is left to 0043.
 
 ### 3.4 Resolved: what if the compensating delete fails?
 
