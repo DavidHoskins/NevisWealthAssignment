@@ -12,6 +12,7 @@ from app.services.errors import (
     DependencyTimeout,
     DependencyUnavailable,
     NotFound,
+    WriteOutcomeUnknown,
 )
 
 ROOT = Path(__file__).parents[2]
@@ -60,10 +61,27 @@ def test_a_dependency_error_carries_a_reason_and_log_fields() -> None:
     assert error.fields == {"client_id": "c1"}
 
 
-def test_the_services_import_nothing_from_fastapi_or_starlette() -> None:
-    found = imports_of("app.services", ROOT)
+def test_a_write_outcome_unknown_is_unavailable() -> None:
+    error = WriteOutcomeUnknown("opensearch")
 
-    assert {"app.services.errors", "app.services.health"} <= set(found["names"])
+    assert isinstance(error, DependencyUnavailable)
+    assert isinstance(error, DependencyError)
+    assert error.dependency == "opensearch"
+
+
+@pytest.mark.parametrize(
+    ("package", "modules"),
+    [
+        ("app.services", {"app.services.errors", "app.services.health"}),
+        ("app.repositories", {"app.repositories.emails", "app.repositories.clients"}),
+    ],
+)
+def test_the_package_imports_nothing_from_fastapi_or_starlette(
+    package: str, modules: set[str]
+) -> None:
+    found = imports_of(package, ROOT)
+
+    assert modules <= set(found["names"])
     assert found["http"] == []
 
 

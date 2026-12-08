@@ -31,6 +31,10 @@ class DependencyUnavailable(DependencyError):
     pass
 
 
+class WriteOutcomeUnknown(DependencyUnavailable):
+    pass
+
+
 class DependencyTimeout(DependencyError):
     pass
 

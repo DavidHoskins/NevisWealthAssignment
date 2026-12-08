@@ -14,6 +14,7 @@ from app.services.errors import (
     DependencyTimeout,
     DependencyUnavailable,
     NotFound,
+    WriteOutcomeUnknown,
 )
 from tests.component.conftest import Lines
 
@@ -23,6 +24,7 @@ ERRORS: dict[str, Callable[[], Exception]] = {
     "not-found": lambda: NotFound("Client not found"),
     "conflict": lambda: Conflict("A client with this email already exists"),
     "unavailable": lambda: DependencyUnavailable("opensearch"),
+    "outcome-unknown": lambda: WriteOutcomeUnknown("opensearch"),
     "timeout": lambda: DependencyTimeout("ollama"),
     "failed": lambda: DependencyFailed("ollama"),
     "base": lambda: DependencyError("opensearch"),
@@ -106,6 +108,7 @@ def assert_problem(response: httpx.Response, status: int, title: str, detail: st
         ("not-found", 404, "Not Found", "Client not found", None),
         ("conflict", 409, "Conflict", "A client with this email already exists", None),
         ("unavailable", *UNAVAILABLE, "opensearch"),
+        ("outcome-unknown", *UNAVAILABLE, "opensearch"),
         ("timeout", 504, "Gateway Timeout", "A dependency timed out", "ollama"),
         ("failed", 502, "Bad Gateway", "A dependency failed", "ollama"),
         ("base", *UNAVAILABLE, "opensearch"),

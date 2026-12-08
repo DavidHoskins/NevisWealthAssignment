@@ -7,6 +7,17 @@ from app.bootstrap.context import StartupContext
 from app.config import Settings
 from tests.fakes import ContextFactory, FakeCluster, FakeOllama
 from tests.logs import BOOTSTRAP
+from tests.unit.loopback import SettingsFor
+
+
+@pytest.fixture
+def settings_for(environment: None, monkeypatch: pytest.MonkeyPatch) -> SettingsFor:
+    def build(url: str, timeout: float = 15) -> Settings:
+        monkeypatch.setenv("OPENSEARCH_URL", url)
+        monkeypatch.setenv("OPENSEARCH_REQUEST_TIMEOUT_SECONDS", str(timeout))
+        return Settings()
+
+    return build
 
 
 @pytest.fixture

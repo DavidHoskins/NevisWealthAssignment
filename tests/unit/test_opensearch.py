@@ -1,45 +1,14 @@
 import asyncio
 import logging
-import socket
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
 
 import pytest
 from aiohttp import web
-from aiohttp.test_utils import TestServer
 from opensearchpy import ConnectionError, ConnectionTimeout, TransportError
 
 from app.bootstrap.opensearch import build_opensearch
-from app.config import Settings
+from tests.unit.loopback import SettingsFor, closed_port, serve
 
-Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
-SettingsFor = Callable[..., Settings]
 UNAVAILABLE = {"error": {"type": "unavailable", "reason": "busy"}, "status": 503}
-
-
-@pytest.fixture
-def settings_for(environment: None, monkeypatch: pytest.MonkeyPatch) -> SettingsFor:
-    def build(url: str, timeout: float = 15) -> Settings:
-        monkeypatch.setenv("OPENSEARCH_URL", url)
-        monkeypatch.setenv("OPENSEARCH_REQUEST_TIMEOUT_SECONDS", str(timeout))
-        return Settings()
-
-    return build
-
-
-@asynccontextmanager
-async def serve(handler: Handler) -> AsyncIterator[str]:
-    app = web.Application()
-    app.router.add_get("/{tail:.*}", handler)
-    async with TestServer(app, host="127.0.0.1") as server:
-        yield str(server.make_url("")).rstrip("/")
-
-
-def closed_port() -> int:
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        port: int = listener.getsockname()[1]
-    return port
 
 
 def opensearch_warnings(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
