@@ -1,7 +1,7 @@
 import importlib
 import logging
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 from types import ModuleType
 
@@ -9,7 +9,7 @@ import pytest
 from opensearchpy import AsyncOpenSearch
 
 from app.config import Settings
-from tests.unit.fakes import FakeCluster, FakeClusterFactory
+from tests.fakes import FakeCluster, FakeClusterFactory, FakeOllama
 
 TESTS_DIR = Path(__file__).parent
 TEST_API_KEY = "test-key-7f3a"
@@ -53,6 +53,13 @@ def fake_cluster(monkeypatch: pytest.MonkeyPatch) -> FakeClusterFactory:
         return cluster
 
     return build
+
+
+@pytest.fixture
+async def fake_ollama() -> AsyncIterator[FakeOllama]:
+    fake = FakeOllama(Settings.model_fields["summary_model"].default)
+    async with fake.client:
+        yield fake
 
 
 @pytest.fixture

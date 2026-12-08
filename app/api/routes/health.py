@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from app.api.dependencies import get_startup
 from app.api.errors import Problem, problem_response
-from app.bootstrap.checks import StartupContext
+from app.bootstrap.context import StartupContext
 from app.services.health import DependencyStatus, check_dependencies
 
 

@@ -4,12 +4,13 @@ from typing import Any
 
 import httpx
 import pytest
-from opensearchpy import AsyncOpenSearch
 
-from app.bootstrap.checks import StartupCheckError, StartupContext, ensure_summary_model
+from app.bootstrap.runner import StartupCheckError
+from app.bootstrap.steps.summary_model import ensure_summary_model
 from app.config import Settings
+from tests.integration.helpers import MakeContext
+from tests.logs import BOOTSTRAP, messages
 
-LOGGER = "app.bootstrap.checks"
 TINY_MODEL = "all-minilm:22m"
 PULL_CACHE = "nevis-test-pull-cache"
 
@@ -20,46 +21,43 @@ async def listed(ollama: httpx.AsyncClient) -> dict[str, dict[str, Any]]:
     return {model["name"]: model for model in response.json()["models"]}
 
 
-def messages(caplog: pytest.LogCaptureFixture) -> list[str]:
-    return [record.getMessage() for record in caplog.records if record.name == LOGGER]
-
-
 @pytest.fixture
 async def without_the_tiny_model(ollama: httpx.AsyncClient) -> AsyncIterator[None]:
     deleted = await ollama.request("DELETE", "/api/delete", json={"model": TINY_MODEL})
     assert deleted.status_code in {200, 404}
     yield
-    copied = await ollama.post("/api/copy", json={"source": TINY_MODEL, "destination": PULL_CACHE})
-    copied.raise_for_status()
+    if TINY_MODEL in await listed(ollama):
+        copied = await ollama.post(
+            "/api/copy", json={"source": TINY_MODEL, "destination": PULL_CACHE}
+        )
+        copied.raise_for_status()
 
 
 async def test_the_configured_model_is_listed_and_a_second_run_pulls_nothing(
-    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+    startup_context: MakeContext, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
-    settings = Settings()
-    context = StartupContext(settings, opensearch, ollama=ollama)
+    context = startup_context()
+    model = context.settings.summary_model
     await ensure_summary_model(context)
-    before = (await listed(ollama))[settings.summary_model]["modified_at"]
-    caplog.set_level(logging.INFO, logger=LOGGER)
+    before = (await listed(ollama))[model]["modified_at"]
+    caplog.set_level(logging.INFO, logger=BOOTSTRAP)
 
     await ensure_summary_model(context)
 
     logged = messages(caplog)
-    assert f"Found summary model {settings.summary_model} in Ollama" in logged
+    assert f"Found summary model {model} in Ollama" in logged
     assert not any(message.startswith("Pulling") for message in logged)
-    assert (await listed(ollama))[settings.summary_model]["modified_at"] == before
+    assert (await listed(ollama))[model]["modified_at"] == before
 
 
 @pytest.mark.usefixtures("without_the_tiny_model")
 async def test_a_missing_model_is_pulled_and_then_listed(
-    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+    startup_context: MakeContext, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level(logging.INFO, logger=LOGGER)
+    caplog.set_level(logging.INFO, logger=BOOTSTRAP)
     assert TINY_MODEL not in await listed(ollama)
 
-    await ensure_summary_model(
-        StartupContext(Settings(summary_model=TINY_MODEL), opensearch, ollama=ollama)
-    )
+    await ensure_summary_model(startup_context(Settings(summary_model=TINY_MODEL)))
 
     assert TINY_MODEL in await listed(ollama)
     logged = messages(caplog)
@@ -69,10 +67,10 @@ async def test_a_missing_model_is_pulled_and_then_listed(
 
 
 async def test_a_model_the_registry_does_not_have_stops_startup(
-    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient
+    startup_context: MakeContext, ollama: httpx.AsyncClient
 ) -> None:
     missing = "nevis-test-missing:latest"
-    context = StartupContext(Settings(summary_model=missing), opensearch, ollama=ollama)
+    context = startup_context(Settings(summary_model=missing))
 
     with pytest.raises(StartupCheckError, match="file does not exist"):
         await ensure_summary_model(context)

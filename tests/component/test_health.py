@@ -1,5 +1,5 @@
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 
 import httpx
 import pytest
@@ -8,11 +8,11 @@ from opensearchpy import ConnectionError as OpenSearchConnectionError
 
 from app.api.errors import PROBLEM_JSON
 from app.api.routes.health import Health, HealthProblem
-from app.bootstrap.checks import StartupContext
+from app.bootstrap.context import StartupContext
 from app.config import Settings
 from app.main import create_app
 from tests.component.conftest import Lines
-from tests.unit.fakes import (
+from tests.fakes import (
     DEPLOYED_MODEL_ID,
     HANG,
     FakeCluster,
@@ -38,10 +38,8 @@ def cluster(fake_cluster: FakeClusterFactory) -> FakeCluster:
 
 
 @pytest.fixture
-async def ollama(settings: Settings) -> AsyncIterator[FakeOllama]:
-    fake = FakeOllama(settings.summary_model)
-    async with fake.client:
-        yield fake
+def ollama(fake_ollama: FakeOllama) -> FakeOllama:
+    return fake_ollama
 
 
 @pytest.fixture
