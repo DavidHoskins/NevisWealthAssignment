@@ -605,12 +605,12 @@ file under `app/` changes in this phase.
 
 #### Automated Verification
 
-- [ ] `git status --porcelain app/` is empty at the end of the phase.
-- [ ] `make check` passes, coverage 100% (at least 90%).
-- [ ] `make test-integration` passes.
-- [ ] The counts are unit 475 (474 plus the stepped-clock test), component
+- [x] `git status --porcelain app/` is empty at the end of the phase.
+- [x] `make check` passes, coverage 100% (at least 90%).
+- [x] `make test-integration` passes.
+- [x] The counts are unit 475 (474 plus the stepped-clock test), component
       84 and integration 42.
-- [ ] `grep -rn "tests.unit.fakes\|from tests.integration.test_" tests`
+- [x] `grep -rn "tests.unit.fakes\|from tests.integration.test_" tests`
       finds nothing.
 
 ---
@@ -681,17 +681,17 @@ Phase 1 passes before and after, with the same counts.
 
 #### Automated Verification
 
-- [ ] `test -e app/bootstrap/checks.py` fails, and `grep -rn
+- [x] `test -e app/bootstrap/checks.py` fails, and `grep -rn
       "bootstrap.checks\|bootstrap import checks" app tests` finds only
       `tests/unit/test_redaction.py`'s sample text.
-- [ ] `grep -rnE "app\.bootstrap\.steps\.[a-z_]+" app --include=*.py |
+- [x] `grep -rnE "app\.bootstrap\.steps\.[a-z_]+" app --include=*.py |
       grep -v "^app/bootstrap/"` finds nothing. `grep -rn "app.bootstrap"
       app --include=*.py | grep -v "^app/bootstrap/"` lists only
       `context`, `runner`, `opensearch`, `ollama` and `main.py`'s `steps
       import STEPS`. (AC1)
-- [ ] `make check` passes, coverage 100%.
-- [ ] `make test-integration` passes.
-- [ ] The counts are the same as at the end of Phase 1.
+- [x] `make check` passes, coverage 100%.
+- [x] `make test-integration` passes.
+- [x] The counts are the same as at the end of Phase 1.
 
 ---
 
@@ -738,22 +738,22 @@ differ. Then change the code.
 
 #### Automated Verification
 
-- [ ] **Red run** (validation, Phase 3):
+- [x] **Red run** (validation, Phase 3):
   - `make test-unit`: exactly
     `test_the_context_needs_an_ollama_client` and the two
     `test_a_pipeline_step_without_the_model_id_stops_startup` cases fail;
     every other unit test passes.
   - `make typecheck` and `make lint` pass.
   - `make test-component` passes.
-- [ ] **The mypy command, "after":** the scratch file built from
+- [x] **The mypy command, "after":** the scratch file built from
       `app.bootstrap.context` gives `Missing positional argument
       "ollama"` (exit 1). "Before" (Phase 1) it gave `Success` (exit 0)
       with `app.bootstrap.checks`. (AC2)
-- [ ] `grep -rn "is None" app/bootstrap/steps/summary_model.py
+- [x] `grep -rn "is None" app/bootstrap/steps/summary_model.py
       app/services/health.py` shows no `ollama` check.
-- [ ] `make check` passes, coverage 100%.
-- [ ] `make test-integration` passes.
-- [ ] The counts are unit 474 (475 − 2 + 1), component 84, integration 42.
+- [x] `make check` passes, coverage 100%.
+- [x] `make test-integration` passes.
+- [x] The counts are unit 474 (475 − 2 + 1), component 84, integration 42.
       (AC4)
 
 ---
@@ -818,11 +818,11 @@ few minutes, and the api is healthy at the first passing check.
 
 #### Automated Verification
 
-- [ ] Each command above is recorded, before and after, with its output
+- [x] Each command above is recorded, before and after, with its output
       and `(exit N)`, in the validation file, and gives the results
       stated. Any deviation is written up there and pointed to from this
       box.
-- [ ] `make check` and `make test-integration` pass after the docs change.
+- [x] `make check` and `make test-integration` pass after the docs change.
       (AC6)
 
 #### Manual Verification
