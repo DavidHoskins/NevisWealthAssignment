@@ -9,7 +9,7 @@ from starlette.types import ASGIApp
 
 from app.api.dependencies import require_api_key
 from app.api.errors import ERROR_HANDLERS, document_problems
-from app.api.middleware import RequestIdMiddleware
+from app.api.middleware import ContentLengthLimitMiddleware, RequestIdMiddleware
 from app.api.routes import health
 from app.bootstrap.context import StartupContext
 from app.bootstrap.opensearch import build_opensearch
@@ -21,8 +21,13 @@ BUSINESS_ROUTERS: tuple[APIRouter, ...] = ()
 
 
 class Api(FastAPI):
+    def __init__(self, *, max_body_bytes: int, **kwargs: Any) -> None:
+        super().__init__(max_body_size=max_body_bytes, **kwargs)
+        self.max_body_bytes = max_body_bytes
+
     def build_middleware_stack(self) -> ASGIApp:
-        return RequestIdMiddleware(super().build_middleware_stack())
+        stack = super().build_middleware_stack()
+        return RequestIdMiddleware(ContentLengthLimitMiddleware(stack, self.max_body_bytes))
 
     def openapi(self) -> dict[str, Any]:
         if self.openapi_schema is None:
@@ -47,7 +52,11 @@ def create_app(
             app.state.startup = context
             yield
 
-    app = Api(lifespan=lifespan, exception_handlers=ERROR_HANDLERS)
+    app = Api(
+        lifespan=lifespan,
+        exception_handlers=ERROR_HANDLERS,
+        max_body_bytes=settings.request_body_max_bytes,
+    )
     app.state.settings = settings
     app.include_router(health.router)
     business = APIRouter(dependencies=[Depends(require_api_key)])

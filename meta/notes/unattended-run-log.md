@@ -433,3 +433,45 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
   critical or major in round 2. Round 2's documentation minors were fixed
   in the closing change. See
   `meta/prs/0035-opensearch-request-timeout-and-retry-policy.md`.
+
+## 0036: Request Body Limit and Route Guards — REVIEW
+
+- Plan approved by the orchestrator. The branch is stacked on
+  `base/after-0028` and the ticket is merged into it, not into `master`.
+- **REVIEW**, decisions taken for the user that add to the contract:
+  - A body over `REQUEST_BODY_MAX_BYTES` (default 262144, 256 KiB) gets
+    `413` problem+json.
+  - Two layers: our `ContentLengthLimitMiddleware`, directly inside
+    `RequestIdMiddleware`, refuses a declared `Content-Length` over the
+    limit; FastAPI's `max_body_size` counts a streamed body behind it.
+  - A declared length over the limit gets `413` before routing and before
+    the key check, so an unknown path or a request without a key gets
+    `413`, not `404` or `401`.
+  - The `413` detail is "Content Too Large", the same as the title and as
+    Starlette's own exception, so both layers give one body.
+- Other decisions:
+  - The API key check is an `AfterValidator` on `ApiKeys`, so keys passed
+    directly in code get the same rule and message as the environment.
+  - The allowlist test reads the real app's OpenAPI `(path, method)` pairs:
+    every operation but `GET /health` must declare the `ApiKey` security.
+- Open:
+  - A chunked body that no route reads (a route without a body, an unknown
+    path) isn't counted; uvicorn discards it.
+  - Routes outside OpenAPI (`include_in_schema=False`, `app.add_route`,
+    `app.mount`, websockets) aren't covered by the allowlist test.
+  - No concurrency cap before auth: each anonymous request to a body route
+    can make the app buffer up to 256 KiB before its `401`.
+- Process notes:
+  - One `make test-integration` run (validation file 70) failed with its
+    cause lost to `tail -4`. Four later runs passed (two in the record, two
+    for review round 2), so it is possibly a flaky test. Future runs record
+    integration output in full, or filtered with `grep -v`, never `tail`.
+  - The round 2 reviewer ran one harmless `python3 --version` on the host.
+    The closing agent ran read-only `git log`, `git diff --stat`, `ls` and
+    `wc` in Git Bash on the host before switching to WSL scripts.
+- Review: two rounds. Round 1 had 2 documentation majors (design 5.3's row
+  reference, the allowlist test's OpenAPI-only scope), both fixed, plus the
+  `500` on a `Content-Length` over 4300 digits, fixed test-first. Round 2
+  had no critical or major; its documentation minors and the plan note
+  were fixed in the closing change. See
+  `meta/prs/0036-request-body-limit-and-route-guards.md`.

@@ -6,6 +6,7 @@ from pydantic import (
     AfterValidator,
     BeforeValidator,
     Field,
+    PositiveInt,
     SecretStr,
     StringConstraints,
     ValidationInfo,
@@ -54,10 +55,11 @@ def _parse_redact_fields(value: object) -> object:
 
 
 def _parse_api_keys(value: object) -> object:
-    if not isinstance(value, str):
-        return value
-    keys = tuple(key.strip() for key in value.split(","))
-    if not all(API_KEY.fullmatch(key) for key in keys):
+    return tuple(key.strip() for key in value.split(",")) if isinstance(value, str) else value
+
+
+def _check_api_keys(keys: tuple[SecretStr, ...]) -> tuple[SecretStr, ...]:
+    if not keys or not all(API_KEY.fullmatch(key.get_secret_value()) for key in keys):
         raise ValueError("must be one or more comma-separated keys of visible ASCII characters")
     return keys
 
@@ -81,7 +83,12 @@ LogLevel = Annotated[
 ]
 
 
-ApiKeys = Annotated[tuple[SecretStr, ...], NoDecode, BeforeValidator(_parse_api_keys)]
+ApiKeys = Annotated[
+    tuple[SecretStr, ...],
+    NoDecode,
+    BeforeValidator(_parse_api_keys),
+    AfterValidator(_check_api_keys),
+]
 RedactFields = Annotated[dict[str, Strategy], NoDecode, BeforeValidator(_parse_redact_fields)]
 DEFAULT_REDACT_FIELDS = _redact_fields(
     "email:mask,first_name,last_name,full_name,description,social_links,title,content,summary,"
@@ -93,6 +100,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(hide_input_in_errors=True)
 
     api_keys: ApiKeys
+    request_body_max_bytes: PositiveInt = 262144
     opensearch_url: HttpUrlText = "http://opensearch:9200"
     opensearch_startup_timeout_seconds: Timeout = 120
     opensearch_request_timeout_seconds: Timeout = 15

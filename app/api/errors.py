@@ -10,7 +10,7 @@ from pydantic.json_schema import models_json_schema
 from starlette.exceptions import HTTPException
 
 PROBLEM_JSON = "application/problem+json"
-TITLES = {422: "Unprocessable Content"}
+TITLES = {413: "Content Too Large", 422: "Unprocessable Content"}
 
 
 class Problem(BaseModel):
@@ -96,6 +96,7 @@ def document_problems(schema: dict[str, Any]) -> dict[str, Any]:
                 responses["422"] = documented("Validation Error", "ValidationProblem")
             if "requestBody" in operation:
                 responses["400"] = documented("Malformed JSON", "Problem")
+                responses["413"] = documented("Body larger than REQUEST_BODY_MAX_BYTES", "Problem")
                 responses["415"] = documented("Content-Type isn't application/json", "Problem")
             if "security" in operation:
                 responses["401"] = documented("Missing or invalid API key", "Problem")

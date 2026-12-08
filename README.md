@@ -179,10 +179,15 @@ the api with an error naming `api_keys`, never the value. The `.env` that
 A missing or wrong key gets `401` with `WWW-Authenticate: ApiKey` and a
 problem+json body. The header is compared with every key in constant time.
 
-FastAPI reads the body before it checks the key, so a body it can't read
-or parse (malformed JSON, invalid UTF-8) gets `400` even without a key, and
-an unknown path or a wrong method gets `404` or `405`. Any other request to
-a business endpoint without a valid key gets `401` before it is validated.
+A body whose `Content-Length` is over `REQUEST_BODY_MAX_BYTES` gets `413`
+before anything else (see [Errors](#errors) for streamed bodies). FastAPI reads the body before it checks the key, so a
+body it can't read or parse (malformed JSON, invalid UTF-8) gets `400` even
+without a key, and an unknown path or a wrong method gets `404` or `405`.
+Any other request to a business endpoint without a valid key gets `401`
+before it is validated. A test fails if an operation in the OpenAPI
+document, other than `GET /health`, lacks the key. Routes left out of
+OpenAPI aren't checked: `include_in_schema=False`, `app.add_route`,
+`app.mount` and websockets.
 
 The `.env.example` placeholder, `replace-with-a-random-key`, is accepted as
 a real key. Don't copy `.env.example` by hand: use `make env`, or set a
@@ -195,12 +200,15 @@ redacted (see [Configuration](#configuration)).
 ## Errors
 
 Every error is returned as `application/problem+json` (RFC 9457), with
-`type` (always `about:blank`), `title` (the status phrase), `status` and
-`detail`:
+`type` (always `about:blank`), `title` (the RFC 9110 status phrase), `status`
+and `detail`:
 
 ```json
 {"type": "about:blank", "title": "Not Found", "status": 404, "detail": "Not Found"}
 ```
+
+For `413` the status line reads `Request Entity Too Large` (uvicorn writes
+Python's phrase), while `title` is `Content Too Large`.
 
 The status for each kind of error:
 
@@ -208,15 +216,18 @@ The status for each kind of error:
 |---|---|
 | The body isn't valid JSON | `400` |
 | A missing or wrong `X-API-Key` on a business endpoint | `401` with `WWW-Authenticate: ApiKey` (see [Authentication](#authentication)) |
+| The body is larger than `REQUEST_BODY_MAX_BYTES` (default 262144 bytes, 256 KiB), with or without `Content-Length` | `413` |
 | The body's `Content-Type` is missing or isn't `application/json` (or `application/*+json`) | `415` |
 | Valid JSON, or a request parameter, that fails validation | `422`, with `errors: [{"loc": [...], "msg": "..."}]` |
 | An unknown path; a wrong method | `404`; `405` with `Allow` |
 | A dependency is down (`/health`) | `503`, with `dependencies` (see [Health](#health)) |
 | An unexpected error | `500`, with a generic detail |
 
-`400` and `415` replace FastAPI's `422`, and `415` wins over `400`. The
-`415` detail names only `application/json`, though `application/*+json` is
-accepted too.
+`413` comes first: a body over the limit isn't read to the end or parsed.
+A declared `Content-Length` over the limit is refused for any path; a
+streamed body (chunked) only when a route reads it. `400` and `415` replace
+FastAPI's `422`, and `415` wins over `400`. The `415` detail names only
+`application/json`, though `application/*+json` is accepted too.
 
 Error bodies never echo submitted values, exception text or stack traces.
 A `422`'s `loc` names the field, and an unknown field by the name it was
@@ -226,8 +237,8 @@ An unexpected error is logged once, as `Unhandled error`, with its traceback in
 `exception` and the request's `request_id`. The response's `X-Request-ID`
 header finds that line.
 
-`/docs` shows the `422` of each route that takes input, the `400` and
-`415` of each route with a JSON body, the `401` of each business
+`/docs` shows the `422` of each route that takes input, the `400`, the
+`413` and the `415` of each route with a JSON body, the `401` of each business
 endpoint, and the `503` of `/health`.
 
 ## Health

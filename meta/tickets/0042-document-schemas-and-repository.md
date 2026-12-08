@@ -42,7 +42,7 @@ document and the index's default pipeline adds chunks and vectors (2.2,
     ISO 8601), `summary`.
 - `DOCUMENT_CONTENT_MAX_CHARS`: a positive integer, default 20000 unless
   0033 changed it. Settings fail if `REQUEST_BODY_MAX_BYTES` (0036) can't
-  hold the largest valid body.
+  hold a compact body (no padding whitespace) at the limits.
 - `Documents.save(document)`: `documents/_create/{id}` with
   `refresh=wait_for`, sending only the 2.2 source fields. Failures,
   including a failed ingest pipeline, raise `DependencyUnavailable`
@@ -108,9 +108,10 @@ document and the index's default pipeline adds chunks and vectors (2.2,
   or 6,800 of emoji. Such an upload passes validation here and then fails
   loudly with `502` in the summariser (`truncate: false`, 0041), by
   design (8.7).
-- The largest valid body: `title` and `content` at their maximums with
+- The body to fit: a compact body (no padding whitespace, since JSON
+  allows any amount) with `title` and `content` at their maximums and
   every character a JSON `\uXXXX` surrogate pair (12 bytes), plus the
-  keys; 0036's Technical Notes give the figure for the defaults.
+  keys; about 242 KB for the defaults (design 6.7).
 
 ## Drafting Notes
 
