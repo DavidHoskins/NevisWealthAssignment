@@ -2,6 +2,7 @@ TOOLS := docker compose run --rm tools
 TEST_COMPOSE := docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml
 TEST_OLLAMA_VOLUME := nevis-test-ollama-models
 EVAL_COMPOSE := docker compose -p nevis-eval -f docker-compose.yml -f docker-compose.eval.yml
+SEED_COMPOSE := docker compose -f docker-compose.yml -f docker-compose.seed.yml
 DOCUMENT_USES_EXPANSION ?= true
 RUN ?= 1
 EVAL_LIMIT ?= 0
@@ -10,7 +11,7 @@ EVAL_OUT := $(EVAL_RESULTS)/minilm-uses-$(DOCUMENT_USES_EXPANSION)-run$(RUN)
 EVAL_ENV := DOCUMENT_USES_EXPANSION=$(DOCUMENT_USES_EXPANSION)
 
 .DEFAULT_GOAL := help
-.PHONY: help build env up down clean logs ps shell lint format typecheck test-unit test-component test-integration check lock eval eval-report
+.PHONY: help build env up down clean seed logs ps shell lint format typecheck test-unit test-component test-integration check lock eval eval-report
 
 help:
 	@printf '%s\n' \
@@ -20,6 +21,7 @@ help:
 		'make up                Create .env if missing, build the api image and start the stack, waiting until opensearch, ollama and the api are healthy' \
 		'make down              Stop the stack, keeping data' \
 		'make clean             Stop the stack and delete all data and models' \
+		'make seed              Load the README example clients and documents into the running stack' \
 		'make logs              Follow the service logs' \
 		'make ps                Show service status' \
 		'make shell             Shell in the tools container' \
@@ -53,6 +55,9 @@ down:
 
 clean:
 	docker compose down -v
+
+seed: .env
+	$(SEED_COMPOSE) run --rm tools python -m scripts.seed data/seed.json
 
 logs:
 	docker compose logs -f

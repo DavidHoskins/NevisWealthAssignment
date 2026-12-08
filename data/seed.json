@@ -1,0 +1,41 @@
+{
+  "clients": [
+    {
+      "first_name": "John",
+      "last_name": "Doe",
+      "email": "john.doe@neviswealth.com",
+      "description": "Advisor at Nevis Wealth",
+      "social_links": ["https://www.linkedin.com/in/johndoe"]
+    },
+    {
+      "first_name": "Anika",
+      "last_name": "Patel",
+      "email": "anika.patel@example.com",
+      "description": "Retired teacher in Leeds, moving to a balanced portfolio",
+      "documents": [
+        {
+          "title": "Electricity bill, March 2026",
+          "content": "Northgrid Energy. Customer: Ms Anika Patel. Account number 4417 2290 18. Billing period 1 to 31 March 2026. Supply at 14 Elm Street, Leeds LS6 2QT. Electricity used: 312 kWh at 28.6p per kWh. Standing charge £14.20. Amount due £103.43, collected by direct debit on 15 April 2026."
+        },
+        {
+          "title": "Passport scan",
+          "content": "United Kingdom of Great Britain and Northern Ireland. Passport number 533401872. Surname: Patel. Given names: Anika. Nationality: British citizen. Date of birth: 12 May 1984. Place of birth: Leeds. Date of issue: 3 June 2021. Date of expiry: 3 June 2031. Issuing authority: HMPO."
+        },
+        {
+          "title": "Portfolio review, first quarter 2026",
+          "content": "Holdings at 31 March 2026: global equity fund 58%, UK government gilts 22%, corporate bonds 12%, cash 8%. Return for the quarter 2.4% against a benchmark of 2.1%. Recommendation: reduce equities by 3 points and add to gilts. Next review in July 2026."
+        },
+        {
+          "title": "Garden maintenance notes",
+          "content": "Trim the beech hedge back to shape in late summer and clear the clippings from the borders. Sow tomato and pepper seedlings indoors in early spring and harden them off before planting out."
+        }
+      ]
+    },
+    {
+      "first_name": "Mary",
+      "last_name": "Smith",
+      "email": "mary.smith@example.com",
+      "description": "Sent a utility bill as proof of her new address"
+    }
+  ]
+}
