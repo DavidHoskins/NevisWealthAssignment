@@ -6,7 +6,7 @@ Use this guide to start the search API, try it and run the tests. For more detai
 
 - Linux (tested on WSL Ubuntu), with Docker, Compose 2.24.4 or later, and GNU make.
 - About 4.5 GB of images (about 7 GB on disk) and about 6 GB of memory for Docker.
-- `vm.max_map_count` of 262144 or more. To see it, run `cat /proc/sys/vm/max_map_count`.
+- `vm.max_map_count` of 262144 or more. Run `cat /proc/sys/vm/max_map_count` to see it. Run `sudo sysctl -w vm.max_map_count=262144` to set it until the next restart.
 - The first start takes a few minutes. It downloads the summary model and the embedding model (about 1 GB).
 
 ## 1. Start the stack
@@ -19,14 +19,14 @@ This creates `.env` with a random API key if `.env` does not exist. Then it buil
 
     make seed
 
-This creates three clients and uploads four documents from `data/seed.json`. It shows each new record. A second run stops with `409`, because the data is already there. To start again, run `make clean`, `make up` and `make seed`.
+This creates three clients and uploads four documents from `data/seed.json`. It shows each new record. A second run stops with `409`, because the data is already there. To load the example data again, reset the stack first. Run `make clean`. It deletes all data and the models. Run `make up`. It downloads the models again (about 1 GB). Run `make seed`.
 
 ## 3. Get the API key
 
     KEY=$(grep '^API_KEYS=' .env | cut -d= -f2 | cut -d, -f1)
     echo "$KEY"
 
-The first command puts the first API key from `.env` in `KEY`. The second command shows it for step 5.
+The first command puts the first API key from `.env` in `KEY`. The second command shows it for step 5. `KEY`, and `CLIENT` in step 6, exist only in the current terminal. Do steps 3 to 6 in the same terminal.
 
 ## 4. Search
 
@@ -44,15 +44,16 @@ Open http://127.0.0.1:8000/docs in a browser. Press **Authorize**. Paste the API
 
 This step stores a new client and a new document. After it, some searches can give more results than [Example queries](docs/examples.md) shows.
 
-    RESPONSE=$(curl -sS -X POST http://127.0.0.1:8000/clients -H "X-API-Key: $KEY" -H "Content-Type: application/json" -d '{"first_name": "Tomasz", "last_name": "Nowak", "email": "tomasz.nowak@example.com"}')
+    EMAIL="tomasz.nowak.$(date +%s)@example.com"
+    RESPONSE=$(curl -sS -w '\n%{http_code}\n' -X POST http://127.0.0.1:8000/clients -H "X-API-Key: $KEY" -H "Content-Type: application/json" -d "{\"first_name\": \"Tomasz\", \"last_name\": \"Nowak\", \"email\": \"$EMAIL\"}")
     echo "$RESPONSE"
     CLIENT=$(echo "$RESPONSE" | grep -o '"id":"[^"]*"' | cut -d'"' -f4)
 
-The API returns `201` and the new client with its `id`. The last command puts that `id` in `CLIENT`.
+Each email must be unique, so the first command makes a new email each time. The API returns the new client with its `id`, and the last line of the output is `201`. The last command puts that `id` in `CLIENT`. If the status is not `201`, `CLIENT` is empty: check `KEY` (step 3).
 
-    curl -sS -X POST "http://127.0.0.1:8000/clients/$CLIENT/documents" -H "X-API-Key: $KEY" -H "Content-Type: application/json" -d '{"title": "Pension transfer note", "content": "Tomasz Nowak asks to move his workplace pension from Harbour Life to a self-invested personal pension. Transfer value 48,200 GBP. No exit fee."}'
+    curl -sS -w '\n%{http_code}\n' -X POST "http://127.0.0.1:8000/clients/$CLIENT/documents" -H "X-API-Key: $KEY" -H "Content-Type: application/json" -d '{"title": "Pension transfer note", "content": "Tomasz Nowak asks to move his workplace pension from Harbour Life to a self-invested personal pension. Transfer value 48,200 GBP. No exit fee."}'
 
-The API returns `201` and the document with its `id`, `created_at` and `summary`. The summary model writes the summary during the request, so an upload takes some seconds.
+The API returns the document with its `id`, `created_at` and `summary`, and the last line of the output is `201`. The summary model writes the summary during the request, so an upload takes some seconds.
 
     curl -H "X-API-Key: $KEY" 'http://127.0.0.1:8000/search?q=pension%20transfer'
 
@@ -68,14 +69,14 @@ The response includes the new document. Search results show its `summary`, not i
 ## 8. Stop or reset
 
 - `make down` stops the stack and keeps the data. The next `make up` waits until OpenSearch loads the embedding model again.
-- `make clean` stops the stack and deletes all data, with the summary model and the embedding model.
+- `make clean` resets the stack. It stops the stack and deletes all data and the two models. The next `make up` downloads the models again.
 
 ## Without make
 
-From the repository root, run these commands. The first command creates `.env` only if it does not exist.
+From the repository root, run these commands. The first command creates `.env` only if it does not exist. The second command builds the API image again, as `make up` does, and starts the stack.
 
     [ -f .env ] || cp .env.example .env
-    docker compose up -d --wait
+    docker compose up -d --build --wait
     docker compose -f docker-compose.yml -f docker-compose.seed.yml run --rm tools python -m scripts.seed data/seed.json
 
 A new `.env` from `.env.example` has the API key `replace-with-a-random-key`. Use it only on your own computer.

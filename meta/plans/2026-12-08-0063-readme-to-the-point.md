@@ -41,8 +41,9 @@ listed as removed. Documentation only, checked by commands. No stack.
 | 1. Baseline | Old README headings, line count, fact groups; `ste_check.py README.md` | Output in the validation record |
 | 2. `docs/api.md` | Write it from the README sections above, in STE; add the client input rules from `app/schemas/clients.py` | Read-through; each rule mapped to a schema line |
 | 3. README | Write the target structure; fix the 0056 and 0057 minors (see the ticket) | Read-through |
+| 3b. `QUICKSTART.md` minors (scope addition) | Fix the six 0061 review minors listed in the ticket: a unique email in step 6, `-w '\n%{http_code}\n'` on the two `POST`s, `--build` without make, the reset steps one per sentence, `sysctl -w` for `vm.max_map_count`, `KEY` and `CLIENT` only in the current terminal | Schema and shell checks in the `tools` container; `wc -l` at most 100; STE check |
 | 4. Section map | Each old heading and fact group → new place or "removed, because" | Map in the validation record |
-| 5. Checks | `wc -l`; `ste_check.py README.md docs/api.md`; `link_check.py --pending=… README.md QUICKSTART.md docs/*.md`; ticket-number grep; terms grep; `make check` | Output in the validation record |
+| 5. Checks | `wc -l`; `ste_check.py README.md docs/api.md QUICKSTART.md`; `link_check.py --pending=… README.md QUICKSTART.md docs/*.md`; ticket-number grep; terms grep; `make check` | Output in the validation record |
 
 ## Not done
 
