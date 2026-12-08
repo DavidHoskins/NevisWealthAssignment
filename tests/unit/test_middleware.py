@@ -9,8 +9,8 @@ from app.logging.setup import REQUEST_ID
 pytestmark = pytest.mark.usefixtures("isolated_logging")
 
 
-def http_scope() -> Scope:
-    return {"type": "http", "method": "GET", "path": "/x", "headers": []}
+def http_scope(path: str = "/x") -> Scope:
+    return {"type": "http", "method": "GET", "path": path, "headers": []}
 
 
 async def receive() -> Message:
@@ -99,3 +99,39 @@ async def test_the_id_replaces_one_set_by_the_app() -> None:
     values = [value for name, value in start["headers"] if name.lower() == b"x-request-id"]
     assert len(values) == 1
     assert values[0] != b"inner"
+
+
+async def handled_record(
+    caplog: pytest.LogCaptureFixture, path: str, status: int
+) -> logging.LogRecord:
+    async def send(message: Message) -> None:
+        pass
+
+    async def inner(scope: Scope, receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": status, "headers": []})
+        await send({"type": "http.response.body", "body": b"{}"})
+
+    with caplog.at_level(logging.DEBUG):
+        await RequestIdMiddleware(inner)(http_scope(path), receive, send)
+
+    [record] = [record for record in caplog.records if record.getMessage() == "Request handled"]
+    return record
+
+
+async def test_a_successful_health_check_is_logged_at_debug(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    record = await handled_record(caplog, "/health", 200)
+
+    assert record.levelno == logging.DEBUG
+
+
+@pytest.mark.parametrize(("path", "status"), [("/health", 503), ("/x", 200)])
+async def test_other_requests_are_logged_at_info(
+    caplog: pytest.LogCaptureFixture, path: str, status: int
+) -> None:
+    record = await handled_record(caplog, path, status)
+
+    assert record.levelno == logging.INFO
+    assert vars(record)["path"] == path
+    assert vars(record)["status"] == status

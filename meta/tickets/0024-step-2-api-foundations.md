@@ -4,7 +4,7 @@ title: "Step 2: API Foundations"
 date: "2026-12-07T19:39:42+00:00"
 author: DavidHoskins
 type: epic
-status: draft
+status: review
 priority: high
 parent: ""
 tags: [fastapi, logging, security, errors, health]
@@ -13,7 +13,7 @@ tags: [fastapi, logging, security, errors, health]
 # 0024: Step 2: API Foundations
 
 **Type**: Epic
-**Status**: Draft
+**Status**: Review (all six tickets are built; 0026 and 0028 await the user's review, see `meta/notes/unattended-run-log.md`)
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -55,17 +55,18 @@ re-running `make up` during a first start.
 
 ## Acceptance Criteria
 
-- [ ] Tickets 0025–0030 are done.
-- [ ] After `make up`, `make ps` shows the api healthy, and
+- [ ] Tickets 0025–0030 are done. (Not yet: 0025, 0027, 0029 and 0030
+      are done; 0026 and 0028 are in review, unmerged.)
+- [x] After `make up`, `make ps` shows the api healthy, and
       `GET /health` without a key returns `200` with every dependency up.
       With `ollama` stopped, it returns `503` with `ollama` down.
-- [ ] `GET /no-such-path?q=john.doe@neviswealth.com` returns a `404`
+- [x] `GET /no-such-path?q=john.doe@neviswealth.com` returns a `404`
       problem+json body with an `X-Request-ID` header, and `make logs`
       shows one JSON request line with that ID and no part of the query.
-- [ ] Without `API_KEYS`, the api exits non-zero with an error naming the
+- [x] Without `API_KEYS`, the api exits non-zero with an error naming the
       variable and not showing any key.
-- [ ] `make check` and `make test-integration` pass.
-- [ ] The design records the `/health` body, the request log line and the
+- [x] `make check` and `make test-integration` pass.
+- [x] The design records the `/health` body, the request log line and the
       build order.
 
 ## Open Questions

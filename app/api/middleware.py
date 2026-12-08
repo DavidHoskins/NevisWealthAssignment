@@ -10,6 +10,7 @@ from app.logging.setup import REQUEST_ID
 
 HEADER = "X-Request-ID"
 VALID_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+QUIET_PATHS = frozenset({"/health"})
 logger = logging.getLogger(__name__)
 
 
@@ -45,7 +46,9 @@ class RequestIdMiddleware:
                 raise
             logger.exception("Unhandled error")
         finally:
-            logger.info(
+            quiet = scope["path"] in QUIET_PATHS and status == 200
+            logger.log(
+                logging.DEBUG if quiet else logging.INFO,
                 "Request handled",
                 extra={
                     "method": scope["method"],

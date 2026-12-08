@@ -17,6 +17,7 @@ DEFAULTS = {
     "embedding_model_version": "1.0.2",
     "embedding_model_content_hash": CONTENT_HASH,
     "embedding_model_deploy_timeout_seconds": 300,
+    "health_check_timeout_seconds": 5,
     "ollama_url": "http://ollama:11434",
     "summary_model": "qwen2.5:1.5b",
     "summary_model_pull_timeout_seconds": 900,
@@ -56,12 +57,14 @@ def test_values_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("OPENSEARCH_URL", "https://search.example:9200")
     monkeypatch.setenv("OPENSEARCH_STARTUP_TIMEOUT_SECONDS", "2.5")
     monkeypatch.setenv("SUMMARY_MODEL", "llama3.2:1b")
+    monkeypatch.setenv("HEALTH_CHECK_TIMEOUT_SECONDS", "0.5")
 
     settings = Settings()
 
     assert settings.opensearch_url == "https://search.example:9200"
     assert settings.opensearch_startup_timeout_seconds == 2.5
     assert settings.summary_model == "llama3.2:1b"
+    assert settings.health_check_timeout_seconds == 0.5
 
 
 def test_whitespace_around_a_name_is_removed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -104,6 +107,7 @@ def test_whitespace_and_trailing_slashes_are_removed_from_a_url(
     [
         "OPENSEARCH_STARTUP_TIMEOUT_SECONDS",
         "EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS",
+        "HEALTH_CHECK_TIMEOUT_SECONDS",
         "SUMMARY_MODEL_PULL_TIMEOUT_SECONDS",
     ],
 )

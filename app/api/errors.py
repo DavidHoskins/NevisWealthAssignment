@@ -88,6 +88,10 @@ def document_problems(schema: dict[str, Any]) -> dict[str, Any]:
     for path in schema.get("paths", {}).values():
         for operation in path.values():
             responses = operation["responses"]
+            for code, response in responses.items():
+                content = response.get("content", {})
+                if code.isdigit() and int(code) >= 400 and "application/json" in content:
+                    content[PROBLEM_JSON] = content.pop("application/json")
             if "422" in responses:
                 responses["422"] = documented("Validation Error", "ValidationProblem")
             if "requestBody" in operation:

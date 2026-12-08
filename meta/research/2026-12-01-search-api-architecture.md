@@ -222,8 +222,9 @@ unexpected state stops startup with a clear error (exit non-zero).
 - **Interrupted first start (0016):** the same happens with one replica if
   a start searches for the model before its document exists. ML Commons
   writes the model document about two seconds after the register call (it
-  fetches the pretrained config first). The likely trigger is re-running
-  `make up` during the first start, which force-recreates the api; the new
+  fetches the pretrained config first). The likely trigger is `make up`
+  interrupted and run again during the first start (it waits for the api
+  to be healthy, 8.3), which force-recreates the api; the new
   start finds no model and registers again. A register task that times out
   doesn't cause it: by then the document exists, and the next start waits
   on it. The in-flight `REGISTER_MODEL` task can't be used instead: until
@@ -719,13 +720,18 @@ All business endpoints require `X-API-Key` (section 8.4).
 - **Field names:** snake_case, as in the brief's spec.
 - **`/health`:** checks that OpenSearch is reachable (cluster health and the
   embedding model `DEPLOYED`) and that Ollama is reachable with the summary
-  model present. Each check is bounded by `HEALTH_CHECK_TIMEOUT_SECONDS`,
-  so a hung dependency reads as down. Used as the docker-compose health
-  check. Bodies (0024):
+  model present. The two checks run at the same time, each bounded by
+  `HEALTH_CHECK_TIMEOUT_SECONDS`, so a hung dependency reads as down and
+  `/health` answers within about that timeout. Any failure, timeout or
+  other state reads as down; the reason is logged at `WARNING` (`Dependency
+  down`), never returned. Used as the docker-compose health check (8.3).
+  Bodies (0024):
   - all up: `200` `{"status": "up", "dependencies": {"opensearch": "up",
     "ollama": "up"}}`
-  - any down: `503` problem+json (5.4) with the same `dependencies` member,
-    as an RFC 9457 extension member
+  - any down: `503` problem+json (5.4), detail `A dependency is down`, with
+    the same `dependencies` member, as an RFC 9457 extension member.
+    OpenAPI documents it as `HealthProblem` under
+    `application/problem+json`.
 - **Not added (principle 2):** `GET /clients/{id}` and `GET /documents/{id}`
   (future work). The result: a document's full `content` is only returned in
   its `201` response. No `limit` query parameter (result counts are
@@ -798,7 +804,9 @@ personal data or the IDs of other records (principle 6).
 Every body is built by one helper, `problem_response`, which later errors
 use too (`401`, `409`, `502`/`503`/`504`, and the `/health` `503` with its
 `dependencies` member). The OpenAPI schema documents the `400`, `415` and
-`422` responses as `Problem` and `ValidationProblem`.
+`422` responses as `Problem` and `ValidationProblem`, and every error
+response a route declares (status `400` or above) under
+`application/problem+json`, never `application/json`.
 
 ### 5.5 IDs and not-found handling
 
@@ -872,19 +880,20 @@ Rate limiting on creates would slow down anyone probing emails.
 ├── .env.example                # every environment variable with its default (6.7)
 ├── README.md
 ├── app/
-│   ├── main.py                 # create_app(); lifespan hook → bootstrap; request-ID middleware around the whole stack
+│   ├── main.py                 # create_app(); lifespan hook → bootstrap, keeps the startup context on the app; request-ID middleware around the whole stack
 │   ├── asgi.py                 # Settings(), configure_logging(log_level), then create_app(settings); run by uvicorn
 │   ├── config.py               # Settings (pydantic-settings)
 │   ├── logging/                # JSON logging, request IDs, redaction (6.5)
 │   ├── api/
-│   │   ├── routes/             # clients.py, documents.py, search.py, health.py
+│   │   ├── routes/             # health.py; later clients.py, documents.py, search.py
 │   │   ├── errors.py           # problem+json handlers and helper; 400/415 overrides; OpenAPI error responses
 │   │   ├── middleware.py       # X-Request-ID
-│   │   └── dependencies.py     # FastAPI Depends: settings, the API key check; later the services
+│   │   └── dependencies.py     # FastAPI Depends: settings, the startup context, the API key check; later the services
 │   ├── schemas/                # Pydantic request/response models (5.2)
 │   ├── services/
 │   │   ├── clients.py          # reserve email → save → compensate (3.1)
 │   │   ├── documents.py        # client exists → summarise → save (3.2)
+│   │   ├── health.py           # the dependency checks behind /health (5.1)
 │   │   └── search.py           # parallel queries → RRF merge (4)
 │   ├── search/
 │   │   ├── queries.py          # pure functions that build the query dicts
@@ -929,7 +938,10 @@ schemas
   readable by reviewers; the model ID is filled into the pipeline files at
   bootstrap.
 - **Everything is async:** `AsyncOpenSearch` and `httpx.AsyncClient`,
-  created once in the lifespan hook and closed on shutdown.
+  created once in the lifespan hook and closed on shutdown. Once the
+  startup check passes, the lifespan stores its context (settings, both
+  clients, the embedding model ID) as `app.state.startup`; request handlers
+  get it through the `get_startup` dependency.
 
 ### 6.3 Python version: 3.12
 
@@ -1110,7 +1122,9 @@ OWASP Logging Cheat Sheet ("never log sensitive data; sanitise centrally"):
   unchanged. The request-ID middleware logs one line per request instead, at
   `INFO`, from logger `app.api.middleware`, event `Request handled`, with
   `method`, `path` (without the query string), `status` (`null` if no
-  response was sent) and `duration_ms`.
+  response was sent) and `duration_ms`. A `200` from `/health` is logged at
+  `DEBUG`, so the compose health check (every 5 s) doesn't flood the log;
+  any other status from `/health` stays at `INFO`.
 - **Tests** check redaction end to end: log a record containing personal
   data and assert that none of it reaches the output.
 
@@ -1128,7 +1142,7 @@ which has Docker 28.3, Compose v2.38 and GNU make, checked on 2026-12-01.
 | `make certs` | **Deployment:** create the CA plus node and admin TLS certificates in `certs/`, with openssl in a container (won't overwrite) |
 | `make deploy-env` | **Deployment:** generate OpenSearch passwords and `internal_users.yml` with bcrypt hashes (won't overwrite) |
 | `make test-deploy-smoke` | Bring up the deployment configuration (security on) locally and run the security checks (8.5) |
-| `make up` / `make down` | Create `.env` if missing (as `make env`), then build `api`, recreate its container and start the stack (opensearch, ollama, api), waiting until opensearch and ollama are healthy / stop it |
+| `make up` / `make down` | Create `.env` if missing (as `make env`), then build `api`, recreate its container and start the stack (opensearch, ollama, api), waiting until opensearch, ollama and the api are healthy / stop it |
 | `make clean` | `docker compose down -v`: **wipes all data and models** (the development reset, section 1.2) |
 | `make logs`, `make ps` | Follow logs; show service status |
 | `make test-unit` | Unit tests (`tools` container, no services needed) |
@@ -1403,7 +1417,17 @@ network layout makes that a two-line change.
   - `opensearch`: `_cluster/health` (in deployment: over HTTPS with credentials and our CA)
   - `ollama`: `ollama list` (the image may not include curl)
   - `api`: `GET /health`, using a tiny Python check (the slim image has no
-    curl)
+    curl): `urllib.request.urlopen`, which raises on a `503` or a refused
+    connection. Every 5 s, so `make up` returns within about 5 s of the
+    startup check passing (`start_interval` would need Docker Engine 25);
+    timeout 30 s, well above `HEALTH_CHECK_TIMEOUT_SECONDS`; 3 retries, so
+    the api reads unhealthy after about 15 s of failures; `start_period`
+    20 minutes, so failures don't count while a first start registers the
+    embedding model and pulls the summary model (bounded by
+    `SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`, 15 minutes). The api is healthy
+    at the first passing check, so the long `start_period` doesn't slow a
+    normal start, and a failed startup check stops the process, which
+    `--wait` reports at once.
 - **Logs:** JSON lines to stdout with request IDs and redaction (6.5);
   `make logs`.
 - **Metrics** (Prometheus `/metrics`): future work. It would be another
@@ -1591,11 +1615,14 @@ test-deploy-smoke` passing before deployment.
   candidate (0023, with document search). Notes in
   `meta/notes/2026-12-06-0022-brief-address-proof-example.md`.
 - For a few seconds after OpenSearch restarts, ML Commons reports the model
-  `DEPLOYED` before it redeploys it; the startup check accepts it, and an
-  embedding request in that window fails with `503`.
+  `DEPLOYED` before it redeploys it; the startup check accepts it,
+  `/health` can report up, and an embedding request in that window fails
+  with `503`. `make up` can return healthy in that window, and `/health`
+  then answers `503` (reason `NotReady: embedding model DEPLOYING`) for a
+  few seconds while the model is redeployed.
 - A start that searches for the embedding model in the ~2 s after the
-  register call, before its document exists (most likely `make up` re-run
-  during the first start), registers it twice; the start after that stops,
+  register call, before its document exists (most likely `make up`
+  interrupted and run again during the first start), registers it twice; the start after that stops,
   naming both models and the calls that remove the extra one (1.2,
   "Interrupted first start"). An OpenSearch restart mid-register leaves the
   model `REGISTERING` for good: later starts time out after
@@ -1637,7 +1664,7 @@ The build steps, one epic each:
 |---|---|
 | 0 | Project scaffolding (0001, done) |
 | 1 | Search engine foundations: questions 1 and 3, the startup check (0011, done) |
-| 2 | API foundations: JSON logs, redaction, request IDs, problem+json errors, API keys, `/health` (0024) |
+| 2 | API foundations: JSON logs, redaction, request IDs, problem+json errors, API keys, `/health` (0024, built; 0026 and 0028 awaiting the user's review) |
 | 3 | Write flows: schemas, repositories, `POST /clients`, summaries, `POST /clients/{id}/documents` (3, 5). Includes one tidy ticket: split `app/bootstrap/checks.py`, 0020's simplify follow-ups and the test tidies from the 0016–0021 reviews |
 | 4 | Search: 0023 first, then the client and document queries, RRF and `GET /search` (4) |
 | 5 | Synthetic dataset, `make seed`, `make test-eval` and question 2's threshold calibration (7.4) |

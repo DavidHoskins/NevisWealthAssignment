@@ -1,11 +1,14 @@
 import asyncio
 import copy
+import json
 from collections.abc import Callable, Sequence
 from typing import Any
 
+import httpx
 from opensearchpy import AsyncOpenSearch, NotFoundError, RequestError
 
 from app.bootstrap.checks import ML_NODE_SETTING
+from app.bootstrap.ollama import TAGS_PATH
 
 HANG = object()
 
@@ -227,3 +230,24 @@ class FakeCluster(FakeApi):
 
 
 FakeClusterFactory = Callable[..., FakeCluster]
+
+
+def tags(*models: str) -> dict[str, list[dict[str, str]]]:
+    return {"models": [{"name": name, "model": name} for name in models]}
+
+
+class FakeOllama:
+    def __init__(self, *models: str) -> None:
+        self.status = 200
+        self.body: object = tags(*models)
+        self.error: object = None
+        self.client = httpx.AsyncClient(
+            transport=httpx.MockTransport(self.handle), base_url="http://ollama.invalid:11434"
+        )
+
+    async def handle(self, request: httpx.Request) -> httpx.Response:
+        assert request.url.path == TAGS_PATH
+        if self.error is not None:
+            await answer(self.error)
+        content = self.body if isinstance(self.body, bytes) else json.dumps(self.body).encode()
+        return httpx.Response(self.status, content=content)

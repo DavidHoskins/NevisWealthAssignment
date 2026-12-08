@@ -4,7 +4,7 @@ title: "Health Endpoint and API Health Check"
 date: "2026-12-07T19:39:42+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0024"
 tags: [operations, health, docker]
@@ -13,7 +13,7 @@ tags: [operations, health, docker]
 # 0030: Health Endpoint and API Health Check
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -56,16 +56,16 @@ the README warns not to re-run it during a first start (1.2).
 
 ## Acceptance Criteria
 
-- [ ] Given fakes reporting each combination of up and down, `/health`
+- [x] Given fakes reporting each combination of up and down, `/health`
       returns the body and status above (component).
-- [ ] Given a dependency that hangs, it reads as down within the timeout
+- [x] Given a dependency that hangs, it reads as down within the timeout
       (component).
-- [ ] Against `nevis-test`, after the startup check, an in-process app
+- [x] Against `nevis-test`, after the startup check, an in-process app
       reports both up (integration).
-- [ ] After `make up`, `make ps` shows the api healthy. With
+- [x] After `make up`, `make ps` shows the api healthy. With
       `docker compose stop ollama`, `/health` returns `503` with `ollama`
       down, and after a start, `200`.
-- [ ] `make check` and `make test-integration` pass.
+- [x] `make check` and `make test-integration` pass.
 
 ## Open Questions
 

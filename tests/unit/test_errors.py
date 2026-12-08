@@ -1,8 +1,9 @@
 import json
+from typing import Any
 
 import pytest
 
-from app.api.errors import PROBLEM_JSON, is_json, problem_response
+from app.api.errors import PROBLEM_JSON, document_problems, is_json, problem_response
 
 
 def test_problem_response_builds_the_body_and_media_type() -> None:
@@ -50,3 +51,34 @@ def test_the_422_title_follows_rfc_9110() -> None:
 )
 def test_is_json(content_type: str | None, expected: bool) -> None:
     assert is_json(content_type) is expected
+
+
+def test_error_responses_documented_as_json_become_problem_json() -> None:
+    def response(model: str) -> dict[str, Any]:
+        return {
+            "description": model,
+            "content": {"application/json": {"schema": {"$ref": f"#/components/schemas/{model}"}}},
+        }
+
+    schema = {
+        "paths": {
+            "/x": {
+                "get": {
+                    "responses": {
+                        "200": response("Thing"),
+                        "404": response("Problem"),
+                        "503": response("HealthProblem"),
+                    }
+                }
+            }
+        }
+    }
+
+    responses = document_problems(schema)["paths"]["/x"]["get"]["responses"]
+
+    assert responses["200"] == response("Thing")
+    for code, model in (("404", "Problem"), ("503", "HealthProblem")):
+        assert responses[code] == {
+            "description": model,
+            "content": {PROBLEM_JSON: {"schema": {"$ref": f"#/components/schemas/{model}"}}},
+        }
