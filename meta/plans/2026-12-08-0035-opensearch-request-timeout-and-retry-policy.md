@@ -466,15 +466,22 @@ the two starts.
     `test_env_example_lists_every_setting_with_its_default`, the four
     tests of `test_opensearch.py` (the factory doesn't exist), and every
     `test_main.py` test that passes `opensearch_factory` or reads the
-    default. Every other unit test passes.
+    default. Every other unit test passes. *(As run: `test_main.py` and
+    `test_opensearch.py` errored at collection rather than failing, and
+    `make test-unit` exited 2; the rest was shown with
+    `--continue-on-collection-errors`. See validation, Phase 1.)*
   - `make lint` passes.
   - `make typecheck` fails only on the names that don't exist yet:
     `build_opensearch`, `opensearch_request_timeout_seconds` and the
     `opensearch_factory` argument.
-  - `make test-component` passes (84).
+  - `make test-component` passes (84). *(As run: `make test-component`
+    exited 2 on the same collection errors; the 84 passed with
+    `--continue-on-collection-errors`, exit 1. See validation, Phase 1.)*
 - [x] **The guard:** `make test-integration` passes on today's code with
       the new test (43). The fixture still builds its own client in this
-      phase; it switches to the factory in Phase 2.
+      phase; it switches to the factory in Phase 2. *(As run: the recipe
+      was run by hand with `--continue-on-collection-errors`; 43 passed,
+      exit 1 from the two collection errors. See validation, Phase 1.)*
 
 ---
 

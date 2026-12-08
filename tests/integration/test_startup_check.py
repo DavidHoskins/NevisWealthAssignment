@@ -2,11 +2,13 @@ import logging
 
 import pytest
 
+from app.bootstrap.steps.cluster import AUTO_CREATE_SETTING
 from app.config import Settings
 from app.main import create_app
 from tests.logs import BOOTSTRAP, messages
 
 CHANGES = ("Created", "Set cluster setting")
+CLEARED = ("Created", f"Set cluster setting {AUTO_CREATE_SETTING} ")
 
 
 async def start(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -40,7 +42,7 @@ async def test_startup_check_passes_on_an_empty_cluster_and_on_a_second_start(
     first = await start(caplog)
     second = await start(caplog)
 
-    changes = [line for line in first if line.startswith(CHANGES)]
+    changes = [line for line in first if line.startswith(CLEARED)]
     assert "Startup check passed" in first
     assert [line.split(" ")[:3] for line in changes] == [
         ["Set", "cluster", "setting"],

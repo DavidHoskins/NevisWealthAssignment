@@ -1751,6 +1751,10 @@ test-deploy-smoke` passing before deployment.
   upload can then store it twice (3.2). A client save that times out keeps
   its email reservation, so the worst case is a stray reservation (3.1,
   3.4).
+- For about 10 s after OpenSearch stops, a long-lived client can hang on
+  the stopped container's cached address until the request or health
+  timeout, instead of failing at once (measured in 0035). Request-time code
+  treats a `ConnectionTimeout` as "outcome unknown", as 0032 found.
 - A start that searches for the embedding model in the ~2 s after the
   register call, before its document exists (most likely `make up`
   interrupted and run again during the first start), registers it twice; the start after that stops,

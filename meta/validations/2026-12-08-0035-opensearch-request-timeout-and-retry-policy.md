@@ -100,51 +100,18 @@ As expected: 3 retries, no `timeout` in `kwargs` (the 10 s default).
 
 OpenSearch is restored by a `trap` on exit.
 
-```
-$ make up 2>&1 | tail -3
- Container nevis-ollama-1  Healthy
- Container nevis-opensearch-1  Healthy
- Container nevis-api-1  Healthy
-(exit 0)
-
-$ docker compose stop opensearch
- Container nevis-opensearch-1  Stopping
- Container nevis-opensearch-1  Stopped
-(exit 0)
-
-$ curl -s -w "\nHTTP %{http_code}\n" -H "X-Request-ID: probe-0035-before" http://127.0.0.1:8000/health
-{"type":"about:blank","title":"Service Unavailable","status":503,"detail":"A dependency is down","dependencies":{"opensearch":"down","ollama":"up"}}
-HTTP 503
-(exit 0)
-
-$ docker compose logs --no-log-prefix api | grep '"request_id": "probe-0035-before"' | grep -c '"logger": "opensearch"'
-0
-(exit 1)
-
-$ docker compose logs --no-log-prefix api | grep '"request_id": "probe-0035-before"' | grep '"logger": "opensearch"'
-(exit 1)
-
-$ docker compose logs --no-log-prefix api | grep '"request_id": "probe-0035-before"' | grep 'Dependency down'
-{"request_id": "probe-0035-before", "level": "WARNING", "logger": "app.services.health", "event": "Dependency down", "dependency": "opensearch", "reason": "no answer within 5.0 s", "timestamp": "2026-12-08T03:48:28.375043+00:00"}
-(exit 0)
-
-$ make up 2>&1 | tail -3
- Container nevis-ollama-1  Healthy
- Container nevis-api-1  Healthy
- Container nevis-opensearch-1  Healthy
-(exit 0)
-
-$ curl -s -w "\nHTTP %{http_code}\n" http://127.0.0.1:8000/health
-{"status":"up","dependencies":{"opensearch":"up","ollama":"up"}}
-HTTP 200
-(exit 0)
-
-$ docker compose ps --format '{{.Name}} {{.Status}}'
-nevis-api-1 Up 19 seconds (healthy)
-nevis-ollama-1 Up 2 minutes (healthy)
-nevis-opensearch-1 Up 46 seconds (healthy)
-(exit 0)
-```
+**Raw output not kept.** The second run below wrote to the same file and
+replaced it, so no record of this run's output exists. The block first
+shown here can't be checked, and its `docker compose ps` lines were a copy
+of the second run's (see "Record corrections"); it has been removed. The
+commands were the first six of the second run (`make up`, the stop, the
+`/health` call with `X-Request-ID: probe-0035-before`, the two `grep`s on
+its `opensearch` lines and the `grep` on its `Dependency down` line), then
+the restore (`make up`, `/health`, `docker compose ps`). As first
+recorded, the count was 0 and the reason `no answer within 5.0 s`. This
+was a "before" check on the client as it was before the change, so it
+can't be run again on today's code. The same hang on the first call after
+the stop is in the "after" run, whose raw output is kept.
 
 **Not 4.** The `/health` call made just after the stop got no answer
 within the 5 s health timeout, so no try failed and opensearch-py logged
@@ -158,9 +125,20 @@ in-container `tries.py` probe and a second `/health` call 15 s later,
 after the cache entry expires, and run again.
 
 Diagnostic (OpenSearch stopped, restored by a `trap`); the tracebacks
-opensearch-py logs are cut to their last line:
+opensearch-py logs are cut to their last line (*trimmed*, marked `…`):
 
 ```
+$ make up 2>&1 | tail -3
+ Container nevis-ollama-1  Healthy
+ Container nevis-api-1  Healthy
+ Container nevis-opensearch-1  Healthy
+(exit 0)
+
+$ docker compose stop opensearch
+ Container nevis-opensearch-1  Stopping
+ Container nevis-opensearch-1  Stopped
+(exit 0)
+
 $ docker compose exec -T api python - < $S/diag.py
 getaddrinfo gaierror [Errno -5] No address associated with hostname 0.02
 opensearch WARNING GET http://opensearch:9200/_cluster/health [status:N/A request:0.017s]
@@ -178,6 +156,12 @@ $ make up 2>&1 | tail -3
  Container nevis-ollama-1  Healthy
  Container nevis-opensearch-1  Healthy
  Container nevis-api-1  Healthy
+(exit 0)
+
+$ docker compose ps --format '{{.Name}} {{.Status}}'
+nevis-api-1 Up 20 seconds (healthy)
+nevis-ollama-1 Up About a minute (healthy)
+nevis-opensearch-1 Up 46 seconds (healthy)
 (exit 0)
 ```
 
@@ -321,9 +305,8 @@ make: *** [Makefile:71: test-component] Error 2
 `test_main.py` and `test_opensearch.py` import `build_opensearch`, which
 doesn't exist yet, so both modules fail at collection, and pytest
 collects every module before it deselects by marker: the whole session
-stops, `make test-component` included. Run again with
-`--continue-on-collection-errors` to show what fails and that the rest
-passes:
+stops, `make test-component` included. A second script first ran
+`make test-component` again, without the flag, to show why:
 
 ```
 $ make test-component 2>&1 | grep -E "^(FAILED|ERROR)|passed|failed|error|Interrupted"
@@ -333,7 +316,12 @@ ERROR tests/unit/test_opensearch.py
 !!!!!!!!!!!!!!!!!!! Interrupted: 2 errors during collection !!!!!!!!!!!!!!!!!!!!
 ====================== 512 deselected, 2 errors in 6.11s =======================
 (exit 2)
+```
 
+Then, in the same script, with `--continue-on-collection-errors`, to
+show what fails and that the rest passes:
+
+```
 $ docker compose run --rm -T tools pytest -m unit --continue-on-collection-errors 2>&1 | grep -E "^(FAILED|ERROR)|passed|failed|error"
 collected 596 items / 2 errors / 127 deselected / 469 selected
 tests/unit/test_errors.py ..............                                 [ 51%]
@@ -374,6 +362,10 @@ was run by hand with `--continue-on-collection-errors` (`$TC` is
 in the script; shown expanded):
 
 ```
+$ docker compose run --rm -T tools pytest -m integration --collect-only -q --continue-on-collection-errors 2>&1 | tail -1
+
+(exit 1)
+
 $ docker volume create nevis-test-ollama-models >/dev/null; docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml up -d --wait opensearch ollama >/dev/null 2>&1 && docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml run --rm -T tools pytest -m integration --continue-on-collection-errors 2>&1 | grep -E '^(FAILED|ERROR)|passed|failed|error|test_startup_check'; status=$?; docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml down -v >/dev/null 2>&1; exit $status
 collected 596 items / 2 errors / 553 deselected / 43 selected
 tests/integration/test_startup_check.py ..                               [ 93%]
@@ -384,9 +376,9 @@ ERROR tests/unit/test_opensearch.py
 ```
 
 43 integration tests pass on today's code, the new one included; exit 1
-comes from the two unit modules' collection errors only. (A
-`--collect-only` count run in the same script printed nothing for its last
-line, exit 1, for the same reason; the count is the `43 selected` above.)
+comes from the two unit modules' collection errors only. The
+`--collect-only` count printed an empty last line, exit 1, for the same
+reason; the count is the `43 selected` above.
 
 ## Phase 2: the code and the docs
 
@@ -651,6 +643,147 @@ $ curl -s -w "\nHTTP %{http_code}\n" http://127.0.0.1:8000/health
 {"status":"up","dependencies":{"opensearch":"up","ollama":"up"}}
 HTTP 200
 (exit 0)
+
+$ git status --porcelain
+ M .env.example
+ M README.md
+ M app/bootstrap/opensearch.py
+ M app/config.py
+ M app/main.py
+ M meta/research/2026-12-01-search-api-architecture.md
+ M tests/integration/conftest.py
+ M tests/integration/test_startup_check.py
+ M tests/unit/test_config.py
+ M tests/unit/test_main.py
+?? meta/validations/2026-12-08-0035-opensearch-request-timeout-and-retry-policy.md
+?? tests/unit/test_opensearch.py
+(exit 0)
 ```
 
 Every service is healthy.
+
+## Record corrections (review round 1)
+
+Every block above was compared with the raw output its script wrote
+(`baseline`, `p3_12_before`, `p3_3_before`, `diag`, `red`, `red2`,
+`guard`, `green`, `p3_12_after`, `p3_3_after`, `settle`, `p3_12_after2`
+and `final`, each `.out` in `$S`).
+
+- **Block 3, before: first run.** No raw output exists: the second run
+  wrote to the same file. The `docker compose ps` lines shown were the
+  second run's, copied. The block was removed and replaced by a note
+  saying so. It can't be run again, since it measured the client as it
+  was before the change.
+- **Block 3, before: second run** and **Settling.** Both `ps` outputs
+  match their raw files (`p3_3_before.out`, about 03:54, and `settle.out`,
+  about 04:07). They are the same text: in both, `make up` had just
+  restored OpenSearch (46 s) and recreated the api (19 s), and Ollama had
+  been up 2 minutes after the WSL VM restarted. The diagnostic's `ps` at
+  about 03:51 shows Ollama `Up About a minute`. Unchanged.
+- **Diagnostic.** The block left out the `make up` and the stop before the
+  probe and the `ps` after the restore. Added from `diag.out`.
+- **Phase 1, the second `make test-component`** (review minor 6). It ran
+  without `--continue-on-collection-errors`, but sat under the sentence
+  about running again with it. It now has its own block and label.
+- **The guard.** The block left out the `--collect-only` run, which
+  printed an empty line, exit 1. Added. The script also first stopped an
+  earlier integration run (`pkill`, then `down -v`, not through `run`);
+  that run's output wasn't kept.
+- **End state.** The block left out `git status --porcelain`. Added.
+
+Every other block matches its raw file, apart from the declared trims.
+
+## Review round 1 fixes
+
+Changed: `README.md` (Health: the `start_period` sentence names the
+request timeout as in design 8.3; Startup check: "failed attempts", and a
+paragraph after the list saying the one-shot calls stop the start on a
+single transient error and `make up` again resumes), design 8.7 (the
+stale-address hang as a known limit), the plan (Phase 1's ticked items
+note how they actually ran), and
+`tests/integration/test_startup_check.py`: the empty-cluster test counts
+only the `Set cluster setting` line for `action.auto_create_index`, which
+its fixture clears, so it no longer depends on an earlier test having set
+`plugins.ml_commons.only_run_on_ml_node`. The second start still expects
+no change of any kind.
+
+`$S` is now `/mnt/c/Users/David/AppData/Local/Temp/claude/s/983809239710/scratchpad/r1`.
+"Alone" runs the `test-integration` recipe on a fresh test stack with
+`pytest -m integration <args>`.
+
+Before the test change (`alone_before.out`):
+
+```
+$ git status --porcelain tests/
+(exit 0)
+
+$ docker volume create nevis-test-ollama-models >/dev/null; docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml up -d --wait opensearch ollama >/dev/null 2>&1 && docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml run --rm -T tools pytest -m integration tests/integration/test_startup_check.py -k empty_cluster 2>&1 | grep -E '^(FAILED|ERROR)|passed|failed|error|^E  .*(Set|Created)|test_startup_check'; status=$?; docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml down -v >/dev/null 2>&1; exit $status
+tests/integration/test_startup_check.py F                                [100%]
+_____ test_startup_check_passes_on_an_empty_cluster_and_on_a_second_start ______
+    async def test_startup_check_passes_on_an_empty_cluster_and_on_a_second_start(
+        assert "Startup check passed" in first
+E       AssertionError: assert [['Set', 'clu...nts-v1'], ...] == [['Set', 'clu...ocuments-v1']]
+E         At index 1 diff: ['Set', 'cluster', 'setting'] != ['Created', 'ingest', 'pipeline']
+E         Left contains one more item: ['Created', 'index', 'documents-v1']
+tests/integration/test_startup_check.py:45: AssertionError
+INFO     app.bootstrap.runner:runner.py:95 Startup check passed
+INFO     app.bootstrap.runner:runner.py:95 Startup check passed
+FAILED tests/integration/test_startup_check.py::test_startup_check_passes_on_an_empty_cluster_and_on_a_second_start
+======================= 1 failed, 1 deselected in 44.96s =======================
+(exit 1)
+
+$ docker volume create nevis-test-ollama-models >/dev/null; docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml up -d --wait opensearch ollama >/dev/null 2>&1 && docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml run --rm -T tools pytest -m integration tests/integration/test_startup_check.py 2>&1 | grep -E '^(FAILED|ERROR)|passed|failed|error|^E  .*(Set|Created)|test_startup_check'; status=$?; docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml down -v >/dev/null 2>&1; exit $status
+tests/integration/test_startup_check.py ..                               [100%]
+============================== 2 passed in 46.17s ==============================
+(exit 0)
+```
+
+Alone on a fresh cluster, the empty-cluster test fails on the extra
+`only_run_on_ml_node` line, as the review said. Run as the whole file, the
+healthy-cluster test sets it first and both pass.
+
+After all the changes (`after.out`):
+
+```
+$ git status --porcelain
+ M README.md
+ M meta/plans/2026-12-08-0035-opensearch-request-timeout-and-retry-policy.md
+ M meta/research/2026-12-01-search-api-architecture.md
+ M meta/validations/2026-12-08-0035-opensearch-request-timeout-and-retry-policy.md
+ M tests/integration/test_startup_check.py
+(exit 0)
+
+$ docker volume create nevis-test-ollama-models >/dev/null; docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml up -d --wait opensearch ollama >/dev/null 2>&1 && docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml run --rm -T tools pytest -m integration tests/integration/test_startup_check.py -k empty_cluster 2>&1 | grep -E '^(FAILED|ERROR)|passed|failed|error|^E  .*(Set|Created)|test_startup_check'; status=$?; docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml down -v >/dev/null 2>&1; exit $status
+tests/integration/test_startup_check.py .                                [100%]
+======================= 1 passed, 1 deselected in 44.86s =======================
+(exit 0)
+
+$ docker volume create nevis-test-ollama-models >/dev/null; docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml up -d --wait opensearch ollama >/dev/null 2>&1 && docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml run --rm -T tools pytest -m integration tests/integration/test_startup_check.py 2>&1 | grep -E '^(FAILED|ERROR)|passed|failed|error|^E  .*(Set|Created)|test_startup_check'; status=$?; docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml down -v >/dev/null 2>&1; exit $status
+tests/integration/test_startup_check.py ..                               [100%]
+============================== 2 passed in 46.24s ==============================
+(exit 0)
+
+$ make check 2>&1 | grep -vE "^tests/|^docker compose run|^$" | tail -12
+collected 610 items / 43 deselected / 567 selected
+.................................................                        [ 53%]
+........................................................................ [ 95%]
+...............                                                          [ 98%]
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL     874      0    188      0   100%
+29 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 567 passed, 43 deselected in 31.78s ======================
+(exit 0)
+
+$ make test-integration 2>&1 | grep -E "^(FAILED|ERROR)|passed|failed|error|test_startup_check"
+tests/integration/test_startup_check.py ..                               [ 93%]
+================ 43 passed, 567 deselected in 83.07s (0:01:23) =================
+(exit 0)
+```
+
+The empty-cluster test now passes alone on a fresh cluster, as the whole
+file, and in the suite. `make check` exits 0, so lint and typecheck
+passed before the tests (`make` stops at the first failing target).
