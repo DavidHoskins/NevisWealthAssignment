@@ -92,6 +92,18 @@ environment variables, are git-ignored, and are never logged.
 
 - Future work: OpenSearch security in every environment; per-key tenant identity; rate limiting; OAuth2/OIDC for real users; document-level security per tenant
 
+## Implementation Notes
+
+- **2026-12-08:** the API keys and the local half (security plugin
+  disabled, 9200 bound to `127.0.0.1`, bridge-network separation) are
+  built as decided. The deployment half is planned, not built:
+  `docker-compose.deploy.yml`, the certificates (`make certs`), the
+  `nevis_app` user and role, the `OPENSEARCH_USERNAME`,
+  `OPENSEARCH_PASSWORD` and `OPENSEARCH_CA_CERT` settings, the rule that an
+  `https://` URL requires them, and `make test-deploy-smoke` don't exist
+  yet. The deployment itself was cut from scope (design 8.5, 8.6, build
+  order step 6).
+
 ## References
 
 - `meta/research/2026-12-01-search-api-architecture.md` — sections 8.2, 8.4 and 8.5
