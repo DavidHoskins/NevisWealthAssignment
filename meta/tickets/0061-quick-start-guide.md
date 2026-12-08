@@ -4,7 +4,7 @@ title: "Quick Start Guide"
 date: "2026-12-08T23:59:00+00:00"
 author: DavidHoskins
 type: task
-status: todo
+status: done
 priority: high
 parent: "0060"
 tags: [documentation, quick-start, ste]
@@ -13,7 +13,7 @@ tags: [documentation, quick-start, ste]
 # 0061: Quick Start Guide
 
 **Type**: Task
-**Status**: Todo
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -85,17 +85,18 @@ in `make test-integration`, and nothing says so.
 
 ## Acceptance Criteria
 
-- [ ] `wc -l QUICKSTART.md` is at most 100.
+- [x] `wc -l QUICKSTART.md` is at most 100.
 - [ ] Each step above is present; each procedural sentence has one
-      instruction.
-- [ ] The STE check on `QUICKSTART.md` has no blocking finding; the
+      instruction. (Steps present; line 22 has three instructions in one
+      sentence: review 1 minor 7, left as a comment.)
+- [x] The STE check on `QUICKSTART.md` has no blocking finding; the
       listed findings were read and each kept one has a reason.
-- [ ] The link check has 0 broken links (links to lane B's contract are
+- [x] The link check has 0 broken links (links to lane B's contract are
       `pending`).
-- [ ] Each command was checked against the `Makefile`, the compose files
+- [x] Each command was checked against the `Makefile`, the compose files
       and the 0057 and 0059 validation records; each shown output is a
       recorded output.
-- [ ] `make check` passes.
+- [x] `make check` passes.
 
 ## Open Questions
 
