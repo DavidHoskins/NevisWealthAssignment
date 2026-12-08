@@ -2,7 +2,7 @@
 date: "2026-12-08"
 type: plan
 ticket: "0054"
-status: approved
+status: complete
 ---
 
 # 0054: Minor Tidies (lean plan, optional)

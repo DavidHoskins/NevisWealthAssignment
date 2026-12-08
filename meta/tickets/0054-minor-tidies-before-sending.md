@@ -4,7 +4,7 @@ title: "Minor Tidies: Radial Test Threshold, Ollama Port, Swagger Metadata"
 date: "2026-12-08T23:30:00+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: low
 parent: "0051"
 tags: [tests, docker, openapi]
@@ -13,7 +13,7 @@ tags: [tests, docker, openapi]
 # 0054: Minor Tidies: Radial Test Threshold, Ollama Port, Swagger Metadata
 
 **Type**: Task
-**Status**: Draft (optional: the user decides whether to include it)
+**Status**: Done
 **Priority**: Low
 **Author**: DavidHoskins
 
@@ -56,17 +56,17 @@ non-OpenSearch exception's text.
 
 ## Acceptance Criteria
 
-- [ ] The radial test calls `document_query` and brackets the default
+- [x] The radial test calls `document_query` and brackets the default
       threshold (integration).
-- [ ] A component test reads the title, description, operation summaries
+- [x] A component test reads the title, description, operation summaries
       and parameter descriptions from `/openapi.json`.
-- [ ] A component test raises a dependency error from a non-OpenSearch
+- [x] A component test raises a dependency error from a non-OpenSearch
       cause with a marker in its message; no log line holds the marker and
       the logged cause is the type name.
-- [ ] `docker compose config` shows no ports for `ollama` (before and
+- [x] `docker compose config` shows no ports for `ollama` (before and
       after); the stack starts and `/health` is `200` in the integration
       run.
-- [ ] `make check` and `make test-integration` pass.
+- [x] `make check` and `make test-integration` pass.
 
 ## Open Questions
 
