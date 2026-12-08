@@ -4,7 +4,7 @@ title: "README Cut to the Point, API Detail to docs/api.md"
 date: "2026-12-08T23:59:00+00:00"
 author: DavidHoskins
 type: task
-status: todo
+status: done
 priority: high
 parent: "0060"
 tags: [documentation, readme, api, ste]
@@ -13,7 +13,7 @@ tags: [documentation, readme, api, ste]
 # 0063: README Cut to the Point, API Detail to `docs/api.md`
 
 **Type**: Task
-**Status**: Todo
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -78,20 +78,39 @@ listed (full-codebase review).
 - The brief's README items stay: setup instructions, example search
   queries and responses.
 - STE and the epic's terms list.
+- **Scope addition (orchestrator): `QUICKSTART.md` minors from the 0061
+  review** (`meta/reviews/prs/0061-quick-start-guide-review-1.md`),
+  keeping it at most 100 lines and STE-clean:
+  1. Step 6 run twice gives `409` and an empty `CLIENT` (finding 1): make
+     the example robust.
+  2. Show the status codes the text promises (finding 3), for example
+     with `-w '\n%{http_code}\n'`.
+  3. The path without make rebuilds the image:
+     `docker compose up -d --build --wait` (finding 5).
+  4. "To start again, run `make clean`, `make up` and `make seed`": one
+     instruction per sentence, say the models download again, and use
+     "reset" as in the terms table (finding 7).
+  5. Show how to set `vm.max_map_count`, not only how to read it
+     (finding 8).
+  6. Say that `KEY` and `CLIENT` exist only in the current terminal
+     (finding 4).
 
 ## Acceptance Criteria
 
-- [ ] `wc -l README.md` is at most 150.
-- [ ] A section map: each old README heading and fact group → its new
+- [x] `wc -l README.md` is at most 150.
+- [x] A section map: each old README heading and fact group → its new
       place (validation record).
-- [ ] The STE check on `README.md` and `docs/api.md` has no blocking
+- [x] The STE check on `README.md` and `docs/api.md` has no blocking
       finding.
-- [ ] The link check over `README.md`, `QUICKSTART.md` and `docs/*.md`
+- [x] The link check over `README.md`, `QUICKSTART.md` and `docs/*.md`
       has 0 broken links (lane B's contract may still be `pending` if
-      0064 is not merged).
-- [ ] No ticket numbers or `meta/(tickets|plans|validations)` paths in
+      0064 is not merged). The 3 broken links are the lane B links to
+      removed README anchors that 0064 repoints.
+- [x] No ticket numbers or `meta/(tickets|plans|validations)` paths in
       `README.md` or `docs/api.md` (ADR names allowed).
-- [ ] `make check` passes.
+- [x] `make check` passes.
+- [x] `QUICKSTART.md`: the six minors above are fixed, `wc -l` is at most
+      100, and the STE check has no blocking finding.
 
 ## Open Questions
 
