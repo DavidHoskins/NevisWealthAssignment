@@ -1,9 +1,17 @@
 TOOLS := docker compose run --rm tools
 TEST_COMPOSE := docker compose -p nevis-test -f docker-compose.yml -f docker-compose.test.yml
 TEST_OLLAMA_VOLUME := nevis-test-ollama-models
+EVAL_COMPOSE := docker compose -p nevis-eval -f docker-compose.yml -f docker-compose.eval.yml
+EMBEDDING_MODEL ?= minilm
+DOCUMENT_USES_EXPANSION ?= true
+RUN ?= 1
+EVAL_LIMIT ?= 0
+EVAL_RESULTS ?= meta/evaluation/0047
+EVAL_OUT := $(EVAL_RESULTS)/$(EMBEDDING_MODEL)-uses-$(DOCUMENT_USES_EXPANSION)-run$(RUN)
+EVAL_ENV := EMBEDDING_MODEL=$(EMBEDDING_MODEL) DOCUMENT_USES_EXPANSION=$(DOCUMENT_USES_EXPANSION)
 
 .DEFAULT_GOAL := help
-.PHONY: help build env up down clean logs ps shell lint format typecheck test-unit test-component test-integration check lock
+.PHONY: help build env up down clean logs ps shell lint format typecheck test-unit test-component test-integration check lock eval eval-report
 
 help:
 	@printf '%s\n' \
@@ -23,7 +31,9 @@ help:
 		'make test-component    Component tests' \
 		'make test-integration  Integration tests against a separate stack; Ollama models are kept in nevis-test-ollama-models' \
 		'make check             lint, typecheck, unit and component tests, 90% coverage minimum' \
-		'make lock              Regenerate uv.lock after changing pyproject.toml'
+		'make lock              Regenerate uv.lock after changing pyproject.toml' \
+		'make eval              One evaluation run (EMBEDDING_MODEL, DOCUMENT_USES_EXPANSION, RUN) on a fresh nevis-eval stack' \
+		'make eval-report       Tables from every evaluation run in EVAL_RESULTS (meta/evaluation/0047)'
 
 build:
 	docker compose build tools api
@@ -81,3 +91,18 @@ check: lint typecheck
 
 lock:
 	$(TOOLS) uv lock
+
+eval:
+	docker volume create $(TEST_OLLAMA_VOLUME) >/dev/null
+	mkdir -p $(EVAL_OUT)
+	$(EVAL_COMPOSE) down -v
+	$(EVAL_ENV) $(EVAL_COMPOSE) up -d --build --wait api && { \
+		bash scripts/evaluation/memory.sh nevis-eval $(EVAL_OUT)/memory.tsv & sampler=$$!; \
+		$(EVAL_ENV) $(EVAL_COMPOSE) run --rm tools python -m scripts.evaluation.run $(EVAL_OUT) $(EVAL_LIMIT); \
+		status=$$?; kill $$sampler; }; \
+		status=$${status:-1}; \
+		$(EVAL_COMPOSE) logs --no-color --no-log-prefix api > $(EVAL_OUT)/api.log; \
+		$(EVAL_COMPOSE) down -v; exit $$status
+
+eval-report:
+	$(TOOLS) python -m scripts.evaluation.report $(EVAL_RESULTS)
