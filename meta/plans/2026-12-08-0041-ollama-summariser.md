@@ -573,9 +573,9 @@ Northgrid bill (`docs.py`'s `BILL`), as a constant in the test.
 
 #### Automated Verification
 
-- [ ] `git -C F:/Nevis-lanes/laneB status --porcelain app/ .env.example` is
+- [x] `git -C F:/Nevis-lanes/laneB status --porcelain app/ .env.example` is
       empty at the end of the phase.
-- [ ] **Red run** (validation, Phase 1):
+- [x] **Red run** (validation, Phase 1):
   - `make test-unit` exits non-zero: `tests/unit/test_summarizer.py` fails
     to collect (`ModuleNotFoundError: No module named 'app.summarizer'`),
     and the changed config tests fail. Show the rest with
@@ -587,7 +587,7 @@ Northgrid bill (`docs.py`'s `BILL`), as a constant in the test.
     caused by the missing module; the validation says which.
   - `make typecheck` fails only on the missing `app.summarizer` modules,
     `FakeSummarizer` and the new `Settings` fields.
-- [ ] The integration test file exists; it isn't run in this phase (it
+- [x] The integration test file exists; it isn't run in this phase (it
       needs the shared stack, and Phase 2 runs it).
 
 ---
@@ -629,20 +629,20 @@ SUMMARY_TIMEOUT_SECONDS=110
 
 #### Automated Verification
 
-- [ ] `make check` passes, coverage at least 90% (expected 100%).
-- [ ] Counts: unit 510 plus the new and parametrised cases, component 113,
+- [x] `make check` passes, coverage at least 90% (expected 100%).
+- [x] Counts: unit 510 plus the new and parametrised cases, component 113,
       integration 45. The validation states the counts and how they add up.
-- [ ] **STACK:** `make test-integration` passes (45), recorded in full.
+- [x] **STACK:** `make test-integration` passes (45), recorded in full.
       The implementer returns `STACK:` before this step ("`make
       test-integration` for ticket 0041: the new summariser tests call
       Ollama on `nevis-test`; about 5–10 min") and runs it only once
       continued.
-- [ ] `grep -rn "timeout=None" app/summarizer` shows the request sent
+- [x] `grep -rn "timeout=None" app/summarizer` shows the request sent
       without the client's default timeout.
 
 #### Manual Verification
 
-- [ ] None. 0043 checks the summary end to end through `POST
+- [x] None. 0043 checks the summary end to end through `POST
       /clients/{id}/documents`.
 
 ---
@@ -704,12 +704,12 @@ is a `502`. The Errors table already has the Ollama row.
 
 #### Automated Verification
 
-- [ ] `grep -n "SUMMARY_TIMEOUT_SECONDS" meta/research/2026-12-01-search-api-architecture.md README.md .env.example`
+- [x] `grep -n "SUMMARY_TIMEOUT_SECONDS" meta/research/2026-12-01-search-api-architecture.md README.md .env.example`
       shows `110` in 3.3, 6.7, the README and `.env.example`, and no `60`.
-- [ ] `grep -n "SUMMARY_NUM_CTX\|SUMMARY_MAX_TOKENS\|SUMMARY_TEMPERATURE" README.md .env.example`
+- [x] `grep -n "SUMMARY_NUM_CTX\|SUMMARY_MAX_TOKENS\|SUMMARY_TEMPERATURE" README.md .env.example`
       lists each.
-- [ ] `make check` passes.
-- [ ] `git -C F:/Nevis-lanes/laneB status --porcelain` shows only this
+- [x] `make check` passes.
+- [x] `git -C F:/Nevis-lanes/laneB status --porcelain` shows only this
       ticket's files: the plan, the validation, `app/config.py`,
       `app/summarizer/` (three files), `.env.example`, `tests/fakes.py`,
       `tests/unit/test_config.py`, `tests/unit/test_summarizer.py`,
@@ -717,7 +717,7 @@ is a `502`. The Errors table already has the Ollama row.
 
 #### Manual Verification
 
-- [ ] None.
+- [x] None.
 
 ---
 
