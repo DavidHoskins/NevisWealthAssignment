@@ -16,7 +16,11 @@ router = APIRouter(tags=["search"])
 
 
 def search_query(
-    q: Annotated[str, Query()], settings: Annotated[Settings, Depends(get_settings)]
+    q: Annotated[
+        str,
+        Query(description="Search text, matched against clients and their documents"),
+    ],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> str:
     adapter = query_adapter(settings.search_query_max_chars, settings.search_query_max_terms)
     try:
@@ -32,6 +36,7 @@ def search_query(
 
 @router.get(
     "/search",
+    summary="Search clients and documents",
     response_model=list[SearchResult],
     responses={503: {"model": Problem, "description": "OpenSearch is unavailable"}},
 )

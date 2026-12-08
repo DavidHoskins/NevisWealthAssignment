@@ -91,7 +91,7 @@ def describe(cause: BaseException) -> str:
     if isinstance(cause, TransportError):
         error = cause.error[:100] if isinstance(cause.error, str) else None
         return f"{type(cause).__name__}: {cause.status_code} {error}"
-    return f"{type(cause).__name__}: {cause}"
+    return type(cause).__name__
 
 
 def dependency_error(status: int, detail: str) -> Handler:

@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Path
 
 from app.api.dependencies import get_clients, get_documents, get_summarizer
 from app.api.errors import Problem
@@ -14,7 +14,7 @@ from app.summarizer.protocol import Summarizer
 
 def build_router(settings: Settings) -> APIRouter:
     async def post_document(
-        client_id: str,
+        client_id: Annotated[str, Path(description="The id of the client the document is for")],
         data: DocumentCreate,
         clients: Annotated[Clients, Depends(get_clients)],
         summarizer: Annotated[Summarizer, Depends(get_summarizer)],
@@ -32,6 +32,7 @@ def build_router(settings: Settings) -> APIRouter:
         "/clients/{client_id}/documents",
         post_document,
         methods=["POST"],
+        summary="Upload a document for a client",
         status_code=201,
         response_model=Document,
         responses={
