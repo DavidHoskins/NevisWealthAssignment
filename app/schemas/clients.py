@@ -16,31 +16,54 @@ from pydantic import (
 
 HTTP_URL = TypeAdapter(HttpUrl)
 EMAIL_FORMAT = Field(json_schema_extra={"format": "email"})
+MAX_KEY_BYTES = 512
 
 
-def _nfc(value: object) -> object:
-    return unicodedata.normalize("NFC", value) if isinstance(value, str) else value
+def _is_control(char: str) -> bool:
+    return unicodedata.category(char) == "Cc"
 
 
-def _normalised(email: str) -> str:
-    return validate_email(email, check_deliverability=False).normalized
+def _is_invisible(char: str) -> bool:
+    return char.isspace() or unicodedata.category(char) == "Cf"
+
+
+def _text(value: object) -> object:
+    if not isinstance(value, str):
+        return value
+    value = unicodedata.normalize("NFC", value)
+    return "" if all(map(_is_invisible, value)) else value
+
+
+def _check_name(value: str) -> str:
+    if any(map(_is_control, value)):
+        raise ValueError("must not contain control characters")
+    return value
 
 
 def _check_email(value: str) -> str:
     try:
-        _normalised(value)
+        fits = len(email_key(value).encode()) <= MAX_KEY_BYTES
     except EmailNotValidError:
-        raise ValueError("must be a valid email address") from None
+        fits = False
+    if not fits:
+        raise ValueError("must be a valid email address")
     return value
 
 
-def _check_link(value: str) -> str:
+def _same_host(link: str) -> bool:
     try:
-        HTTP_URL.validate_python(value)
-        host = urlsplit(value).hostname
+        host = HTTP_URL.validate_python(link).host
+        split_host = urlsplit(link).hostname
+        if split_host is None:
+            return False
+        return HTTP_URL.validate_python(f"http://{split_host}").host == host
     except ValueError:
-        host = None
-    if not host:
+        return False
+
+
+def _check_link(value: str) -> str:
+    unsafe = any(char == "\\" or _is_control(char) or _is_invisible(char) for char in value)
+    if unsafe or not _same_host(value):
         raise ValueError("must be an http(s) URL with a host")
     return value
 
@@ -50,16 +73,18 @@ def _blank_as_none(value: str | None) -> str | None:
 
 
 def email_key(email: str) -> str:
-    return _normalised(email).lower()
+    normalised = validate_email(email, check_deliverability=False).normalized
+    return unicodedata.normalize("NFKC", normalised).casefold()
 
 
 Name = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
-    BeforeValidator(_nfc),
+    AfterValidator(_check_name),
+    BeforeValidator(_text),
 ]
 Description = Annotated[
-    str, StringConstraints(strip_whitespace=True, max_length=2000), BeforeValidator(_nfc)
+    str, StringConstraints(strip_whitespace=True, max_length=2000), BeforeValidator(_text)
 ]
 Email = Annotated[
     str,

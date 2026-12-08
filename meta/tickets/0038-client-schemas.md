@@ -29,7 +29,7 @@ rejected.
 Every request is validated by Pydantic, and unknown fields are rejected
 (principle 5, 5.2, ADR-0008). The brief's spec requires `first_name`,
 `last_name` and `email`; `description` and `social_links` are optional.
-3.1 stores the email exactly as entered and lower-cases only the uniqueness
+3.1 stores the email exactly as entered and folds only the uniqueness
 key. Validation messages reach the `422` body, so they must never echo a
 value (0028 review).
 
@@ -44,7 +44,7 @@ value (0028 review).
     (`null` when unset), `social_links` (`[]` when unset); every key always
     present (5.2).
 - The email is validated as an address but kept as sent (trimmed only);
-  the uniqueness key, the normalised address lower-cased, is computed in
+  the uniqueness key (the email key, design 3.1) is computed in
   one place for 0039 and 0040.
 - Each social link is validated as an http(s) URL with a host and a
   maximum length, and kept as sent.
@@ -95,7 +95,7 @@ value (0028 review).
 ## Drafting Notes
 
 - NFC on write follows the 0019 review: decomposed accents split or escape
-  the analyzers, and the fix belongs in the write path. NFC is lossless.
+  the analyzers, and the fix belongs in the write path. NFC keeps canonical equivalence.
   `q` stays NFKC (4.1, step 4).
 
 ## References

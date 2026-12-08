@@ -15,6 +15,9 @@ TEN_LINKS = [f"https://x.com/{index}" for index in range(10)]
 ELEVENTH_LINK = "https://eleventh.example/over-the-limit"
 DECOMPOSED = "José"
 COMPOSED = "José"
+FULLWIDTH_J = "\N{FULLWIDTH LATIN SMALL LETTER J}"
+FULLWIDTH_X = "\N{FULLWIDTH LATIN SMALL LETTER X}"
+ZERO_WIDTH_SPACE = "\N{ZERO WIDTH SPACE}"
 INVALID_EMAILS = [
     "not-an-email",
     "jane.doe@",
@@ -31,6 +34,16 @@ INVALID_LINKS = [
     "https:///johndoe",
     "http://",
     "http://nevis wealth.com",
+    "\x00https://x.com/",
+    "ht\ttps://x.com/",
+    "https://x.com/a\nb",
+    f"https://x.com/{ZERO_WIDTH_SPACE}",
+    "https://evil.com\\@good.com/",
+]
+INVISIBLE = [
+    ZERO_WIDTH_SPACE,
+    f" {ZERO_WIDTH_SPACE}\N{WORD JOINER} ",
+    "\N{ZERO WIDTH NO-BREAK SPACE}",
 ]
 INVALID = [
     pytest.param({"first_name": "f" * 101}, "f" * 101, id="long-first-name"),
@@ -106,12 +119,26 @@ def test_each_limit_is_refused_one_over(
     assert [(error["loc"], error["type"]) for error in errors] == [(loc, error_type)]
 
 
-@pytest.mark.parametrize("value", ["", "   ", " \t\n"], ids=["empty", "spaces", "whitespace"])
+@pytest.mark.parametrize(
+    "value",
+    ["", "   ", " \t\n", *INVISIBLE],
+    ids=["empty", "spaces", "whitespace", "zero-width", "mixed-invisible", "bom"],
+)
 @pytest.mark.parametrize("field", ["first_name", "last_name"])
 def test_blank_names_are_refused(field: str, value: str) -> None:
     errors = refused({field: value}).errors()
 
     assert [(error["loc"], error["type"]) for error in errors] == [((field,), "string_too_short")]
+
+
+@pytest.mark.parametrize("value", ["\x00", "Jo\x00hn", "Jo\nhn", "Jo\x7fhn"])
+@pytest.mark.parametrize("field", ["first_name", "last_name"])
+def test_names_with_control_characters_are_refused(field: str, value: str) -> None:
+    errors = refused({field: value}).errors()
+
+    assert [(error["loc"], error["msg"]) for error in errors] == [
+        ((field,), "Value error, must not contain control characters")
+    ]
 
 
 @pytest.mark.parametrize("field", ["first_name", "last_name", "email"])
@@ -142,6 +169,13 @@ def test_invalid_links_are_refused(link: str) -> None:
     assert [(error["loc"], error["msg"]) for error in errors] == [
         (("social_links", 0), "Value error, must be an http(s) URL with a host")
     ]
+
+
+@pytest.mark.parametrize("field", ["first_name", "last_name", "description"])
+def test_text_must_be_a_string(field: str) -> None:
+    errors = refused({field: 5}).errors()
+
+    assert [(error["loc"], error["type"]) for error in errors] == [((field,), "string_type")]
 
 
 @pytest.mark.parametrize("value", [None, "https://x.com/johndoe"], ids=["null", "string"])
@@ -175,8 +209,17 @@ def test_strings_are_trimmed() -> None:
     }
 
 
-def test_the_email_is_kept_as_sent() -> None:
-    assert create(email="John.Doe@NevisWealth.COM").email == "John.Doe@NevisWealth.COM"
+@pytest.mark.parametrize(
+    "email",
+    [
+        "John.Doe@NevisWealth.COM",
+        f"{DECOMPOSED}@NevisWealth.COM",
+        f"{FULLWIDTH_J}ane@{FULLWIDTH_X}.com",
+    ],
+    ids=["case", "decomposed", "fullwidth"],
+)
+def test_the_email_is_kept_as_sent(email: str) -> None:
+    assert create(email=email).email == email
 
 
 @pytest.mark.parametrize(
@@ -184,16 +227,51 @@ def test_the_email_is_kept_as_sent() -> None:
     [
         ("John.Doe@NevisWealth.COM", "john.doe@neviswealth.com"),
         (f"{DECOMPOSED}@NevisWealth.COM", f"{COMPOSED.lower()}@neviswealth.com"),
+        (f"{FULLWIDTH_J}ane@x.com", "jane@x.com"),
+        (f"jane@{FULLWIDTH_X}.com", "jane@x.com"),
+        ("straße@x.com", "strasse@x.com"),
+        ("STRASSE@x.com", "strasse@x.com"),
+        ("zoe@bücher.de", "zoe@bücher.de"),
+        ("zoe@XN--BCHER-KVA.DE", "zoe@bücher.de"),
     ],
-    ids=["case", "decomposed"],
+    ids=[
+        "case",
+        "decomposed",
+        "fullwidth-local",
+        "fullwidth-domain",
+        "sharp-s",
+        "upper-ss",
+        "idn-unicode",
+        "idn-punycode",
+    ],
 )
-def test_the_email_key_is_the_normalised_address_lower_cased(email: str, key: str) -> None:
+def test_the_email_key_folds_equivalent_addresses(email: str, key: str) -> None:
     assert email_key(email) == key
 
 
-def test_links_are_kept_as_sent() -> None:
-    link = "https://LinkedIn.com/in/JohnDoe"
+def test_an_email_whose_key_exceeds_the_id_limit_is_refused() -> None:
+    email = "\N{ARABIC LIGATURE SALLALLAHOU ALAYHE WASALLAM}" * 64 + "@x.com"
 
+    errors = refused({"email": email}).errors()
+
+    assert len(email.encode()) <= 254
+    assert [(error["loc"], error["msg"]) for error in errors] == [
+        (("email",), "Value error, must be a valid email address")
+    ]
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://LinkedIn.com/in/JohnDoe",
+        f"https://x.com/{DECOMPOSED}",
+        "https://bücher.de/",
+        "https://xn--bcher-kva.de/",
+        "http://x.com:8080/a?b=c#d",
+    ],
+    ids=["case", "decomposed", "idn-unicode", "idn-punycode", "port-query-fragment"],
+)
+def test_links_are_kept_as_sent(link: str) -> None:
     assert create(social_links=[link]).social_links == [link]
 
 
@@ -211,7 +289,11 @@ def test_length_is_counted_after_composition() -> None:
     assert client.first_name == "é" * 100
 
 
-@pytest.mark.parametrize("value", [None, "", "   "], ids=["null", "empty", "spaces"])
+@pytest.mark.parametrize(
+    "value",
+    [None, "", "   ", *INVISIBLE],
+    ids=["null", "empty", "spaces", "zero-width", "mixed-invisible", "bom"],
+)
 def test_a_blank_description_is_null(value: str | None) -> None:
     assert create(description=value).description is None
 

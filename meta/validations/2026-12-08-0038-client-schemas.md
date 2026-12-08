@@ -24,7 +24,8 @@ the merged output and `(exit N)` to its own new file,
 `git -C F:/Nevis-lanes/laneA` and their output was written to the numbered
 file unchanged. Every block below is pasted from the file named above it,
 unchanged unless marked *trimmed*. A `tail -1` in a collection count is
-part of the command. A rerun has a new number.
+part of the command. A rerun has a new number. Number 06 was never
+written: `$S/b1-baseline.sh` stops at 05 and `$S/b2-red.sh` starts at 07.
 
 ## Before (Phase 1, item 1)
 
@@ -288,8 +289,9 @@ tests/unit/test_client_schemas.py ...................................... [ 27%]
 ```
 
 `$S/out/17-make-check.txt` passed (696 passed, 100%) before the design
-changed. `$S/out/18-make-check.txt` is the final run, after the design
-changes:
+changed. `$S/out/18-make-check.txt` is the final run before Simplify, after
+the design changes; Simplify then changed `_check_link`, and its run (block
+26) is the last one on the code before review round 1:
 
 ```
 $ make check 2>&1
@@ -433,8 +435,18 @@ key, beyond the plan's list of design edits.
 `http://nevis wealth.com` case (an `HttpUrl` `ValidationError`) still gets
 the constant message.
 
+This block replaces the one first recorded here, which was pasted from
+`$S/simplify_check.out`: that run was made outside the helper (no number,
+no overwrite protection), and the block added a `$ make check` line and cut
+about 45 lines without marking them (review 1, finding 2). In review round
+1, `make check` was rerun through the helper on the same code (commit
+`6778b17`, nothing changed), before any fix.
+
+`$S/out/26-make-check.txt` (*trimmed*: the per-file progress lines, all
+dots, cut where marked)
+
 ```
-$ make check
+$ make check 2>&1
 docker compose run --rm tools ruff check
 All checks passed!
 docker compose run --rm tools ruff format --check
@@ -442,11 +454,329 @@ docker compose run --rm tools ruff format --check
 docker compose run --rm tools mypy
 Success: no issues found in 84 source files
 docker compose run --rm tools pytest -m "unit or component" --cov
-...
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: respx-0.23.1, anyio-4.16.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 739 items / 43 deselected / 696 selected
+
+[... trimmed: per-file progress lines, all dots ...]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
 TOTAL     977      0    192      0   100%
 
 32 files skipped due to complete coverage.
 Required test coverage of 90.0% reached. Total coverage: 100.00%
-===================== 696 passed, 43 deselected in 30.47s ======================
+===================== 696 passed, 43 deselected in 34.76s ======================
+(exit 0)
+```
+
+## Review round 1 fixes
+
+Findings 1–12 of `meta/reviews/prs/0038-client-schemas-review-1.md`
+(finding 2 is the Simplify block above; findings 3 and 4 are the notes on
+block 18 and on number 06). Recorded the same way, numbers 26–40. The
+reviewer's probe, `$S/r1-probe.py`, is the before and after evidence.
+
+`$S/out/27-r1-probe-before.txt`: the probe on the unchanged code. Its lines
+that change are shown in block 38.
+
+`$S/out/28-explore-hosts-and-key.txt`: how the two URL parsers read hosts,
+and how much NFKC and `casefold()` grow a key. `$S/r1f-explore.py`; the
+`SyntaxWarning` is the script's own `'\@'` literal, which Python keeps as
+a backslash.
+
+```
+$ docker compose run --rm -T tools python - < "$S/r1f-explore.py" 2>&1
+<stdin>:24: SyntaxWarning: invalid escape sequence '\@'
+== hosts: HttpUrl.host, unicode_host(), urlsplit hostname
+'https://x.com/' 'x.com' 'x.com' 'x.com'
+'HTTPS://X.COM' 'x.com' 'x.com' 'x.com'
+'https://bücher.de/' 'xn--bcher-kva.de' 'bücher.de' 'bücher.de'
+'https://BÜCHER.DE/' 'xn--bcher-kva.de' 'bücher.de' 'bücher.de'
+'https://xn--bcher-kva.de/' 'xn--bcher-kva.de' 'bücher.de' 'xn--bcher-kva.de'
+'https://ｘ.com/' 'x.com' 'x.com' 'ｘ.com'
+'https://[::1]/' '[::1]' '[::1]' '::1'
+'https://1.2.3.4/' '1.2.3.4' '1.2.3.4' '1.2.3.4'
+'https://x.com./' 'x.com.' 'x.com.' 'x.com.'
+'https://x%2ecom/' 'x.com' 'x.com' 'x%2ecom'
+'https:x.com' 'x.com' 'x.com' None
+'https:///johndoe' 'johndoe' 'johndoe' None
+'https://user:pass@x.com:8080/a' 'x.com' 'x.com' 'x.com'
+'https://evil.com\\@good.com/' 'evil.com' 'evil.com' 'good.com'
+== NFKC growth of accepted local parts
+U+FDFA Lo email bytes 198 key bytes 2118
+U+FDFB Lo email bytes 198 key bytes 966
+U+3302 So email bytes 198 key bytes 774
+U+33FF So email bytes 198 key bytes 198
+U+2474 No email bytes 198 key bytes 198
+U+FB03 Ll email bytes 198 key bytes 198
+U+00DF Ll email bytes 134 key bytes 134
+U+0130 Lu email bytes 134 key bytes 198
+U+FF4A Ll email bytes 198 key bytes 70
+(exit 0)
+```
+
+Two results shaped the code. `urlsplit` keeps the host as written
+(punycode, fullwidth, percent-encoded), so the hosts are compared after
+running `urlsplit`'s host back through `HttpUrl`; an IPv6 literal loses
+its brackets in `urlsplit` and so is refused. And NFKC can grow a valid
+254-byte address's key to 2,118 bytes (U+FDFA), over OpenSearch's 512-byte
+`_id` limit, so such an address is refused as invalid (not capped: a
+truncated or hashed key would no longer be readable as the address).
+
+Tests added to `tests/unit/test_client_schemas.py` (41 cases at the red
+run):
+- links: `\x00https://x.com/`, `ht\ttps://x.com/`, `https://x.com/a\nb`,
+  a trailing zero-width space and `https://evil.com\@good.com/` in
+  `INVALID_LINKS` (so in both `test_invalid_links_are_refused` and
+  `test_no_message_holds_the_input`); valid links (Unicode and punycode
+  hosts, a port, query and fragment) still accepted and kept as sent;
+- names: zero-width, word-joiner and BOM-only names are blank
+  (`string_too_short`); `test_names_with_control_characters_are_refused`
+  (NUL alone, NUL, newline and DEL inside);
+- description: the same invisible values become `null`;
+- email: kept as sent when decomposed or fullwidth;
+  `test_the_email_key_folds_equivalent_addresses` adds fullwidth local
+  part and domain, `straße`/`STRASSE`, and Unicode against punycode
+  domain; `test_an_email_whose_key_exceeds_the_id_limit_is_refused`;
+- links kept as sent when decomposed.
+
+`$S/out/29-make-test-unit-red.txt` (*trimmed*: the header, the progress
+lines and each failure's traceback but its `E` lines, cut where marked):
+30 fail, all new; the other 11 new cases pass already (the ones that pin
+existing behaviour).
+
+```
+$ make test-unit 2>&1
+docker compose run --rm tools pytest -m unit
+[... trimmed ...]
+collected 780 items / 156 deselected / 624 selected
+[... trimmed ...]
+E       Failed: DID NOT RAISE ValidationError
+[... trimmed: the same line for each blank-name, control-name and link case ...]
+E       AssertionError: assert 'ｊａｎｅ@x.com' == 'jane@x.com'
+[... trimmed ...]
+E       AssertionError: assert 'straße@x.com' == 'strasse@x.com'
+[... trimmed ...]
+E       AssertionError: assert '\u200b' is None
+[... trimmed ...]
+FAILED tests/unit/test_client_schemas.py::test_blank_names_are_refused[first_name-zero-width]
+FAILED tests/unit/test_client_schemas.py::test_blank_names_are_refused[first_name-mixed-invisible]
+FAILED tests/unit/test_client_schemas.py::test_blank_names_are_refused[first_name-bom]
+FAILED tests/unit/test_client_schemas.py::test_blank_names_are_refused[last_name-zero-width]
+FAILED tests/unit/test_client_schemas.py::test_blank_names_are_refused[last_name-mixed-invisible]
+FAILED tests/unit/test_client_schemas.py::test_blank_names_are_refused[last_name-bom]
+FAILED tests/unit/test_client_schemas.py::test_names_with_control_characters_are_refused[first_name-\x00]
+FAILED tests/unit/test_client_schemas.py::test_names_with_control_characters_are_refused[first_name-Jo\x00hn]
+FAILED tests/unit/test_client_schemas.py::test_names_with_control_characters_are_refused[first_name-Jo\nhn]
+FAILED tests/unit/test_client_schemas.py::test_names_with_control_characters_are_refused[first_name-Jo\x7fhn]
+FAILED tests/unit/test_client_schemas.py::test_names_with_control_characters_are_refused[last_name-\x00]
+FAILED tests/unit/test_client_schemas.py::test_names_with_control_characters_are_refused[last_name-Jo\x00hn]
+FAILED tests/unit/test_client_schemas.py::test_names_with_control_characters_are_refused[last_name-Jo\nhn]
+FAILED tests/unit/test_client_schemas.py::test_names_with_control_characters_are_refused[last_name-Jo\x7fhn]
+FAILED tests/unit/test_client_schemas.py::test_invalid_links_are_refused[\x00https://x.com/]
+FAILED tests/unit/test_client_schemas.py::test_invalid_links_are_refused[ht\ttps://x.com/]
+FAILED tests/unit/test_client_schemas.py::test_invalid_links_are_refused[https://x.com/a\nb]
+FAILED tests/unit/test_client_schemas.py::test_invalid_links_are_refused[https://x.com/\u200b]
+FAILED tests/unit/test_client_schemas.py::test_invalid_links_are_refused[https://evil.com\\@good.com/]
+FAILED tests/unit/test_client_schemas.py::test_the_email_key_folds_equivalent_addresses[fullwidth-local]
+FAILED tests/unit/test_client_schemas.py::test_the_email_key_folds_equivalent_addresses[sharp-s]
+FAILED tests/unit/test_client_schemas.py::test_an_email_whose_key_exceeds_the_id_limit_is_refused
+FAILED tests/unit/test_client_schemas.py::test_a_blank_description_is_null[zero-width]
+FAILED tests/unit/test_client_schemas.py::test_a_blank_description_is_null[mixed-invisible]
+FAILED tests/unit/test_client_schemas.py::test_a_blank_description_is_null[bom]
+FAILED tests/unit/test_client_schemas.py::test_no_message_holds_the_input[link-\x00https://x.com/]
+FAILED tests/unit/test_client_schemas.py::test_no_message_holds_the_input[link-ht\ttps://x.com/]
+FAILED tests/unit/test_client_schemas.py::test_no_message_holds_the_input[link-https://x.com/a\nb]
+FAILED tests/unit/test_client_schemas.py::test_no_message_holds_the_input[link-https://x.com/\u200b]
+FAILED tests/unit/test_client_schemas.py::test_no_message_holds_the_input[link-https://evil.com\\@good.com/]
+=============== 30 failed, 594 passed, 156 deselected in 23.52s ================
+
+make: *** [Makefile:68: test-unit] Error 1
+(exit 2)
+```
+
+624 = 583 + 41. Then `app/schemas/clients.py` changed:
+- `_check_link` refuses a link with a backslash or any `Cc`, `Cf` or
+  whitespace character before parsing, then requires `HttpUrl`'s host to
+  equal `urlsplit`'s host read back through `HttpUrl` (`_same_host`). The
+  old "has a host" check is part of this. The message is unchanged.
+- `_nfc` became `_text`: NFC, then a value made only of whitespace and `Cf`
+  characters becomes `""`, so the existing blank rules apply (a name fails
+  `min_length`, a description becomes `null`). `_check_name` refuses a
+  name with a `Cc` character: "must not contain control characters".
+- `email_key` is NFKC then `casefold()` of the normalised address;
+  `_check_email` also refuses an address whose key is over 512 UTF-8
+  bytes. `_normalised` was folded into `email_key`.
+
+`$S/out/30-make-check.txt` and `$S/out/31-make-check.txt` failed in
+`ruff check` on the test file only: `RUF001` for the literal fullwidth
+letters (10, then 5 after the first edit) and one `E501`. The literals,
+and the invisible characters the edit tool had written as raw characters,
+became `\N{...}` escapes (`FULLWIDTH_J`, `FULLWIDTH_X`, `ZERO_WIDTH_SPACE`,
+`\N{WORD JOINER}`, `\N{ZERO WIDTH NO-BREAK SPACE}`,
+`\N{ARABIC LIGATURE SALLALLAHOU ALAYHE WASALLAM}`), the fullwidth `ｊａｎｅ`
+local part became `ｊane` (one fullwidth letter is enough), and the
+separate valid-links test was merged into `test_links_are_kept_as_sent`
+(same assertion; its `https://x.com/johndoe` case dropped, as other tests
+cover it). `$S/out/31-make-check.txt` (*trimmed*: the five `RUF001` reports and
+the `E501` report):
+
+```
+$ make check 2>&1
+docker compose run --rm tools ruff check
+[... trimmed ...]
+Found 6 errors.
+
+make: *** [Makefile:58: lint] Error 1
+(exit 2)
+```
+
+`$S/out/32-make-check.txt` passed every test (736) but left `_text`'s
+non-string branch uncovered (*trimmed*: only the coverage table is
+shown; the file ends `736 passed, 43 deselected`, `(exit 0)`):
+
+```
+Name                     Stmts   Miss Branch BrPart  Cover   Missing
+--------------------------------------------------------------------
+app/schemas/clients.py      67      1     10      1    97%   32
+--------------------------------------------------------------------
+TOTAL                      995      1    200      1    99%
+```
+
+Added `test_text_must_be_a_string` (names and description given `5` →
+`string_type`). `$S/out/33-make-check.txt` is the run on the final code;
+`$S/out/39-make-check.txt` repeats it after the doc edits, with the same
+result (*trimmed*: the per-file progress lines, all dots, cut where
+marked). Block 39:
+
+```
+$ make check 2>&1
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+84 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 84 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: respx-0.23.1, anyio-4.16.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 782 items / 43 deselected / 739 selected
+
+[... trimmed: per-file progress lines, all dots ...]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL     995      0    200      0   100%
+
+32 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 739 passed, 43 deselected in 37.33s ======================
+(exit 0)
+```
+
+`$S/out/35-collect-unit.txt`, `36-collect-component.txt`,
+`37-collect-integration.txt`
+
+```
+$ docker compose run --rm -T tools pytest -m unit --collect-only -q 2>&1 | tail -1
+626/782 tests collected (156 deselected) in 6.16s
+(exit 0)
+$ docker compose run --rm -T tools pytest -m component --collect-only -q 2>&1 | tail -1
+113/782 tests collected (669 deselected) in 5.45s
+(exit 0)
+$ docker compose run --rm -T tools pytest -m integration --collect-only -q 2>&1 | tail -1
+43/782 tests collected (739 deselected) in 6.15s
+(exit 0)
+```
+
+Unit 626 = 583 + 43 (the 41 red cases, one fewer after the merge, and 3
+for `test_text_must_be_a_string`); 739 = 626 + 113; integration unchanged.
+
+`$S/out/34-r1-probe-after.txt` is the probe on the final code, and
+`$S/out/38-probe-diff.txt` compares it with block 27. Every other line of
+the probe is unchanged, including the IDN keys, the refused emails, and
+the links and names the review listed as accepted on purpose:
+
+```
+$ diff "$S/out/27-r1-probe-before.txt" "$S/out/34-r1-probe-after.txt"
+42c42
+<     key 'ｊａｎｅ@x.com'
+---
+>     key 'jane@x.com'
+60c60
+<     key 'straße@x.com'
+---
+>     key 'strasse@x.com'
+62,66c62,66
+< OK  '\x00https://x.com/' {'first_name': 'John', 'last_name': 'Doe', 'email': 'john.doe@neviswealth.com', 'description': None, 'social_links': ['\x00https://x.com/']}
+< OK  '\x01https://x.com/' {'first_name': 'John', 'last_name': 'Doe', 'email': 'john.doe@neviswealth.com', 'description': None, 'social_links': ['\x01https://x.com/']}
+< OK  'https://x.com/a\nb' {'first_name': 'John', 'last_name': 'Doe', 'email': 'john.doe@neviswealth.com', 'description': None, 'social_links': ['https://x.com/a\nb']}
+< OK  'ht\ttps://x.com/' {'first_name': 'John', 'last_name': 'Doe', 'email': 'john.doe@neviswealth.com', 'description': None, 'social_links': ['ht\ttps://x.com/']}
+< OK  'https://evil.com\\@good.com/' {'first_name': 'John', 'last_name': 'Doe', 'email': 'john.doe@neviswealth.com', 'description': None, 'social_links': ['https://evil.com\\@good.com/']}
+---
+> ERR '\x00https://x.com/' [(('social_links', 0), 'value_error', 'Value error, must be an http(s) URL with a host')]
+> ERR '\x01https://x.com/' [(('social_links', 0), 'value_error', 'Value error, must be an http(s) URL with a host')]
+> ERR 'https://x.com/a\nb' [(('social_links', 0), 'value_error', 'Value error, must be an http(s) URL with a host')]
+> ERR 'ht\ttps://x.com/' [(('social_links', 0), 'value_error', 'Value error, must be an http(s) URL with a host')]
+> ERR 'https://evil.com\\@good.com/' [(('social_links', 0), 'value_error', 'Value error, must be an http(s) URL with a host')]
+75c75
+< OK  'https://x.com/\u200b' {'first_name': 'John', 'last_name': 'Doe', 'email': 'john.doe@neviswealth.com', 'description': None, 'social_links': ['https://x.com/\u200b']}
+---
+> ERR 'https://x.com/\u200b' [(('social_links', 0), 'value_error', 'Value error, must be an http(s) URL with a host')]
+78,80c78,80
+< OK  {'first_name': '\u200b'} {'first_name': '\u200b', 'last_name': 'Doe', 'email': 'john.doe@neviswealth.com', 'description': None, 'social_links': []}
+< OK  {'first_name': '\x00'} {'first_name': '\x00', 'last_name': 'Doe', 'email': 'john.doe@neviswealth.com', 'description': None, 'social_links': []}
+< OK  {'first_name': 'Jo\nhn'} {'first_name': 'Jo\nhn', 'last_name': 'Doe', 'email': 'john.doe@neviswealth.com', 'description': None, 'social_links': []}
+---
+> ERR {'first_name': '\u200b'} [(('first_name',), 'string_too_short', 'String should have at least 1 character')]
+> ERR {'first_name': '\x00'} [(('first_name',), 'value_error', 'Value error, must not contain control characters')]
+> ERR {'first_name': 'Jo\nhn'} [(('first_name',), 'value_error', 'Value error, must not contain control characters')]
+84c84
+< OK  {'description': '\u200b'} {'first_name': 'John', 'last_name': 'Doe', 'email': 'john.doe@neviswealth.com', 'description': '\u200b', 'social_links': []}
+---
+> OK  {'description': '\u200b'} {'first_name': 'John', 'last_name': 'Doe', 'email': 'john.doe@neviswealth.com', 'description': None, 'social_links': []}
+(exit 1)
+```
+
+`diff` exits 1 because the files differ.
+
+Docs changed: design 3.1 (names have no control characters; the key's
+IDNA mapping, NFKC and `casefold()`, and the 512-byte refusal; the links
+sentence, with the pre-parse refusal and the host comparison; "NFC keeps
+canonical equivalence", lengths counted after NFC; what counts as blank)
+and the 4.1 row (`{email key}`, citing 3.1); tickets 0039 (lines 32-33)
+and 0031 (lines 136-148) name the email key instead of the lower-cased
+email and `EmailStr`; ticket 0038's own "lower-cases only the uniqueness
+key", "the normalised address lower-cased" and "NFC is lossless" were
+corrected the same way. ADR-0007 is unchanged: it records a past decision.
+
+`$S/out/40-git-status.txt` (run on the host, like 01, 14 and 25, before
+this section was written)
+
+```
+$ git -C F:/Nevis-lanes/laneA status --porcelain
+ M app/schemas/clients.py
+ M meta/research/2026-12-01-search-api-architecture.md
+ M meta/tickets/0031-step-3-write-flows.md
+ M meta/tickets/0038-client-schemas.md
+ M meta/tickets/0039-client-and-email-repositories.md
+ M tests/unit/test_client_schemas.py
 (exit 0)
 ```

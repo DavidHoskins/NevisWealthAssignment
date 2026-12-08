@@ -30,7 +30,7 @@ All OpenSearch access lives in `app/repositories/`, behind protocols, so
 services are tested with fakes and a future system of record plugs in at
 this boundary (6.2, ADR-0007). The API reads and writes only through the
 aliases (2.0). Email uniqueness is a create-only write keyed by the
-lower-cased email (2.3, 3.1); a client is created with `refresh=wait_for`
+email key (`email_key`, 2.3, 3.1); a client is created with `refresh=wait_for`
 so it is searchable once the `201` is returned (3.1). The document upload
 checks the client with a real-time `GET` (3.2).
 
