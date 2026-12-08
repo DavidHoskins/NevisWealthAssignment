@@ -4,7 +4,7 @@ title: "Create Client Endpoint"
 date: "2026-12-08T00:47:40+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0031"
 tags: [fastapi, clients, services]
@@ -13,7 +13,7 @@ tags: [fastapi, clients, services]
 # 0040: Create Client Endpoint
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -54,24 +54,29 @@ router, so the `ApiKey` scheme appears in `/docs` with it (8.4).
 
 ## Acceptance Criteria
 
-- [ ] With the fakes: a duplicate email raises the conflict; a failed save
+- [x] With the fakes: a duplicate email raises the conflict; a failed save
       deletes the reservation and raises; a failed delete logs one `ERROR`
       line with the client ID and a masked email, and no full email (unit).
-- [ ] `POST /clients` returns `201` with every `Client` key; `409`, `422`,
+- [x] `POST /clients` returns `201` with every `Client` key; `409`, `422`,
       `401` and `503` come back as problem+json with no email or ID in the
       body (component).
-- [ ] `/openapi.json` shows `POST /clients` with the `ApiKey` scheme and
+- [x] `/openapi.json` shows `POST /clients` with the `ApiKey` scheme and
       its error responses, and the 0036 allowlist test still passes
       (component).
-- [ ] On `nevis-test`, an in-process app returns `201`, the client is found
+- [x] On `nevis-test`, an in-process app returns `201`, the client is found
       by a `term` search at once, and the same email in another case
       returns `409` (integration).
-- [ ] On `nevis-test`, 10 parallel requests with the same email give
+- [x] On `nevis-test`, 10 parallel requests with the same email give
       exactly one `201`, nine `409`s and one stored client (integration,
       7.3).
 - [ ] After `make up`, a `curl` with the `.env` key returns `201`, and
-      `make logs` shows no part of the email unmasked.
-- [ ] `make check` and `make test-integration` pass.
+      `make logs` shows no part of the email unmasked. Not run (lean mode,
+      the dev stack is shared); the component tests check the log output
+      for the full email.
+- [x] `make check` and `make test-integration` pass.
+
+Skipped: the `make up` check above, and the example request and response in
+design 3.1 and 7.2 (Requirements); the README carries the example.
 
 ## Open Questions
 

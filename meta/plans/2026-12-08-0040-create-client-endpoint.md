@@ -3,7 +3,7 @@ date: "2026-12-08T12:00:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0040"
-status: approved
+status: complete
 ---
 
 # 0040: Create Client Endpoint Implementation Plan (lean)

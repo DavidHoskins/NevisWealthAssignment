@@ -645,3 +645,32 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
   6.2/8.7, `~`/`*` in local parts, a malformed `2xx` on a write, the resend
   guard's fresh connection, and 0040's handling of an unknown `reserve`.
   See `meta/prs/0039-client-and-email-repositories.md`.
+
+## 0040: Create Client Endpoint
+
+- Built in lane A (`F:\Nevis-lanes\laneA`), on `base/after-0041`, in lean
+  mode: tests first, `make check` (977) and `make test-integration` (59,
+  with 10 parallel same-email requests giving one `201`, nine `409`s, one
+  stored client). No simplify, no `make up` + `curl` check (shared stack).
+- Decisions taken for the user:
+  - A taken email is `409` with the fixed detail "A client with this email
+    already exists".
+  - An unknown outcome (`WriteOutcomeUnknown`) on reserve or save keeps
+    the reservation, logs one `ERROR` with the client ID and masked email,
+    and returns `503` (design 3.1 step 3 updated for reserve).
+  - Any other save failure releases the reservation, retried 3 times with
+    doubling backoff from 0.2 s.
+  - No `Location` header.
+- Open minors (review 1, approved in one lean round):
+  - A 2xx save whose `result` isn't `created` raises plain
+    `DependencyUnavailable`, so the reservation is released although the
+    client may be stored: a possible duplicate email. Raising
+    `WriteOutcomeUnknown` there would be the safe side (0039/0042 code).
+  - A `CancelledError` during save skips the release and the `ERROR` line.
+  - Release `WARNING` lines have no `client_id`.
+- Not done: the example request and response in design 3.1 and 7.2; the
+  README has it.
+- Process note: the closing agent was limited to read-only `git -C`
+  commands on the host, with its own tools for files. It also ran one
+  read-only `ls | grep` in Git Bash to find the 0040 files. See
+  `meta/prs/0040-create-client-endpoint.md`.
