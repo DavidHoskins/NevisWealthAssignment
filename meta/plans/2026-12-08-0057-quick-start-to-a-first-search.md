@@ -2,7 +2,7 @@
 date: "2026-12-08"
 type: plan
 ticket: "0057"
-status: approved
+status: complete
 ---
 
 # 0057: Quick Start to a First Search, Recaptured Examples (lean plan)

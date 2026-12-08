@@ -4,7 +4,7 @@ title: "Quick Start to a First Search, Recaptured Examples"
 date: "2026-12-08T23:30:00+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0051"
 tags: [readme, seed, documentation]
@@ -13,7 +13,7 @@ tags: [readme, seed, documentation]
 # 0057: Quick Start to a First Search, Recaptured Examples
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -55,25 +55,31 @@ but the smoke test's bill and garden notes differ from it. (Review major 4.)
   shows the seeded electricity bill under Anika; Example queries say the
   data is `make seed`'s (`data/seed.json`).
 - **Recaptured:** on the dev stack after `make clean`, `make up` and
-  `make seed`, the two `POST` responses (from `make seed`'s output) and
+  `make seed`, the `POST /clients` response (from `make seed`'s output),
+  the `POST /clients/{client_id}/documents` response (from the README's
+  own `curl`, since `make seed` prints documents without `content`) and
   the four searches are pasted as returned (IDs shortened as now). The
-  notes under each search are checked against the new responses and
-  0055's wording; "address proof" says whether the bill came back this
-  time.
+  four searches go in `docs/examples.md` (moved there by 0056) and the
+  `utility bill` one in the README too. The notes under each search are
+  checked against the new responses and 0055's wording; "address proof"
+  says whether the bill came back this time.
+- **Ollama's address:** `docs/operations.md` says Ollama isn't published
+  (0054) and lists 0052's `Document save outcome unknown; it may be
+  stored` log line.
 - **Fallback checked:** with `.env` set aside, the fallback starts the
   stack, `/health` is `200`, and a search with the placeholder key
   answers; `.env` is then restored.
 
 ## Acceptance Criteria
 
-- [ ] Quick start lists the requirements before the first command and
+- [x] Quick start lists the requirements before the first command and
       ends with a search that returns John Doe (read-through and the
       recapture).
-- [ ] Every request in the README was run on the reseeded stack, and its
-      response matches the README apart from IDs and times (commands,
-      outputs in the PR doc).
-- [ ] The fallback was run as written (commands, outputs in the PR doc).
-- [ ] README stays within 200–250 lines; `make check` passes.
+- [x] Every request in the README and `docs/examples.md` was run on the
+      reseeded stack, and its response matches the docs apart from IDs
+      and times (commands, outputs in the PR doc).
+- [x] The fallback was run as written (commands, outputs in the PR doc).
+- [x] README stays within 200–250 lines; `make check` passes.
 
 ## Open Questions
 

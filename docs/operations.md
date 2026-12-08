@@ -14,6 +14,7 @@ and GNU make.
 | `make up` | Create `.env` if it is missing (as `make env`), build the `api` image and start the stack, waiting until OpenSearch, Ollama and the api are healthy; the api is healthy once its startup check has passed and both dependencies are up (see [Health](#health) and [Startup check](#startup-check)) |
 | `make down` | Stop the stack, keeping data |
 | `make clean` | Stop the stack and delete all data and models |
+| `make seed` | Add the example clients and documents in `data/seed.json` to the running stack; a second run stops with `409` until `make clean` |
 | `make logs` | Follow the service logs |
 | `make ps` | Show service status |
 | `make shell` | Shell in the `tools` container |
@@ -48,7 +49,7 @@ The stack is three services:
 |---|---|---|
 | `api` | http://127.0.0.1:8000 (docs at `/docs`) | The search API |
 | `opensearch` | http://127.0.0.1:9200 | Data store and search engine |
-| `ollama` | http://127.0.0.1:11434 | Local LLM for document summaries |
+| `ollama` | Not published; only the api reaches it | Local LLM for document summaries |
 
     make up     # creates .env with a random API key if missing, builds the api image,
                 # starts the stack, waits for opensearch, ollama and the api
@@ -76,9 +77,12 @@ Ubuntu (including WSL Ubuntu) sets 1048576; check it with
 
 OpenSearch is up when the cluster is `yellow` or `green` and the embedding
 model is `DEPLOYED`; Ollama when it lists `SUMMARY_MODEL`. When either is
-down, `/health` returns `503` with the detail `A dependency is down`. Just
-after an OpenSearch restart, `/health` can read up, then `503` for a few
-seconds while ML Commons redeploys the model.
+down, `/health` returns `503` with the detail `A dependency is down`. After
+a restart on existing data (`make down`, then `make up`), the model's stored
+state still reads `DEPLOYED` until ML Commons starts redeploying it, so the
+startup check and `/health` can read up first. Searches and uploads, which
+need the model, then return `503` for about 30 s, and `/health` reads `503`
+until the redeploy ends. Retry after it.
 
 `GET /health` checks both dependencies at the same time, each within
 `HEALTH_CHECK_TIMEOUT_SECONDS` (default 5; keep it under the compose
@@ -139,7 +143,8 @@ Before it serves, the api checks the services it depends on, in order:
    `DEPLOY_FAILED`), a wrong hash or format, or two models with the name.
    The errors for two models and for another state give the fix; a failed
    task or a timeout reports what failed. After an OpenSearch restart, ML Commons
-   redeploys the model by itself and the api waits for it.
+   redeploys the model by itself; the api can start before that ends (see
+   [Health](#health)).
 4. It creates the ingest pipeline `documents-ingest` (chunks of 150
    words with 20% overlap, each embedded) if it's missing, with the
    embedding model's ID filled in.
@@ -217,7 +222,9 @@ The log format, request IDs and redaction are in
   uses and save times (`summary_seconds`, `uses_seconds`, `save_seconds`),
   never the title, content, summary or uses line. If OpenSearch fails
   during the save, an `ERROR` line `Document not saved` gives the client
-  and document IDs.
+  and document IDs. If the save timed out or lost its connection, the line
+  is `Document save outcome unknown; it may be stored` instead, with the
+  same IDs.
 - **Search:** at `LOG_LEVEL=DEBUG`, `Client search` and `Document search`
   lines give the hit IDs, scores and the clients' matched clauses (`q` is
   redacted by default).
