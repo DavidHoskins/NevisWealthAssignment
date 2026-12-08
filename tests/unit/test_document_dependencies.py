@@ -1,7 +1,7 @@
 import httpx
 from opensearchpy import AsyncOpenSearch
 
-from app.api.routes.documents import get_documents, get_summarizer
+from app.api.dependencies import get_documents, get_summarizer
 from app.bootstrap.context import StartupContext
 from app.config import Settings
 from app.repositories.documents import OpenSearchDocuments

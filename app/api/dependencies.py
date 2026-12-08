@@ -9,6 +9,8 @@ from app.config import Settings
 from app.repositories.clients import Clients, OpenSearchClients
 from app.repositories.documents import Documents, OpenSearchDocuments
 from app.repositories.emails import EmailReservations, OpenSearchEmailReservations
+from app.summarizer.ollama import OllamaSummarizer
+from app.summarizer.protocol import Summarizer
 
 API_KEY_HEADER = APIKeyHeader(name="X-API-Key", scheme_name="ApiKey", auto_error=False)
 
@@ -35,6 +37,10 @@ def get_clients(startup: Annotated[StartupContext, Depends(get_startup)]) -> Cli
 
 def get_documents(startup: Annotated[StartupContext, Depends(get_startup)]) -> Documents:
     return OpenSearchDocuments(startup.opensearch)
+
+
+def get_summarizer(startup: Annotated[StartupContext, Depends(get_startup)]) -> Summarizer:
+    return OllamaSummarizer(startup.ollama, startup.settings)
 
 
 async def require_api_key(

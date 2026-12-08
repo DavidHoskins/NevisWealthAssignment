@@ -13,6 +13,7 @@ from app.services.errors import (
     DependencyTimeout,
     DependencyUnavailable,
     NotFound,
+    WriteOutcomeUnknown,
 )
 from tests.fakes import FakeClients, FakeDocuments, FakeSummarizer
 
@@ -245,26 +246,34 @@ async def test_a_uses_failure_is_raised_and_nothing_is_saved(
     assert_no_text(caplog)
 
 
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (DependencyUnavailable("opensearch"), "Document not saved"),
+        (WriteOutcomeUnknown("opensearch"), "Document save outcome unknown; it may be stored"),
+        (RuntimeError("boom"), "Document not saved"),
+    ],
+    ids=["failed", "outcome-unknown", "other"],
+)
 async def test_a_failed_save_is_raised_and_logs_the_ids(
     client_id: str,
     clients: FakeClients,
     summarizer: FakeSummarizer,
     documents: FakeDocuments,
     caplog: pytest.LogCaptureFixture,
+    error: Exception,
+    message: str,
 ) -> None:
-    error = DependencyUnavailable(
-        "opensearch", "The document save timed out; it may still be stored"
-    )
     documents.error = error
 
-    with pytest.raises(DependencyUnavailable) as raised:
+    with pytest.raises(type(error)) as raised:
         await create_document(client_id, DATA, clients, summarizer, documents)
 
     assert raised.value is error
     [attempted] = documents.calls
     assert documents.saved == {}
     [record] = service_records(caplog, logging.ERROR)
-    assert record.getMessage() == "Document not saved"
+    assert record.getMessage() == message
     assert vars(record)["context"] == {"client_id": client_id, "document_id": attempted.id}
     assert service_records(caplog, logging.INFO) == []
     assert_no_text(caplog)

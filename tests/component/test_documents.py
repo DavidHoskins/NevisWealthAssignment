@@ -6,13 +6,17 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from app.api.dependencies import get_clients
+from app.api.dependencies import get_clients, get_documents, get_summarizer
 from app.api.errors import PROBLEM_JSON
-from app.api.routes.documents import get_documents, get_summarizer
 from app.config import Settings
 from app.main import create_app
 from app.schemas.clients import Client
-from app.services.errors import DependencyFailed, DependencyTimeout, DependencyUnavailable
+from app.services.errors import (
+    DependencyFailed,
+    DependencyTimeout,
+    DependencyUnavailable,
+    WriteOutcomeUnknown,
+)
 from tests.component.conftest import Lines
 from tests.conftest import TEST_API_KEY
 from tests.fakes import FakeClients, FakeDocuments, FakeSummarizer
@@ -205,23 +209,36 @@ async def test_a_summary_failure_returns_its_status_and_stores_nothing(
         assert text not in output.getvalue()
 
 
+@pytest.mark.parametrize(
+    ("error", "event"),
+    [
+        (DependencyUnavailable("opensearch"), "Document not saved"),
+        (WriteOutcomeUnknown("opensearch"), "Document save outcome unknown; it may be stored"),
+    ],
+    ids=["failed", "outcome-unknown"],
+)
 async def test_a_failed_save_returns_503_and_logs_the_document_id(
     client: httpx.AsyncClient,
     client_id: str,
     documents: FakeDocuments,
     logs: Lines,
     output: io.StringIO,
+    error: Exception,
+    event: str,
 ) -> None:
-    documents.error = DependencyUnavailable(
-        "opensearch", "The document save timed out; it may still be stored"
-    )
+    documents.error = error
 
     response = await client.post(path(client_id), json=BODY, headers=KEY)
 
     assert_problem(response, 503, "A dependency is unavailable")
     [attempted] = documents.calls
     assert attempted.id not in response.text
-    [line] = [line for line in logs() if line["event"] == "Document not saved"]
+    [line] = [
+        line
+        for line in logs()
+        if line["level"] == "ERROR" and line["logger"] == "app.services.documents"
+    ]
+    assert line["event"] == event
     assert line["context"] == {"client_id": client_id, "document_id": attempted.id}
     for text in (TITLE, CONTENT, SUMMARY):
         assert text not in output.getvalue()
