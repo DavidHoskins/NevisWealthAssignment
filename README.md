@@ -387,20 +387,8 @@ and `504` of `POST /clients/{client_id}/documents`, and the `503` of
 
 `GET /search?q=` searches clients and documents at once and returns one
 ranked array (`[]` when nothing matches). Each item is a client or a
-document, selected by `type`; documents come without `content`.
-
-    curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=utility%20bill'
-
-```json
-[
-  {"type": "client", "client": {"id": "…", "first_name": "Mary", "last_name": "Smith",
-    "email": "mary.smith@example.com",
-    "description": "Sent a utility bill as proof of her new address", "social_links": []}},
-  {"type": "document", "document": {"id": "…", "client_id": "…",
-    "title": "Electricity bill, March 2026", "summary": "…",
-    "created_at": "2026-12-07T09:12:44.208913Z"}}
-]
-```
+document, selected by `type`; documents come without `content`. See
+[Example queries](#example-queries).
 
 - `q` is NFKC-normalised and trimmed; it can't be blank or hold control
   characters, and is at most `SEARCH_QUERY_MAX_CHARS` (256) characters and
@@ -420,6 +408,69 @@ document, selected by `type`; documents come without `content`.
   result. At `LOG_LEVEL=DEBUG`, `Client search` and `Document search` lines
   give the hit IDs, scores and the clients' matched clauses (`q` is
   redacted by default).
+
+### Example queries
+
+Real responses from a fresh dev stack (`make clean`, `make up`) holding
+three clients and four documents. The clients are John Doe
+(`john.doe@neviswealth.com`), Anika Patel, and Mary Smith, whose
+description is "Sent a utility bill as proof of her new address". The
+documents are Anika's electricity bill with her name and address, a
+passport scan, a portfolio review and garden notes, from
+`data/evaluation/documents.json`. Every call is in
+`meta/validations/2026-12-08-0049-readme-examples-and-smoke.md`.
+
+    curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=NevisWealth'
+
+```json
+[
+  {"type": "client", "client": {"id": "16b2161f-…", "first_name": "John", "last_name": "Doe",
+    "email": "john.doe@neviswealth.com", "description": "Advisor at Nevis Wealth",
+    "social_links": ["https://www.linkedin.com/in/johndoe"]}}
+]
+```
+
+The email is split into words, so `neviswealth` matches its domain.
+
+    curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=address%20proof'
+
+```json
+[
+  {"type": "client", "client": {"id": "7301811a-…", "first_name": "Mary", "last_name": "Smith",
+    "email": "mary.smith@example.com",
+    "description": "Sent a utility bill as proof of her new address", "social_links": []}}
+]
+```
+
+Mary matches on her description's words. The bill can only match by
+meaning, through the LLM's uses line, so whether it is returned varies
+from upload to upload. Here it wasn't: its line was "Record of payment, proof of
+address, billing information, utility usage.", which reached a cosine of
+0.396, under the 0.45 threshold. See [Known limitations](#known-limitations).
+
+    curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=utility%20bill'
+
+```json
+[
+  {"type": "client", "client": {"id": "7301811a-…", "first_name": "Mary", "last_name": "Smith",
+    "email": "mary.smith@example.com",
+    "description": "Sent a utility bill as proof of her new address", "social_links": []}},
+  {"type": "document", "document": {"id": "7d5cc989-…", "client_id": "1dc02e83-…",
+    "title": "Electricity bill, March 2026", "created_at": "2026-12-08T18:32:30.671938Z",
+    "summary": "Ms Anika Patel's electricity bill for March 2026 shows usage of 312 kWh …"}}
+]
+```
+
+Keywords: "utility bill" in Mary's description, "bill" in the document's
+title.
+
+    curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=holiday%20in%20Portugal'
+
+```json
+[]
+```
+
+No word matches and no document chunk reaches the 0.45 threshold.
 
 ## Health
 
@@ -584,10 +635,13 @@ twice.
   what documents are used for, so on its own it scores a utility bill lower
   for "address proof" (0.093) than for the unrelated "NevisWealth" (0.226).
   The uses line (0045) helps only when `qwen2.5:1.5b` names the use: then
-  the bill reaches 0.61 for "address proof" and "NevisWealth" still finds
+  the bill can reach 0.61 for "address proof" and "NevisWealth" still finds
   nothing. **The brief's "address proof" example isn't met reliably:** the
   model named "proof of address" for the bill 4 times in 10 in the 0045
-  probe, and 6 times in 6 in 0047's evaluation. Its limits:
+  probe, and 6 times in 6 in 0047's evaluation. Naming it isn't always
+  enough: in 0049's smoke test the line listed it among three other uses
+  and reached only 0.396, so the bill wasn't returned
+  ([Example queries](#example-queries)). Its limits:
   - the line is generated, so it can miss the use or be wrong (the probe
     gave a council tax bill "proof of employment"), and the uploader can
     steer it by prompt injection, making a document match searches it
