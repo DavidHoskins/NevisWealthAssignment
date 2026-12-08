@@ -207,3 +207,55 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
   its branch (and carry the fix up into `base/after-0026` and
   `base/after-0028`), accept 0028, then merge `base/after-0028` into
   `master`.
+
+## Step 3 drafting (epic 0031) — REVIEW
+
+- Approved by the orchestrator as drafted, on
+  `ticket/0031-step-3-write-flows` from `base/after-0028`. Twelve
+  tickets, in one chain: two spikes (0032 OpenSearch write path, 0033
+  Ollama summary call), the tidy (0034), the OpenSearch request policy
+  (0035), the body limit and route guards (0036), domain errors (0037),
+  client schemas (0038), client and email repositories (0039),
+  `POST /clients` (0040), the summariser (0041), document schemas and
+  repository (0042), `POST /clients/{id}/documents` (0043).
+- Design fixes applied with the tickets:
+  - 1.3 said every request-time dependency failure is `503`; it now gives
+    OpenSearch `503` and Ollama `503`/`504`/`502`, as 3.3, 5.1 and
+    ADR-0008 do.
+  - The build order's step 3 row names 0031 and its spikes, the request
+    policy, the body limit and the domain errors.
+- Out-of-date points left to tickets:
+  - 3.1 "the email is stored exactly as entered": `EmailStr` lower-cases
+    the domain, and `HttpUrl` adds a trailing slash and lower-cases the
+    host (checked in the `tools` image). 0038 keeps both as sent.
+  - 3.1's ERROR log for a failed compensating delete: the email is masked
+    in logs, so 0040 logs how to find the reservation by client ID.
+  - 8.3's `start_period` of 20m is under the ~35 min worst-case first
+    start: 0034.
+  - 3.2's "a failed pipeline stores nothing" and 3.3's 20k-character cap
+    and timings are unverified: 0032 and 0033.
+- Proposed, not applied: ADR-0008 says "Retry and timeout values are
+  configuration", but the startup backoff delays are code constants.
+  Suggested wording: "timeouts that bound retries are configuration;
+  backoff delays are fixed in code".
+- **REVIEW, decision 4:** a request body limit, `REQUEST_BODY_MAX_BYTES`
+  (256 KiB), with a new `413` problem+json before parsing and before the
+  key (0036). It adds a status code and a setting to the contract (5.1,
+  5.3, 6.7).
+- **REVIEW, decision 6:** names, description, title and content are
+  NFC-normalised on write (0038, 0042), after the 0019 review. The design
+  didn't say; `q` stays NFKC (step 4).
+- Other decisions taken for the user:
+  - Two spikes before any code.
+  - Services raise domain exceptions mapped in `ERROR_HANDLERS` (0028
+    review).
+  - One OpenSearch client with `max_retries=0` and
+    `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`.
+  - Email and `social_links` stored as sent; the uniqueness key is the
+    normalised address, lower-cased.
+  - The compensating delete's retry count and backoff are code constants.
+  - An empty summary is `502`.
+  - `DocumentSummary` waits for step 4.
+  - Integration tests run the app in-process with its lifespan.
+  - `start_period` goes in the tidy; 0029's three follow-ups go in 0036.
+  - 0030's "dependency set defined twice" is left out of the tidy.

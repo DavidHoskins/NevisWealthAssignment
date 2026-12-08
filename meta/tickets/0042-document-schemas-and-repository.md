@@ -1,0 +1,99 @@
+---
+ticket_id: 0042
+title: "Document Schemas and Repository"
+date: "2026-12-08T00:47:40+00:00"
+author: DavidHoskins
+type: task
+status: draft
+priority: high
+parent: "0031"
+tags: [schemas, opensearch, repositories, documents]
+---
+
+# 0042: Document Schemas and Repository
+
+**Type**: Task
+**Status**: Draft
+**Priority**: High
+**Author**: DavidHoskins
+
+## Summary
+
+Add `DocumentCreate` and `Document` (5.2), with the content cap
+`DOCUMENT_CONTENT_MAX_CHARS`, and the documents repository, which saves a
+document through the `documents` alias with `refresh=wait_for` so the
+ingest pipeline chunks and embeds it.
+
+## Context
+
+Document content is capped so a summary never sees cut-off input; longer
+content is refused, not cut (3.2, 3.3, ADR-0006). `summary` is the one
+extension to the brief's Document (3.2, ADR-0005). The API saves a plain
+document and the index's default pipeline adds chunks and vectors (2.2,
+2.4). 0032 found what OpenSearch answers when that pipeline fails.
+
+## Requirements
+
+- `app/schemas/documents.py`:
+  - `DocumentCreate`, `extra="forbid"`: `title` (1–200), `content`
+    (1–`DOCUMENT_CONTENT_MAX_CHARS`), trimmed, NFC-normalised, not blank.
+    The cap's message names the limit, not the content.
+  - `Document`: `id`, `client_id`, `title`, `content`, `created_at` (UTC,
+    ISO 8601), `summary`.
+- `DOCUMENT_CONTENT_MAX_CHARS`: a positive integer, default 20000 unless
+  0033 changed it. Settings fail if `REQUEST_BODY_MAX_BYTES` (0036) can't
+  hold the largest valid body.
+- `Documents.save(document)`: `documents/_create/{id}` with
+  `refresh=wait_for`, sending only the 2.2 source fields. Failures,
+  including a failed ingest pipeline, raise `DependencyUnavailable`
+  (`503`, 3.2), following 0032's notes. An in-memory fake as in 0039.
+- `.env.example`, the README and design 5.2 and 6.7 list the setting.
+- Tests are written first and run through `make` before the code.
+
+## Acceptance Criteria
+
+- [ ] Each limit is accepted at its maximum and refused one over; blank
+      fields and unknown fields fail; no message holds the input (unit).
+- [ ] Given a `DOCUMENT_CONTENT_MAX_CHARS` whose largest body exceeds
+      `REQUEST_BODY_MAX_BYTES`, settings fail naming both (unit).
+- [ ] On `nevis-test`, a saved document has chunks and vectors and is
+      found by a search straight after `save` returns (integration).
+- [ ] Given the ingest failure 0032 found, `save` raises
+      `DependencyUnavailable` and nothing is stored (unit with the
+      recorded answer; integration if 0032 found a cheap way to cause it).
+- [ ] `make check` and `make test-integration` pass.
+
+## Open Questions
+
+- None.
+
+## Dependencies
+
+- Blocked by: 0041
+- Blocks: 0043
+
+## Assumptions
+
+- None.
+
+## Technical Notes
+
+- The search model without `content` (`DocumentSummary`) is step 4's, with
+  the search results.
+- The largest valid body: `title` and `content` at their maximums with
+  every character a JSON `\uXXXX` surrogate pair (12 bytes), plus the
+  keys; 0036's Technical Notes give the figure for the defaults.
+
+## Drafting Notes
+
+- Schemas and the repository share a ticket: both are small, and the
+  repository saves what the schema describes.
+
+## References
+
+- Research: `meta/research/2026-12-01-search-api-architecture.md` (2.2, 2.4, 3.2, 3.3, 5.2, 6.7, 7.1, 7.3)
+- Notes: 0032's and 0033's notes
+- Decisions: `meta/decisions/ADR-0005-unified-search-response.md`,
+  `meta/decisions/ADR-0006-local-llm-summaries-at-ingest.md`,
+  `meta/decisions/ADR-0007-opensearch-single-store.md`
+- Parent: 0031
