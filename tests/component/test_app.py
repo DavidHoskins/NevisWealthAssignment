@@ -28,11 +28,13 @@ async def test_unknown_path_returns_404(client: httpx.AsyncClient) -> None:
     assert response.headers["content-type"] == "application/problem+json"
 
 
-async def test_the_app_has_only_the_health_route(client: httpx.AsyncClient) -> None:
+async def test_the_app_has_the_health_and_client_routes(client: httpx.AsyncClient) -> None:
     document = (await client.get("/openapi.json")).json()
 
-    assert list(document["paths"]) == ["/health"]
-    assert "securitySchemes" not in document.get("components", {})
+    assert {path: list(item) for path, item in document["paths"].items()} == {
+        "/health": ["get"],
+        "/clients": ["post"],
+    }
 
 
 async def test_every_operation_but_the_open_ones_needs_the_api_key(
