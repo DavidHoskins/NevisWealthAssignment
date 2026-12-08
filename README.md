@@ -240,8 +240,11 @@ compose check's 30 s timeout):
   embedding model is `DEPLOYED`.
 - Ollama is up when it lists `SUMMARY_MODEL`.
 
-Anything else, an error, a timeout or another state, is down. All up gives
-`200`:
+Anything else, an error, a timeout or another state, is down. Each
+OpenSearch request is also bounded by `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`;
+`HEALTH_CHECK_TIMEOUT_SECONDS`, the shorter at the defaults, bounds the
+whole check. An error from OpenSearch is down at once; it isn't retried.
+All up gives `200`:
 
 ```json
 {"status": "up", "dependencies": {"opensearch": "up", "ollama": "up"}}
@@ -284,7 +287,10 @@ Before it serves, the api checks the services it depends on, in order:
 1. It waits up to `OPENSEARCH_STARTUP_TIMEOUT_SECONDS` for OpenSearch to
    report `yellow` or `green`, logging each attempt, and stops if it
    doesn't. Only connection errors and HTTP 5xx are retried; any other HTTP
-   error stops it at once.
+   error stops it at once. Each attempt is one request, bounded by
+   `OPENSEARCH_REQUEST_TIMEOUT_SECONDS` (default 15). The OpenSearch client
+   never retries on its own, so the attempts logged are all the attempts
+   made.
 2. It sets the cluster setting `plugins.ml_commons.only_run_on_ml_node`
    to `false`, and `action.auto_create_index` to
    `-client-emails*,-clients*,-documents*,+*`, if either is missing. The second

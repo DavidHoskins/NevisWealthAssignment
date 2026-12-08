@@ -458,8 +458,8 @@ the two starts.
 
 #### Automated Verification
 
-- [ ] `git status --porcelain app/` is empty at the end of the phase.
-- [ ] **Red run** (validation, Phase 1):
+- [x] `git status --porcelain app/` is empty at the end of the phase.
+- [x] **Red run** (validation, Phase 1):
   - `make test-unit` fails exactly these: `test_defaults_follow_the_design`,
     `test_values_come_from_the_environment`, the four new
     `OPENSEARCH_REQUEST_TIMEOUT_SECONDS` cases,
@@ -472,7 +472,7 @@ the two starts.
     `build_opensearch`, `opensearch_request_timeout_seconds` and the
     `opensearch_factory` argument.
   - `make test-component` passes (84).
-- [ ] **The guard:** `make test-integration` passes on today's code with
+- [x] **The guard:** `make test-integration` passes on today's code with
       the new test (43). The fixture still builds its own client in this
       phase; it switches to the factory in Phase 2.
 
@@ -546,13 +546,13 @@ if nothing else uses it.
 
 #### Automated Verification
 
-- [ ] `make check` passes, coverage 100% (at least 90%).
-- [ ] `make test-integration` passes.
-- [ ] Counts: unit 483, component 84, integration 43.
-- [ ] `grep -rn "AsyncOpenSearch(" app` finds only
+- [x] `make check` passes, coverage 100% (at least 90%).
+- [x] `make test-integration` passes.
+- [x] Counts: unit 483, component 84, integration 43.
+- [x] `grep -rn "AsyncOpenSearch(" app` finds only
       `app/bootstrap/opensearch.py`.
-- [ ] `grep -rn "monkeypatch.setattr(main" tests` finds nothing.
-- [ ] `grep -n OPENSEARCH_REQUEST_TIMEOUT_SECONDS .env.example README.md
+- [x] `grep -rn "monkeypatch.setattr(main" tests` finds nothing.
+- [x] `grep -n OPENSEARCH_REQUEST_TIMEOUT_SECONDS .env.example README.md
       meta/research/2026-12-01-search-api-architecture.md` lists the
       `.env.example` line, the README's two sections and the design's 1.2,
       1.3, 6.7 and 8.3.
@@ -610,17 +610,17 @@ with `python3` in WSL, as 0032's did, or with `grep` on the JSON fields.
 
 #### Automated Verification
 
-- [ ] Each block ran before and after, with output and `(exit N)` in the
+- [x] Each block ran before and after, with output and `(exit N)` in the
       validation.
-- [ ] The "after" results are as expected: the startup check passes,
+- [x] The "after" results are as expected: the startup check passes,
       `/health` is `200`; the running api's client has `max_retries` 0 and
       timeout 15; one `opensearch` line for one `/health` call with
       OpenSearch stopped.
-- [ ] The stack ends healthy (`make ps`).
+- [x] The stack ends healthy (`make ps`).
 
 #### Manual Verification
 
-- [ ] None beyond the recorded commands.
+- [x] None beyond the recorded commands.
 
 ---
 

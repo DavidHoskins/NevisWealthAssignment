@@ -173,6 +173,14 @@ unexpected state stops startup with a clear error (exit non-zero).
 | 6 | Indices `*-v1` and their aliases `clients`, `documents`, `client-emails` | create the index from its versioned mapping, with its alias in the same request | check that the alias points at exactly the expected index and `_meta.schema_version` matches; leave both untouched | the alias on another index (or on more than one), another schema version, or the index without its alias: fail; no migrations yet, so `make clean` in development |
 | 7 | Ollama reachable, summary model present (by name in `/api/tags`; a name without a tag matches `:latest`) | pull with `POST /api/pull`, logging each stage and the progress every 10 s, bounded by `SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`, then check the list again | continue | unreachable or an HTTP error (fails at once, no retry), a pull error in the stream (HTTP 200 with an `error` line), a refused pull (an HTTP error status, 4xx or 5xx, e.g. 400 for an invalid name), a pull that ends without `success`, the model not listed after the pull, or the timeout |
 
+- **Retries at startup (0035):** the startup check uses the app's one
+  OpenSearch client, which has no transport retries. Its waits (steps 1
+  and 3) retry on their own, with backoff and a log line per attempt;
+  each attempt is one request, bounded by
+  `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`. A one-shot call between the waits
+  that fails stops the start; `make up` again resumes, since every step
+  reads first.
+
 - **Why auto-create is restricted:** a write to an alias that doesn't
   exist yet would otherwise create a plain index with dynamic mappings in
   its place. That index then blocks the alias
@@ -252,6 +260,11 @@ unexpected state stops startup with a clear error (exit non-zero).
   `503 Service Unavailable` with a problem-style error body. For Ollama's
   summary call, unreachable → `503`, a timeout → `504`, an error → `502`
   (3.3). The error is logged with context; nothing is half saved.
+- OpenSearch requests are bounded by `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`
+  and never retried by the client (0035). A retried `_create` whose first
+  try was applied would answer `409` to its own request, and a timed-out
+  write may still be applied (0032), so only the code that knows the
+  operation retries.
 - Readiness and health checks report the status of each dependency (exact
   shape in 5.1, within the "brief's structure only" principle).
 
@@ -986,7 +999,7 @@ Rate limiting on creates would slow down anyone probing emails.
 │   └── bootstrap/
 │       ├── context.py          # the startup context, kept on the app for request handlers and step 3's code
 │       ├── runner.py           # runs the steps in order; the polling and request helpers and the errors
-│       ├── opensearch.py       # the cluster statuses that count as ready
+│       ├── opensearch.py       # the client factory (build_opensearch) and the cluster statuses that count as ready
 │       ├── steps/              # check-then-initialise steps, one module per resource of 1.2; STEPS in __init__.py
 │       ├── indices.py          # the mapping files: found by name and version, index and alias names
 │       ├── ollama.py           # Ollama's API: model names in /api/tags, pull progress lines
@@ -1025,7 +1038,9 @@ schemas
   readable by reviewers; the model ID is filled into the pipeline files at
   bootstrap.
 - **Everything is async:** `AsyncOpenSearch` and `httpx.AsyncClient`,
-  created once in the lifespan hook and closed on shutdown. Once the
+  created once in the lifespan hook and closed on shutdown. The OpenSearch
+  client is built by `build_opensearch(settings)`, with `max_retries=0`
+  and `OPENSEARCH_REQUEST_TIMEOUT_SECONDS` as its timeout (0035). Once the
   startup check passes, the lifespan stores its context (settings, both
   clients, the embedding model ID) as `app.state.startup`; request handlers
   get it through the `get_startup` dependency.
@@ -1272,6 +1287,7 @@ All runtime settings are environment variables, loaded and validated by
 | `OPENSEARCH_PASSWORD` | _(unset locally)_ | App user password in deployment |
 | `OPENSEARCH_CA_CERT` | _(unset locally)_ | CA for verifying OpenSearch's certificate in deployment |
 | `OPENSEARCH_STARTUP_TIMEOUT_SECONDS` | `120` | Longest wait for cluster health at startup |
+| `OPENSEARCH_REQUEST_TIMEOUT_SECONDS` | `15` | Timeout for each OpenSearch request, at startup and during requests. No transport retries. 0032: the slowest worst-case create took 3.93 s; × 3, rounded up to a multiple of 5 |
 | `EMBEDDING_MODEL_NAME` | `huggingface/sentence-transformers/all-MiniLM-L6-v2` | Pretrained model registered in ML Commons |
 | `EMBEDDING_MODEL_VERSION` | `1.0.2` | Version in the pretrained list (registered as `TORCH_SCRIPT`) |
 | `EMBEDDING_MODEL_CONTENT_HASH` | `25e2858993cd477936f24e412a508b005aa6b59a308301cc69690e4b90cab439` | SHA-256 of the pretrained model for `EMBEDDING_MODEL_VERSION` (`TORCH_SCRIPT`), from its `config.json`; confirms a found model is that version |
@@ -1519,7 +1535,8 @@ network layout makes that a two-line change.
     embedding model (`EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS`: register task,
     deploy task and settle), and the 900 s pull
     (`SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`), 32 minutes in all, plus margin
-    for the requests between the waits and the api's own start. `opensearch`
+    for the requests between the waits (each bounded by
+    `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`) and the api's own start. `opensearch`
     and `ollama` are healthy before the api starts, so their waits don't
     count. If the timeouts are raised, `start_period` must be raised with
     them. The api is healthy
