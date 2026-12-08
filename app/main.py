@@ -10,14 +10,15 @@ from starlette.types import ASGIApp
 from app.api.dependencies import require_api_key
 from app.api.errors import ERROR_HANDLERS, document_problems
 from app.api.middleware import ContentLengthLimitMiddleware, RequestIdMiddleware
-from app.api.routes import clients, health
+from app.api.routes import clients, documents, health
 from app.bootstrap.context import StartupContext
 from app.bootstrap.opensearch import build_opensearch
 from app.bootstrap.runner import Step, run_startup_check
 from app.bootstrap.steps import STEPS
 from app.config import Settings
 
-BUSINESS_ROUTERS: tuple[APIRouter, ...] = (clients.router,)
+RouterSource = APIRouter | Callable[[Settings], APIRouter]
+BUSINESS_ROUTERS: tuple[RouterSource, ...] = (clients.router, documents.build_router)
 
 
 class Api(FastAPI):
@@ -38,7 +39,7 @@ class Api(FastAPI):
 def create_app(
     settings: Settings,
     steps: Sequence[Step] = STEPS,
-    routers: Sequence[APIRouter] = BUSINESS_ROUTERS,
+    routers: Sequence[RouterSource] = BUSINESS_ROUTERS,
     opensearch_factory: Callable[[Settings], AsyncOpenSearch] = build_opensearch,
 ) -> FastAPI:
     @asynccontextmanager
@@ -61,6 +62,6 @@ def create_app(
     app.include_router(health.router)
     business = APIRouter(dependencies=[Depends(require_api_key)])
     for router in routers:
-        business.include_router(router)
+        business.include_router(router if isinstance(router, APIRouter) else router(settings))
     app.include_router(business)
     return app

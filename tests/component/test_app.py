@@ -34,6 +34,7 @@ async def test_the_app_has_the_health_and_client_routes(client: httpx.AsyncClien
     assert {path: list(item) for path, item in document["paths"].items()} == {
         "/health": ["get"],
         "/clients": ["post"],
+        "/clients/{client_id}/documents": ["post"],
     }
 
 
