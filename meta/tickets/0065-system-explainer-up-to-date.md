@@ -45,6 +45,17 @@ The explainer describes the code at `63a7846`. Epic 0051 left it open
   0054 and 0058 fixed them (for example, one `get_documents` in
   `app/api/dependencies.py:38`; the radial test uses the default
   threshold, `tests/integration/test_radial_search.py:13`).
+- 7.3 (added from the 0064 review): the caution says that a default
+  `make eval` overwrites the recorded 0047 runs. Now `EVAL_RESULTS`
+  defaults to `meta/evaluation/local`, which git ignores, `make
+  eval-report` stops when that folder has no runs, and the runs behind
+  0.56 are in `meta/evaluation/0050` (0064). 7.4 and 10.1 give the old
+  `make eval-report` behaviour.
+- Other facts from 0052 and 0054, in the sections that state them: 2.7
+  (a cause that is not a `TransportError` is logged by its type name
+  only), 5.5 (the document save uses `opensearch_errors(write=True)`),
+  6.5 and 10.3 (the radial test uses `document_query`), 8.4 (`/health`
+  reads the live state).
 - Front matter and intro: `git_commit: 63a7846`. Line references in
   `app/bootstrap/steps/embedding_model.py`, `app/services/health.py`,
   `app/bootstrap/opensearch.py`, `app/repositories/documents.py`,
@@ -65,8 +76,8 @@ The explainer describes the code at `63a7846`. Epic 0051 left it open
 ## Acceptance Criteria
 
 - [ ] A grep for the stale text (`40\s*minutes`, `32 minutes`, `11434`
-      as published, `63a7846`) finds none, apart from section 12's
-      history.
+      as published, `63a7846`, the `meta/evaluation/0047` default) finds
+      none, apart from section 12's history.
 - [ ] A reference check script: every `path:line` and `path:a-b` is in
       range (output in the validation record).
 - [ ] The STE check on the changed sections has no blocking finding.
@@ -91,8 +102,8 @@ The explainer describes the code at `63a7846`. Epic 0051 left it open
 
 ## References
 
-- `meta/research/2026-12-08-system-explainer.md` (1.3, 1.4, 3.5, 8.2,
-  10.1, 10.2, 12)
-- `meta/prs/0052-*`, `0053-*`, `0054-*`, `0058-*`, `0059-*`
+- `meta/research/2026-12-08-system-explainer.md` (1.3, 1.4, 2.7, 3.5,
+  5.5, 6.5, 7.3, 7.4, 8.2, 8.4, 10.1, 10.2, 10.3, 12)
+- `meta/prs/0052-*`, `0053-*`, `0054-*`, `0058-*`, `0059-*`, `0064-*`
 - `app/bootstrap/steps/embedding_model.py`, `app/services/health.py`,
   `app/bootstrap/opensearch.py`, `docker-compose.yml`, `Makefile`
