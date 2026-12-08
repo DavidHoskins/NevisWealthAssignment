@@ -592,7 +592,10 @@ one restart recreates them.
    so the api stops at start-up until `make clean`. A stack started before
    0050 has `documents-ingest` version 2 (the uses line as one chunk), so
    the api stops too: run `make clean`, so that every document is embedded
-   with one chunk per phrase.
+   with one chunk per phrase. `make clean` keeps `.env`, and a `.env` made
+   by `make env` before 0050 sets `SEARCH_DOCUMENT_MIN_SIMILARITY=0.45`,
+   which overrides the new 0.56 default: change it to 0.56 or delete the
+   line.
 7. It checks that Ollama lists `SUMMARY_MODEL`; a name without a tag
    matches `:latest`. If the model is missing, it pulls it (986 MB, about
    90 s here), logging each stage and the progress every 10 s, and checks
@@ -669,8 +672,9 @@ twice.
     on 25 documents and 22 queries (0.564–0.569 in three runs, 33–36
     errors of 526 pairs, a margin of 0.005 or less); no threshold
     separates every pair. The threshold is higher than 0047's 0.45
-    because short "proof of …" phrases match each other at 0.45–0.55 (for
-    example "proof of employment" scores 0.55 for "proof of residence").
+    because short "proof of …" phrases match each other at 0.45–0.65 (for
+    example "proof of employment" scores 0.55 for "proof of residence";
+    0.56 removes the weaker ones, not all of them).
     The cost: "utility bill" no longer reaches the gas bill, whose best
     chunk scores 0.477. Keywords don't bring it back, since a document is
     returned only when a chunk reaches the threshold

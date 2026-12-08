@@ -2,7 +2,7 @@
 date: "2026-12-08"
 type: plan
 ticket: "0050"
-status: approved
+status: complete
 ---
 
 # 0050: Per-Phrase Uses Chunks (lean plan)

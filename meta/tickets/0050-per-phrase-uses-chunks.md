@@ -4,7 +4,7 @@ title: "Per-Phrase Uses Chunks"
 date: "2026-12-08T22:00:00+00:00"
 author: DavidHoskins
 type: task
-status: ready
+status: done
 priority: medium
 parent: ""
 tags: [search, embeddings, opensearch, ingest]
@@ -13,7 +13,7 @@ tags: [search, embeddings, opensearch, ingest]
 # 0050: Per-Phrase Uses Chunks
 
 **Type**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: DavidHoskins
 
