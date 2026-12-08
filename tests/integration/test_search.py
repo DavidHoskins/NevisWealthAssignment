@@ -44,6 +44,7 @@ BILL = Document(
     created_at=datetime(2026, 12, 7, tzinfo=UTC),
     summary="A fixed summary sentence for the test.",
 )
+BILL_USES = "Proof of payment, proof of address, billing information"
 GARDEN = Document(
     id=str(uuid4()),
     client_id=JOHN.id,
@@ -52,6 +53,7 @@ GARDEN = Document(
     created_at=datetime(2026, 12, 7, tzinfo=UTC),
     summary="A fixed summary sentence for the test.",
 )
+GARDEN_USES = "Garden maintenance records, daily tasks, plant care instructions"
 
 
 @pytest.fixture
@@ -62,8 +64,8 @@ async def http(
     clients, documents = OpenSearchClients(opensearch), OpenSearchDocuments(opensearch)
     for saved in (JOHN, MARY):
         await clients.save(saved)
-    for document in (BILL, GARDEN):
-        await documents.save(document)
+    for document, uses in ((BILL, BILL_USES), (GARDEN, GARDEN_USES)):
+        await documents.save(document, uses)
     settings = Settings()
     app = create_app(settings)
     key = settings.api_keys[0].get_secret_value()
@@ -123,6 +125,16 @@ async def test_neviswealth_returns_no_documents(http: httpx.AsyncClient) -> None
     items = await search(http, "NevisWealth")
 
     assert ids(items, "document") == []
+
+
+async def test_address_proof_returns_the_bill_through_its_uses_line(
+    http: httpx.AsyncClient,
+) -> None:
+    items = await search(http, "address proof")
+
+    assert ids(items, "document") == [BILL.id]
+    [bill] = [item["document"] for item in items if item["type"] == "document"]
+    assert "uses" not in bill
 
 
 async def test_document_items_have_no_content(http: httpx.AsyncClient) -> None:

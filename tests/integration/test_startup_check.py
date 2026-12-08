@@ -50,7 +50,7 @@ async def test_startup_check_passes_on_an_empty_cluster_and_on_a_second_start(
         ["Created", "search", "pipeline"],
         ["Created", "index", "client-emails-v1"],
         ["Created", "index", "clients-v1"],
-        ["Created", "index", "documents-v1"],
+        ["Created", "index", "documents-v2"],
     ]
     assert "Startup check passed" in second
     assert [line for line in second if line.startswith(CHANGES)] == []

@@ -13,18 +13,18 @@ from tests.logs import messages
 INDEX_CASES = pytest.mark.parametrize(
     "mapping", MAPPINGS, ids=[mapping.alias for mapping in MAPPINGS]
 )
-DOCUMENTS = IndexMapping("documents", 1)
+DOCUMENTS = IndexMapping("documents", 2)
 
 
 def index_body(
-    mapping: IndexMapping, schema_version: int | None = 1, *, with_alias: bool = True
+    mapping: IndexMapping, schema_version: int | None = None, *, with_alias: bool = True
 ) -> dict[str, Any]:
     body = mapping.definition()
     if not with_alias:
         body["aliases"] = {}
-    if schema_version is None:
+    if schema_version == 0:
         del body["mappings"]["_meta"]
-    else:
+    elif schema_version is not None:
         body["mappings"]["_meta"]["schema_version"] = schema_version
     return body
 
@@ -42,7 +42,8 @@ async def test_missing_indices_are_created_with_their_aliases(
     info = messages(logs, logging.INFO)
     for mapping in MAPPINGS:
         assert (
-            f"Created index {mapping.index} with alias {mapping.alias} at schema version 1" in info
+            f"Created index {mapping.index} with alias {mapping.alias} "
+            f"at schema version {mapping.version}" in info
         )
 
 
@@ -60,7 +61,8 @@ async def test_indices_behind_their_aliases_at_the_expected_version_are_left_unt
     info = messages(logs, logging.INFO)
     for mapping in MAPPINGS:
         assert (
-            f"Found index {mapping.index} behind alias {mapping.alias} at schema version 1" in info
+            f"Found index {mapping.index} behind alias {mapping.alias} "
+            f"at schema version {mapping.version}" in info
         )
 
 
@@ -78,7 +80,8 @@ async def test_an_alias_that_resolves_elsewhere_stops_startup(
         found = [alias]
         cluster.indices.add(alias, index_body(mapping, with_alias=False))
     else:
-        found = [f"{alias}-v2"] if state == "other-version" else [f"{alias}-v1", f"{alias}-v2"]
+        other = f"{alias}-v{mapping.version + 1}"
+        found = [other] if state == "other-version" else [mapping.index, other]
         for name in found:
             cluster.indices.add(name, index_body(mapping))
 
@@ -88,29 +91,30 @@ async def test_an_alias_that_resolves_elsewhere_stops_startup(
     message = str(raised.value)
     assert alias in message
     assert all(name in message for name in found)
-    assert f"{alias}-v1" in message
+    assert mapping.index in message
     assert "make clean" in message
     assert cluster.indices.created == []
 
 
 @INDEX_CASES
-@pytest.mark.parametrize("schema_version", [2, None], ids=["version-2", "no-version"])
+@pytest.mark.parametrize("newer", [True, False], ids=["next-version", "no-version"])
 async def test_an_index_at_another_schema_version_stops_startup(
     fake_cluster: FakeClusterFactory,
     make_context: ContextFactory,
     mapping: IndexMapping,
-    schema_version: int | None,
+    newer: bool,
 ) -> None:
     cluster = fake_cluster("green")
+    schema_version = mapping.version + 1 if newer else 0
     cluster.indices.add(mapping.index, index_body(mapping, schema_version))
 
     with pytest.raises(StartupCheckError) as raised:
         await ensure_index(make_context(cluster), mapping)
 
     message = str(raised.value)
-    assert f"{mapping.alias}-v1" in message
-    assert ("schema version 2" if schema_version else "no schema version") in message
-    assert "expected 1" in message
+    assert mapping.index in message
+    assert (f"schema version {schema_version}" if newer else "no schema version") in message
+    assert f"expected {mapping.version}" in message
     assert "make clean" in message
     assert cluster.indices.created == []
 
@@ -131,16 +135,16 @@ async def test_an_index_created_by_a_racing_start_is_read_again_and_checked(
         for position, message in enumerate(info)
         if "already exists" in message and "reading it again" in message
     )
-    assert info.index("Found index documents-v1 behind alias documents at schema version 1") > again
+    assert info.index("Found index documents-v2 behind alias documents at schema version 2") > again
 
 
 async def test_an_index_created_by_a_racing_start_at_another_version_stops_startup(
     fake_cluster: FakeClusterFactory, make_context: ContextFactory
 ) -> None:
     cluster = fake_cluster("green")
-    cluster.indices.created_elsewhere[DOCUMENTS.index] = index_body(DOCUMENTS, 2)
+    cluster.indices.created_elsewhere[DOCUMENTS.index] = index_body(DOCUMENTS, 3)
 
-    with pytest.raises(StartupCheckError, match=r"documents-v1.*schema version 2.*expected 1"):
+    with pytest.raises(StartupCheckError, match=r"documents-v2.*schema version 3.*expected 2"):
         await ensure_index(make_context(cluster), DOCUMENTS)
 
     assert cluster.indices.created == []
@@ -156,7 +160,7 @@ async def test_an_index_that_exists_without_its_alias_stops_startup(
         await ensure_index(make_context(cluster), DOCUMENTS)
 
     message = str(raised.value)
-    assert "documents-v1" in message
+    assert "documents-v2" in message
     assert "alias documents" in message
     assert "_aliases" in message
     assert len(cluster.indices.reads) == 2

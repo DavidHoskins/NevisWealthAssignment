@@ -29,6 +29,7 @@ DEFAULTS = {
     "summary_temperature": 0.2,
     "summary_timeout_seconds": 110,
     "document_content_max_chars": 20000,
+    "document_uses_expansion": True,
     "search_query_max_chars": 256,
     "search_query_max_terms": 10,
     "search_max_clients": 10,
@@ -80,9 +81,11 @@ def test_values_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("SUMMARY_TEMPERATURE", "0.7")
     monkeypatch.setenv("SUMMARY_TIMEOUT_SECONDS", "30.5")
     monkeypatch.setenv("DOCUMENT_CONTENT_MAX_CHARS", "5000")
+    monkeypatch.setenv("DOCUMENT_USES_EXPANSION", "false")
 
     settings = Settings()
 
+    assert settings.document_uses_expansion is False
     assert settings.opensearch_url == "https://search.example:9200"
     assert settings.opensearch_startup_timeout_seconds == 2.5
     assert settings.opensearch_request_timeout_seconds == 7.5

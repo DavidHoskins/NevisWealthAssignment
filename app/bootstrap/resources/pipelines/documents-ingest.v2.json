@@ -1,6 +1,6 @@
 {
-  "description": "documents-ingest v1",
-  "version": 1,
+  "description": "documents-ingest v2",
+  "version": 2,
   "processors": [
     {
       "script": {
@@ -18,6 +18,11 @@
         "field_map": {
           "embedding_source": "embedding_chunks"
         }
+      }
+    },
+    {
+      "script": {
+        "source": "if (ctx.uses != null) { ctx.embedding_chunks.add(ctx.uses) }"
       }
     },
     {

@@ -20,6 +20,7 @@ from tests.fakes import FakeDocuments
 
 TITLE = "Quarterly statement marker-7f3a"
 CONTENT = "The supply rate rose marker-9c1d."
+USES = "Proof of payment, billing information"
 FAILED = "The document save failed"
 TIMED_OUT = "The document save timed out; it may still be stored"
 REFUSED_CONNECTION = (
@@ -61,11 +62,11 @@ def repository(fake: FakeOpenSearch) -> OpenSearchDocuments:
     return OpenSearchDocuments(cast(AsyncOpenSearch, fake))
 
 
-async def test_save_creates_through_the_alias_with_wait_for() -> None:
+async def test_save_creates_through_the_alias_with_wait_for_and_the_uses_line() -> None:
     fake = FakeOpenSearch()
     saved = document()
 
-    await repository(fake).save(saved)
+    await repository(fake).save(saved, USES)
 
     assert fake.calls == [
         {
@@ -78,10 +79,22 @@ async def test_save_creates_through_the_alias_with_wait_for() -> None:
                 "content": CONTENT,
                 "created_at": "2026-12-08T09:00:00Z",
                 "summary": "A summary.",
+                "uses": USES,
             },
             "params": {"refresh": "wait_for"},
         }
     ]
+
+
+async def test_save_without_a_uses_line_leaves_the_field_out() -> None:
+    fake = FakeOpenSearch()
+    saved = document()
+
+    await repository(fake).save(saved, None)
+
+    [call] = fake.calls
+    assert call["body"] == saved.model_dump(mode="json")
+    assert "uses" not in call["body"]
 
 
 FAILURES = [
@@ -183,7 +196,7 @@ async def test_every_opensearch_failure_is_dependency_unavailable(
     fake.error = error
 
     with pytest.raises(DependencyUnavailable) as raised:
-        await repository(fake).save(document())
+        await repository(fake).save(document(), USES)
 
     assert raised.value.dependency == "opensearch"
     assert raised.value.reason == FAILED
@@ -196,7 +209,7 @@ async def test_a_timeout_says_the_document_may_be_stored() -> None:
     fake.error = ConnectionTimeout("TIMEOUT", "timed out", TimeoutError())
 
     with pytest.raises(DependencyUnavailable) as raised:
-        await repository(fake).save(document())
+        await repository(fake).save(document(), USES)
 
     assert raised.value.dependency == "opensearch"
     assert raised.value.reason == TIMED_OUT
@@ -217,7 +230,7 @@ async def test_no_document_text_reaches_the_error() -> None:
     )
 
     with pytest.raises(DependencyUnavailable) as raised:
-        await repository(fake).save(document())
+        await repository(fake).save(document(), USES)
 
     shown = f"{raised.value.reason} {raised.value.fields} {raised.value} {raised.value!r}"
     for marker in ("marker-7f3a", "marker-9c1d"):
@@ -248,11 +261,11 @@ async def test_the_fake_and_the_repository_agree(
 ) -> None:
     documents, fail = build()
 
-    await documents.save(document())
+    await documents.save(document(), USES)
     fail()
 
     with pytest.raises(DependencyUnavailable) as raised:
-        await documents.save(document())
+        await documents.save(document(), USES)
     assert raised.value.dependency == "opensearch"
 
 
@@ -260,9 +273,10 @@ async def test_the_fake_keeps_what_it_saved_and_refuses_a_duplicate() -> None:
     fake = FakeDocuments()
     first = document()
 
-    await fake.save(first)
+    await fake.save(first, USES)
     with pytest.raises(DependencyUnavailable):
-        await fake.save(first.model_copy(update={"title": "Other"}))
+        await fake.save(first.model_copy(update={"title": "Other"}), "Other uses")
 
     assert fake.saved == {first.id: first}
+    assert fake.uses == {first.id: USES}
     assert [call.id for call in fake.calls] == [first.id, first.id]

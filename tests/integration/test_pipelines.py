@@ -30,7 +30,7 @@ def settings_of(processors: list[dict[str, Any]], processor: str) -> list[dict[s
 
 
 @pytest.mark.usefixtures("without_the_pipelines")
-async def test_an_empty_cluster_gets_both_pipelines_at_version_1_with_the_deployed_model(
+async def test_an_empty_cluster_gets_both_pipelines_at_their_versions_with_the_deployed_model(
     opensearch: AsyncOpenSearch, run_steps: RunSteps, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO, logger=BOOTSTRAP)
@@ -38,7 +38,7 @@ async def test_an_empty_cluster_gets_both_pipelines_at_version_1_with_the_deploy
     model_id = await deployed_model_id(run_steps)
 
     ingest, search = await stored(opensearch)
-    assert ingest["version"] == 1
+    assert ingest["version"] == 2
     [embedding] = settings_of(ingest["processors"], "text_embedding")
     assert embedding["model_id"] == model_id
     assert search["version"] == 1
@@ -47,7 +47,7 @@ async def test_an_empty_cluster_gets_both_pipelines_at_version_1_with_the_deploy
     [normalization] = settings_of(search["phase_results_processors"], "normalization-processor")
     assert normalization["combination"]["parameters"]["weights"] == [0.3, 0.7]
     logged = messages(caplog)
-    assert f"Created ingest pipeline {INGEST} version 1 with model {model_id}" in logged
+    assert f"Created ingest pipeline {INGEST} version 2 with model {model_id}" in logged
     assert f"Created search pipeline {SEARCH} version 1 with model {model_id}" in logged
 
 
@@ -63,7 +63,7 @@ async def test_a_second_run_leaves_both_pipelines_untouched(
 
     assert await stored(opensearch) == before
     logged = messages(caplog)
-    assert f"Found ingest pipeline {INGEST} at version 1 with model {model_id}" in logged
+    assert f"Found ingest pipeline {INGEST} at version 2 with model {model_id}" in logged
     assert f"Found search pipeline {SEARCH} at version 1 with model {model_id}" in logged
     assert not any(message.startswith("Created") for message in logged)
 
@@ -88,3 +88,24 @@ async def test_simulating_the_ingest_pipeline_on_a_400_word_document_gives_chunk
     assert len(vectors) == len(chunks)
     assert all(list(vector) == ["knn"] and len(vector["knn"]) == 384 for vector in vectors)
     assert "embedding_source" not in source
+
+
+async def test_the_ingest_pipeline_embeds_the_uses_line_as_one_more_chunk(
+    opensearch: AsyncOpenSearch, run_steps: RunSteps
+) -> None:
+    await run_steps()
+    content = " ".join(WORDS[i % len(WORDS)] for i in range(400))
+    uses = "Proof of payment, proof of address, billing information"
+
+    result = await opensearch.ingest.simulate(
+        id=INGEST, body={"docs": [{"_source": {"title": TITLE, "content": content, "uses": uses}}]}
+    )
+
+    source = result["docs"][0]["doc"]["_source"]
+    chunks = source["embedding_chunks"]
+    assert [len(chunk.split()) for chunk in chunks[:-1]] == [150, 150, 150, 43]
+    assert chunks[-1] == uses
+    vectors = source["embedding_chunks_vector"]
+    assert len(vectors) == 5
+    assert all(len(vector["knn"]) == 384 for vector in vectors)
+    assert source["uses"] == uses

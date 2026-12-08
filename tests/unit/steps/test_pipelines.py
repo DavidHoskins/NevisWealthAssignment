@@ -57,14 +57,14 @@ async def test_a_missing_pipeline_is_created_with_the_deployed_model_id(
         (pipeline.name, pipeline.definition(DEPLOYED_MODEL_ID))
     ]
     assert (
-        f"Created {pipeline.kind} pipeline {pipeline.name} version 1 with model {DEPLOYED_MODEL_ID}"
-        in messages(logs, logging.INFO)
+        f"Created {pipeline.kind} pipeline {pipeline.name} version {pipeline.version} "
+        f"with model {DEPLOYED_MODEL_ID}" in messages(logs, logging.INFO)
     )
     assert pipelines(cluster, OTHER_FAKE_ATTRIBUTE[fake_attribute]).writes == []
 
 
 @PIPELINE_CASES
-async def test_a_pipeline_at_version_1_with_the_deployed_model_is_left_untouched(
+async def test_a_pipeline_at_its_version_with_the_deployed_model_is_left_untouched(
     fake_cluster: FakeClusterFactory,
     make_context: ContextFactory,
     logs: pytest.LogCaptureFixture,
@@ -81,27 +81,27 @@ async def test_a_pipeline_at_version_1_with_the_deployed_model_is_left_untouched
     assert fake.reads == [pipeline.name]
     assert fake.writes == []
     assert (
-        f"Found {pipeline.kind} pipeline {pipeline.name} at version 1 with model "
+        f"Found {pipeline.kind} pipeline {pipeline.name} at version {pipeline.version} with model "
         f"{DEPLOYED_MODEL_ID}" in messages(logs, logging.INFO)
     )
 
 
 @PIPELINE_CASES
-@pytest.mark.parametrize("version", [2, None], ids=["version-2", "no-version"])
+@pytest.mark.parametrize("newer", [True, False], ids=["next-version", "no-version"])
 async def test_a_pipeline_at_another_version_stops_startup(
     fake_cluster: FakeClusterFactory,
     make_context: ContextFactory,
     step: Step,
     pipeline: Pipeline,
     fake_attribute: str,
-    version: int | None,
+    newer: bool,
 ) -> None:
     cluster = fake_cluster("green")
     fake = pipelines(cluster, fake_attribute)
     body = pipeline.definition(DEPLOYED_MODEL_ID)
     del body["version"]
-    if version is not None:
-        body["version"] = version
+    if newer:
+        body["version"] = pipeline.version + 1
     fake.pipelines[pipeline.name] = body
 
     with pytest.raises(StartupCheckError) as raised:
@@ -109,8 +109,8 @@ async def test_a_pipeline_at_another_version_stops_startup(
 
     message = str(raised.value)
     assert pipeline.label in message
-    assert ("version 2" if version else "no version") in message
-    assert "expected 1" in message
+    assert (f"version {pipeline.version + 1}" if newer else "no version") in message
+    assert f"expected {pipeline.version}" in message
     assert f"DELETE {pipeline.path}" in message
     assert fake.writes == []
 

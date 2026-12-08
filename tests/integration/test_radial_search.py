@@ -83,7 +83,7 @@ async def test_radial_search_inside_hybrid_returns_only_documents_above_the_thre
     opensearch: AsyncOpenSearch, run_steps: RunSteps
 ) -> None:
     await run_steps()
-    assert await alias_targets(opensearch, "documents") == ["documents-v1"]
+    assert await alias_targets(opensearch, "documents") == ["documents-v2"]
     bill = document(BILL_TITLE, BILL_CONTENT)
     garden = document(GARDEN_TITLE, " ".join([GARDEN_PASSAGE] * 10))
     for body in (bill, garden):

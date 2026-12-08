@@ -45,8 +45,12 @@ summaries**. Everything runs through docker-compose and a Makefile, on Linux.
     `neural` query on MiniLM embeddings. The embedding model is hosted in
     ML Commons; an ingest pipeline splits documents into 150-word chunks and
     embeds them; a search pipeline normalises and combines the scores.
-    "address proof" should find a utility bill; it doesn't, and none of
-    the fixes tried in 0022 made it (open question 2, 8.7).
+    "address proof" should find a utility bill. MiniLM alone doesn't
+    (0022). Since 0045 the summary model writes a short "uses" line for
+    each document at upload, embedded as one more chunk (switchable). It
+    finds the bill when the line names "proof of address", but the model
+    does so only about 4 times in 10, so the example isn't met reliably
+    (open question 2, 8.7).
   - **Radial search** (a cosine-similarity threshold) keeps irrelevant
     documents out.
   - Client and document results are merged with **reciprocal rank fusion**.
@@ -170,7 +174,7 @@ unexpected state stops startup with a clear error (exit non-zero).
 | 3 | Embedding model, looked up by exact name. It must be `TORCH_SCRIPT` with `model_content_hash_value` equal to `EMBEDDING_MODEL_CONTENT_HASH` (the hash in the pretrained model's `config.json` for `EMBEDDING_MODEL_VERSION`), since ML Commons' `model_version` is its own counter | register (name, version, `TORCH_SCRIPT`), confirm the hash, deploy, polling each task, then wait until the model reads `DEPLOYED` (changed in 0019: the deploy task can read `COMPLETED` while the model still reads `DEPLOYING`) | `DEPLOYED` → use it; `REGISTERED` or `UNDEPLOYED` → deploy; `REGISTERING` or `DEPLOYING` (ML Commons redeploys by itself after a restart) → wait until it settles | register/deploy task `FAILED`, or a timeout; another hash or format; any other state; a model left in another state (such as `DEPLOY_FAILED`) once its deploy task has completed, with the redeploy and removal steps in the error; more than one model with the name |
 | 4 | Ingest pipeline `documents-ingest` | create, with the deployed model ID filled in | check the version and the model ID; leave it untouched | another version, or another model ID (the model was registered again): fail; the error gives the DELETE that lets the next start recreate it |
 | 5 | Search pipeline `documents-hybrid` | create, with the deployed model ID filled in | check the version and the model ID; leave it untouched | another version, or another model ID (the model was registered again): fail; the error gives the DELETE that lets the next start recreate it |
-| 6 | Indices `*-v1` and their aliases `clients`, `documents`, `client-emails` | create the index from its versioned mapping, with its alias in the same request | check that the alias points at exactly the expected index and `_meta.schema_version` matches; leave both untouched | the alias on another index (or on more than one), another schema version, or the index without its alias: fail; no migrations yet, so `make clean` in development |
+| 6 | Indices `client-emails-v1`, `clients-v1`, `documents-v2` and their aliases `clients`, `documents`, `client-emails` | create the index from its versioned mapping, with its alias in the same request | check that the alias points at exactly the expected index and `_meta.schema_version` matches; leave both untouched | the alias on another index (or on more than one), another schema version, or the index without its alias: fail; no migrations yet, so `make clean` in development |
 | 7 | Ollama reachable, summary model present (by name in `/api/tags`; a name without a tag matches `:latest`) | pull with `POST /api/pull`, logging each stage and the progress every 10 s, bounded by `SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`, then check the list again | continue | unreachable or an HTTP error (fails at once, no retry), a pull error in the stream (HTTP 200 with an `error` line), a refused pull (an HTTP error status, 4xx or 5xx, e.g. 400 for an invalid name), a pull that ends without `success`, the model not listed after the pull, or the timeout |
 
 - **Retries at startup (0035):** the startup check uses the app's one
@@ -201,9 +205,11 @@ unexpected state stops startup with a clear error (exit non-zero).
   mappings in `_meta.schema_version`, pipelines in their `version` field
   (both kinds store and return it; checked in 0017). A mismatch means the code and the
   cluster disagree, so startup fails instead of overwriting.
-  - **During development** everything stays at **version 1**. When a
-    mapping or pipeline changes, the local cluster is wiped
-    (`docker compose down -v`) and recreated, with no migrations. There is
+  - **During development** a changed mapping or pipeline moves to the
+    next version (0045 moved `documents` and `documents-ingest` to 2), so
+    an older cluster stops at startup instead of failing later; the local
+    cluster is then wiped (`make clean`) and recreated, with no
+    migrations. There is
     one mapping file per alias: a second file for the same alias stops the
     api at load time, naming both (0019).
   - **Future work:** versioned migration scripts (for example
@@ -308,7 +314,7 @@ unexpected state stops startup with a clear error (exit non-zero).
   rejected instead of being added automatically; `_meta.schema_version: 1`
   (see 1.2 for versioning)
 - **The API reads and writes through aliases.** Physical indices are
-  versioned (`clients-v1`, `documents-v1`, `client-emails-v1`); the API only
+  versioned (`clients-v1`, `documents-v2`, `client-emails-v1`); the API only
   uses the aliases `clients`, `documents`, `client-emails`. The startup check
   creates the index *and* its alias, and checks that each alias points at
   the index version the code expects. Reindex migrations (engine change,
@@ -376,6 +382,7 @@ No `created_at` on clients: the spec's Client model doesn't have one
 | `title` | `text` (`english`) | BM25, boosted ×2 at search time |
 | `content` | `text` (`english`) | BM25 |
 | `summary` | `text`, `index: false` | Shown in results, not searched |
+| `uses` | `text`, `index: false` | The uses line (3.3, 0045): embedded as one more chunk by the pipeline, not searched by BM25, not returned |
 | `created_at` | `date` | Set by the API (UTC) |
 | `embedding_chunks` | `text`, `index: false` | Chunk text produced by the pipeline; kept so a match can be traced |
 | `embedding_chunks_vector` | `nested` → `knn: knn_vector` (dim 384, HNSW, `lucene` engine, `cosinesimil`) | Produced by the pipeline |
@@ -428,15 +435,18 @@ Steps:
   so a retried release can't remove a reservation another request has made
   since; a missing one isn't an error.
 
-### 2.4 Ingest pipeline `documents-ingest` (v1)
+### 2.4 Ingest pipeline `documents-ingest` (v2)
 
 1. **`script`**: `embedding_source = title + "\n\n" + content`, so the title
    contributes to similarity matching
 2. **`text_chunking`**: `fixed_token_length`, `token_limit: 150`,
    `overlap_rate: 0.2` → `embedding_chunks`
-3. **`text_embedding`**: `embedding_chunks` → `embedding_chunks_vector`,
+3. **`script`** (0045): if the document has `uses`, append it to
+   `embedding_chunks`, so the uses line gets its own vector and the nested
+   `neural` query (best chunk per document) matches it
+4. **`text_embedding`**: `embedding_chunks` → `embedding_chunks_vector`,
    with the model ID filled in at startup
-4. **`remove`**: `embedding_source`
+5. **`remove`**: `embedding_source`
 
 **Why 150 words:**
 
@@ -603,8 +613,9 @@ it, and a description may contain control characters. `q` stays NFKC
    the body bound in 6.7 holds (0042).
 2. **Check the client exists:** `GET clients/_doc/{id}` (sees new writes
    immediately) → `404` if missing.
-3. **Summarise** with Ollama (3.3), **during the request, before saving**.
-   Any failure ends the request; nothing is saved.
+3. **Summarise** with Ollama (3.3), **during the request, before saving**,
+   then ask for the uses line (3.3, 0045). Any failure ends the request;
+   nothing is saved.
 4. **Save:** `documents/_create/{id}` with `refresh=wait_for`. The ingest
    pipeline chunks and embeds the content. If the pipeline fails (model not
    deployed, embedding error), OpenSearch rejects the write → `503`, and
@@ -623,7 +634,8 @@ canonical UUID (lowercase, hyphens) or it is `404` before step 2. The
 document's `id` (UUID4) and `created_at` (UTC, after the summary) are set
 by the service. A failed save logs `Document not saved` at `ERROR` with the
 client and document IDs; a success logs `Document created` with the IDs,
-`summary_seconds` and `save_seconds`, never document text (6.5). The
+`summary_seconds`, `uses_seconds` (0045) and `save_seconds`, never
+document text (6.5). The
 request body type is built per app from `DOCUMENT_CONTENT_MAX_CHARS`, so
 OpenAPI shows the real `maxLength`.
 
@@ -728,6 +740,19 @@ full, and search results return it without `content`.
   and `eval_count` (an integer) as `fields`, never text from the document
   or the summary (5.4).
   The error body format is in section 5.
+- **Uses line (0045):** after the summary, a second call with the same
+  model, options, escaped prompt and timeout asks what the document can be
+  used as. Its system prompt is few-shot (a bank statement, a payslip, a
+  recipe, a driving licence) and `num_predict` is 60. The reply goes
+  through the same checks up to `done_reason`; the uses line is its first
+  line, and a `length` reply on one line keeps the phrases before its last
+  comma (`502` if none). It is stored as `uses` and embedded (2.2, 2.4),
+  never returned. `DOCUMENT_USES_EXPANSION=false` skips the call and the
+  field (6.7). The model names the bill's "proof of address" only about 4
+  times in 10 (4.4). One call for both failed in the probe: the model dropped
+  the summary or looped, and with a JSON `format` it didn't name the
+  bill's use. Notes in
+  `meta/notes/2026-12-08-0045-uses-expansion-probe.md`.
 - **Throughput:** Ollama handles requests one at a time by default
   (`OLLAMA_NUM_PARALLEL`), so concurrent uploads wait in a queue.
   Acceptable at this scale. Time spent waiting in that queue counts
@@ -863,9 +888,15 @@ always gives the best result 1.0. Without an *absolute* check, a search for
   "address proof" and 0.226 for the unrelated "NevisWealth". 0022 tried
   three fixes on these pairs and on held-out ones: the summary embedded with
   the chunks, two other embedding models, and D below. None separated the
-  bill from "NevisWealth", so no fix was chosen and the default stays 0.35
-  (open question 2, 8.7; notes in
-  `meta/notes/2026-12-06-0022-brief-address-proof-example.md`).
+  bill from "NevisWealth" (notes in
+  `meta/notes/2026-12-06-0022-brief-address-proof-example.md`). **0045**
+  embeds a generated uses line as one more chunk (3.3). When the bill's
+  line names "proof of address", its "address proof" cosine rises to 0.61
+  while "NevisWealth" stays at 0.226, and 0.35 separates every judged pair
+  (margins 0.23 and 0.12). But `qwen2.5:1.5b` names that use for the bill
+  only about 4 times in 10 (never greedily), so the example isn't met
+  reliably. The default stays 0.35 (open question 2, 8.7; notes in
+  `meta/notes/2026-12-08-0045-uses-expansion-probe.md`).
   The value is **calibrated** with the test set (section 7) by placing it
   in the gap between known relevant and known irrelevant pairs.
 - **Lexical side:** `minimum_should_match: "2<75%"` stops a document that
@@ -1528,6 +1559,7 @@ All runtime settings are environment variables, loaded and validated by
 | `SUMMARY_TEMPERATURE` | `0.2` | Sampling temperature, 0 to 2 |
 | `SUMMARY_TIMEOUT_SECONDS` | `110` | Timeout for each summary, the whole call. 0033: the slowest allowed summary took 50.9 s cold; × 2, rounded up |
 | `DOCUMENT_CONTENT_MAX_CHARS` | `20000` | Maximum `content` length. Fits `SUMMARY_NUM_CTX` for English; denser text can exceed it, and the summary call then fails with `502` (3.3, 0033). Checked at startup: the largest compact body (`12 × (200 + cap) + 25` bytes) must fit `REQUEST_BODY_MAX_BYTES`, and `200 + cap` must fit the `documents` mapping's `index.analyze.max_token_count` (25000) |
+| `DOCUMENT_USES_EXPANSION` | `true` | The uses line (3.3, 0045). `false`: no uses call and no `uses` field, so no uses chunk; for comparing search with and without it |
 | `REQUEST_BODY_MAX_BYTES` | `262144` | Largest request body in bytes; over it, `413` before the body is parsed or the key checked (5.3). Must stay above a compact body (no padding whitespace) of 200 title and 20,000 content characters, each a JSON `\uXXXX` surrogate pair: about 242 KB (checked at startup) |
 | `SEARCH_QUERY_MAX_CHARS` | `256` | Maximum `q` length |
 | `SEARCH_QUERY_MAX_TERMS` | `10` | Maximum words in `q` (limits query cost) |
@@ -1642,7 +1674,8 @@ Four suites, all run in containers through `make` (section 6.6):
   nothing; at the default threshold the bill comes back alone; just above
   the bill's similarity, nothing; and far below both documents, both.
 - **Bootstrap:**
-  - an empty cluster → everything created, with aliases pointing at `*-v1`
+  - an empty cluster → everything created, with aliases pointing at each
+    mapping's current version
   - a **second start creates and republishes nothing** (resource versions
     and sequence numbers unchanged)
   - a version mismatch → startup fails
@@ -1654,8 +1687,11 @@ Four suites, all run in containers through `make` (section 6.6):
   - "NevisWealth" → the client (the brief's example); "wealth" (middle of a
     word); "nevisw" (prefix); "neviswelth" (typo); "John Doe" (both names);
     the exact email
-  - "address proof" → a utility-bill document (the brief's example): not
-    tested, since no set-up tried in 0022 passes it (8.7)
+  - "address proof" → a utility-bill document (the brief's example, 0045):
+    seeded with a fixed uses line naming "proof of address". A real upload
+    is checked for the mechanism only (the uses line is stored as the last
+    chunk and the bill is found through it), since the model's wording
+    varies. "NevisWealth" finds no documents in both
   - an unrelated query → no documents (the relevance check works)
   - a new record is searchable immediately after `201`
   - search ignores case on email
@@ -1985,11 +2021,20 @@ test-deploy-smoke` passing before deployment.
   (`jvm_heap_memory_threshold` 85% of the 2 GiB heap). Embeddings, so
   uploads and searches, then answer `503` (OpenSearch's `429`) until the
   heap recovers, which took over a minute in 0042's probe.
-- **The brief's "address proof" example isn't met:** MiniLM doesn't link
-  "address proof" to a utility bill that never says "address", and none of
-  the fixes tried in 0022 did either. LLM query expansion is the next
-  candidate (0023, with document search). Notes in
-  `meta/notes/2026-12-06-0022-brief-address-proof-example.md`.
+- **Semantic search depends on a small general-purpose embedding model:**
+  MiniLM doesn't know what documents are used for, so on its own it doesn't
+  link "address proof" to a utility bill that never says "address" (0022).
+  The uses line (3.3, 0045, `DOCUMENT_USES_EXPANSION`) covers what the
+  summary model infers, with limits: it is generated, so it can be wrong
+  or missing (`qwen2.5:1.5b` names "proof of address" for the bill only
+  about 4 times in 10, so the brief's example isn't met reliably, and it
+  gave a council tax bill "proof of employment") or steered by the
+  uploader through prompt injection (4.1); it costs a second model call
+  per upload (under a second warm for a short document, more for long
+  ones); and the 0.35 threshold is uncalibrated (the probe let a passport
+  in for "proof of address").
+  Fixes are in Future Work. Notes in
+  `meta/notes/2026-12-08-0045-uses-expansion-probe.md`.
 - For a few seconds after OpenSearch restarts, ML Commons reports the model
   `DEPLOYED` before it redeploys it; the startup check accepts it,
   `/health` can report up, and an embedding request in that window fails
@@ -2025,7 +2070,12 @@ test-deploy-smoke` passing before deployment.
 
 | Item | Why it's deferred / when to do it | Section |
 |---|---|---|
-| Versioned migration scripts | Version mismatches should point to a traceable history; during development everything stays at v1 and is wiped | 1.2 |
+| Versioned migration scripts | Version mismatches should point to a traceable history; during development a version change is wiped with `make clean` | 1.2 |
+| Stronger embedding model (for example bge or e5, served through Ollama as an ML Commons remote model) | Knows more about what documents are for than MiniLM; a reindex | 4.4, 8.7 |
+| Threshold calibrated on an evaluation set | 0.35 is uncalibrated | 4.4, 7.4 |
+| Query-time expansion with the LLM (0023) | Covers queries the uses line misses, if search latency allows an LLM call | 4.4 |
+| Cross-encoder re-rank on a larger model | MiniLM's cross-encoder failed in 0022 | 4.4 |
+| Curated synonym list for common phrases | Cheap and predictable for known phrases ("address proof" → "utility bill") | 4.4 |
 | Asynchronous summaries | Faster uploads; needs a summary state field and re-queuing after restarts | 3.3 |
 | Summarise long documents in sections, then combine | Lift the 20k-character content cap | 3.3 |
 | Paragraph-then-fixed chunking | If long, structured documents turn up | 2.4 |
@@ -2063,7 +2113,7 @@ The build steps, one epic each:
 | # | Question | Resolve by |
 |---|---|---|
 | 1 | Does radial `min_score` work on a nested lucene `knn_vector` inside a `hybrid` query in 3.10? If not, switch to fallback B (4.4) | **Resolved (0012):** yes. Approach A, through the index's default search pipeline; kept as an integration test (7.3) |
-| 2 | Is MiniLM good enough for the brief's "address proof" → "utility bill" example, and what's the right `SEARCH_DOCUMENT_MIN_SIMILARITY`? | The threshold: the evaluation set and calibration report (7.4); 0.35 until then. The example: **not met (0022).** "address proof" gives the bill a cosine of 0.093 and "NevisWealth" 0.226 (0012). None of the fixes tried in 0022 (the summary embedded with the chunks, two other embedding models, a cross-encoder re-rank) separated them, so no fix was chosen (8.7). LLM query expansion is spiked in 0023, with document search. Notes in `meta/notes/2026-12-06-0012-radial-search-inside-hybrid-open-question-1.md` and `meta/notes/2026-12-06-0022-brief-address-proof-example.md` |
+| 2 | Is MiniLM good enough for the brief's "address proof" → "utility bill" example, and what's the right `SEARCH_DOCUMENT_MIN_SIMILARITY`? | The threshold: the evaluation set and calibration report (7.4); 0.35 until then. The example: **not met reliably (0045).** "address proof" gave the bill a cosine of 0.093 and "NevisWealth" 0.226 (0012), and none of the fixes tried in 0022 (the summary embedded with the chunks, two other embedding models, a cross-encoder re-rank) separated them. 0045 embeds a generated uses line as one more chunk (switchable): 0.61 for the bill when the line names "proof of address", "NevisWealth" unchanged, but `qwen2.5:1.5b` names that use only about 4 times in 10 (8.7). Notes in `meta/notes/2026-12-08-0045-uses-expansion-probe.md`, `meta/notes/2026-12-06-0012-radial-search-inside-hybrid-open-question-1.md` and `meta/notes/2026-12-06-0022-brief-address-proof-example.md` |
 | 3 | Does `search.allow_expensive_queries: false` block any query type the design uses: nested, neural, `hybrid`, or `multi_match` with `fuzziness` (4.2)? | **Resolved (0013):** yes, `fuzziness` and `nested`, so the setting was dropped (4.1). Notes in `meta/notes/2026-12-06-0013-expensive-queries-setting-open-question-3.md` |
 | 4 | Are MiniLM (in OpenSearch 3.10's pretrained list) and `qwen2.5:1.5b` (in the Ollama library) available under those names? | **Resolved (0009):** yes. MiniLM at version `1.0.2` (8.1, 6.7) |
 | 5 | Deployment: a possible future option to revisit | User decision (8.6) |

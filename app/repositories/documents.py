@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 class Documents(Protocol):
-    async def save(self, document: Document) -> None: ...
+    async def save(self, document: Document, uses: str | None) -> None: ...
 
     async def search(self, q: str, size: int, min_similarity: float) -> list[DocumentSummary]: ...
 
@@ -24,12 +24,15 @@ class OpenSearchDocuments:
     def __init__(self, opensearch: AsyncOpenSearch) -> None:
         self.opensearch = opensearch
 
-    async def save(self, document: Document) -> None:
+    async def save(self, document: Document, uses: str | None) -> None:
+        body = document.model_dump(mode="json")
+        if uses is not None:
+            body["uses"] = uses
         try:
             await self.opensearch.create(
                 index=DOCUMENTS,
                 id=document.id,
-                body=document.model_dump(mode="json"),
+                body=body,
                 params={"refresh": "wait_for"},
             )
         except ConnectionTimeout as error:

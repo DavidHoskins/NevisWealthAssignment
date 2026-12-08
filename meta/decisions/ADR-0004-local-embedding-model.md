@@ -100,6 +100,20 @@ deployed in ML Commons.
 - Fallback: if ML Commons turns out to be too fragile in docker-compose, option 2 keeps the same index shape (nested `knn_vector`) and only changes where vectors are computed
 - The vector dimension is fixed in the index mapping; changing models means reindexing
 
+### Later changes
+
+- 2026-12-08: MiniLM stays, with document-side expansion (0045). At upload
+  the summary model (ADR-0006) also writes a short "uses" line (what the
+  document can serve as); the ingest pipeline (version 2) embeds it as one
+  more chunk, switchable with `DOCUMENT_USES_EXPANSION`. The embedding side
+  works: when the bill's line names "proof of address", "address proof"
+  reaches it (cosine 0.61, was 0.093) and "NevisWealth" still finds no
+  documents. But `qwen2.5:1.5b` names that use for the bill only about 4
+  times in 10, so the brief's example is still not met reliably. A
+  stronger embedding model (for example bge or e5 through Ollama as a
+  remote model) and a calibrated threshold are future work
+  (`meta/notes/2026-12-08-0045-uses-expansion-probe.md`).
+
 ## References
 
 - `meta/decisions/ADR-0003-hybrid-search-strategy.md` — Uses the embeddings

@@ -30,7 +30,9 @@ def build_router(settings: Settings) -> APIRouter:
         summarizer: Annotated[Summarizer, Depends(get_summarizer)],
         documents: Annotated[Documents, Depends(get_documents)],
     ) -> Document:
-        return await create_document(client_id, data, clients, summarizer, documents)
+        return await create_document(
+            client_id, data, clients, summarizer, documents, settings.document_uses_expansion
+        )
 
     post_document.__annotations__["data"] = document_create_model(
         settings.document_content_max_chars

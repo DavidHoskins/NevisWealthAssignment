@@ -11,8 +11,8 @@ PIPELINES = pytest.mark.parametrize(
 
 def test_the_ingest_pipeline_file_follows_the_design() -> None:
     assert INGEST_PIPELINE.template() == {
-        "description": "documents-ingest v1",
-        "version": 1,
+        "description": "documents-ingest v2",
+        "version": 2,
         "processors": [
             {"script": {"source": "ctx.embedding_source = ctx.title + '\n\n' + ctx.content"}},
             {
@@ -21,6 +21,7 @@ def test_the_ingest_pipeline_file_follows_the_design() -> None:
                     "field_map": {"embedding_source": "embedding_chunks"},
                 }
             },
+            {"script": {"source": "if (ctx.uses != null) { ctx.embedding_chunks.add(ctx.uses) }"}},
             {
                 "text_embedding": {
                     "model_id": "<MODEL_ID>",
@@ -51,10 +52,12 @@ def test_the_search_pipeline_file_follows_the_design() -> None:
     }
 
 
-@PIPELINES
-def test_each_pipeline_file_is_named_after_its_version(pipeline: Pipeline) -> None:
-    assert pipeline.file.name == f"{pipeline.name}.v1.json"
-    assert pipeline.template()["version"] == pipeline.version == 1
+@pytest.mark.parametrize(
+    ("pipeline", "version"), [(INGEST_PIPELINE, 2), (SEARCH_PIPELINE, 1)], ids=["ingest", "search"]
+)
+def test_each_pipeline_file_is_named_after_its_version(pipeline: Pipeline, version: int) -> None:
+    assert pipeline.file.name == f"{pipeline.name}.v{version}.json"
+    assert pipeline.template()["version"] == pipeline.version == version
 
 
 def without_model_ids(pipeline: Pipeline, body: dict[str, Any]) -> list[dict[str, Any]]:
