@@ -88,8 +88,9 @@ result always scores 1.0), so the neural sub-query uses **radial search**
 documents out. 0012 confirmed this works inside `hybrid` in OpenSearch
 3.10.1 (approach A), so the fallback, a raw-score filter in the API using a
 neural-only query, isn't needed. A cross-encoder re-rank was tried in 0022 and didn't pass
-the brief's example (architecture design 4.4, D); LLM query expansion is
-spiked in 0023.
+the brief's example (architecture design 4.4, D). LLM query expansion
+(0023) wasn't built; 0045 embeds a generated uses line instead (ADR-0004),
+which meets the example only some of the time.
 
 **Merging:** `/search` runs the client and document queries in parallel and
 merges the two lists with **reciprocal rank fusion** (`1/(60 + rank)`, ties
@@ -101,7 +102,7 @@ both lists are already filtered for relevance.
 
 ### Positive
 
-- Each kind of data is searched in the way that suits it. "NevisWealth" is handled by design; "address proof" isn't: MiniLM doesn't link it to a utility bill, and none of the fixes tried in 0022 did (open question 2; query expansion in 0023)
+- Each kind of data is searched in the way that suits it. "NevisWealth" is handled by design; "address proof" isn't: MiniLM doesn't link it to a utility bill, and none of the fixes tried in 0022 did, and 0045's uses line does only about 4 times in 10 (open question 2)
 - Relevance, typo handling, embedding and hybrid ranking all come from the engine
 - No hand-maintained synonym lists
 

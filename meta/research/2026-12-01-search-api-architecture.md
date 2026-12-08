@@ -311,8 +311,8 @@ unexpected state stops startup with a clear error (exit non-zero).
 - `number_of_shards: 1`, `number_of_replicas: 0`, so a single node reports
   green
 - Mappings `dynamic: strict`, so a field that isn't in the mapping is
-  rejected instead of being added automatically; `_meta.schema_version: 1`
-  (see 1.2 for versioning)
+  rejected instead of being added automatically; `_meta.schema_version` is
+  the mapping's version (see 1.2 for versioning)
 - **The API reads and writes through aliases.** Physical indices are
   versioned (`clients-v1`, `documents-v2`, `client-emails-v1`); the API only
   uses the aliases `clients`, `documents`, `client-emails`. The startup check
