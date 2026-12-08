@@ -4,7 +4,7 @@ title: "STE Pass and Open Review Comments on docs/"
 date: "2026-12-08T23:59:00+00:00"
 author: DavidHoskins
 type: task
-status: todo
+status: done
 priority: medium
 parent: "0060"
 tags: [documentation, ste, operations, configuration, evaluation]
@@ -13,7 +13,7 @@ tags: [documentation, ste, operations, configuration, evaluation]
 # 0064: STE Pass and Open Review Comments on `docs/`
 
 **Type**: Task
-**Status**: Todo
+**Status**: Done
 **Priority**: Medium
 **Author**: DavidHoskins
 
@@ -80,14 +80,14 @@ A rough baseline count finds, in these five files, about 32 sentences over
 
 ## Acceptance Criteria
 
-- [ ] The STE check on the five files has no blocking finding; the
+- [x] The STE check on the five files has no blocking finding; the
       listed findings were read, and each kept one has a reason.
-- [ ] A fact map: each paragraph's facts before → after (validation
+- [x] A fact map: each paragraph's facts before → after (validation
       record), with the removed ones and why.
-- [ ] Each fixed comment has a source line (validation record or code).
-- [ ] The link check has 0 broken links (lane A's contract `pending`).
-- [ ] `make check` passes.
-- [ ] `make -n eval` writes under `meta/evaluation/local`; `make
+- [x] Each fixed comment has a source line (validation record or code).
+- [x] The link check has 0 broken links (lane A's contract `pending`).
+- [x] `make check` passes.
+- [x] `make -n eval` writes under `meta/evaluation/local`; `make
       eval-report` with no runs there prints a clear message;
       `make eval-report EVAL_RESULTS=meta/evaluation/0050` prints the
       tables (validation record).

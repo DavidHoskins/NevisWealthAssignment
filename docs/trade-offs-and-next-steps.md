@@ -300,8 +300,10 @@ How to run an evaluation: [Evaluation](evaluation.md).
   and searches then get `503` until the heap recovers. In a probe, that
   took over a minute.
 - **A restart of OpenSearch alone gives `503` for a time.**
-  ML Commons loads the embedding model again by itself, in about 15 to
-  20 s. Until then, searches, uploads and `/health` answer `503`. After a
+  OpenSearch starts again, and then ML Commons loads the embedding model
+  again by itself. Until the load ends, searches, uploads and `/health`
+  answer `503`. In a test, this took about 40 s in all. The
+  model load was about 17 s of that time. After a
   stop and a start (`make down`, `make up`), the API waits for the
   embedding model ([health](operations.md#health)).
 - **A request can wait about 10 s after OpenSearch stops.** In that time,
