@@ -111,9 +111,12 @@ you're resuming and why before starting.
 ## Lanes
 
 Run up to two tickets at once when their `Blocked by` tickets are done and
-they share no modules. Each lane's agents work in their own git worktree
-(`isolation: "worktree"`), branched from the current base, and go through
-stages 2–7 on their own.
+they share no modules. Each lane's agents work in their own git worktree,
+branched from the current base, and go through stages 2–7 on their own.
+Create the worktree yourself with `git worktree add F:/Nevis-lanes/<lane>
+-b ticket/<number>-<slug> <base>` and give agents its path; the Agent
+tool's `isolation: "worktree"` refuses this repo (`f:` vs `F:`). Commit
+in the worktree with `git -C`; remove it after the merge.
 
 - Unit and component tests and lint run freely in each lane.
 - Anything using Docker stacks (`make test-integration`, `make up`, live
