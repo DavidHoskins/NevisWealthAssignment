@@ -4,7 +4,7 @@ title: "Accuracy Review on a Fresh Stack"
 date: "2026-12-08T23:59:00+00:00"
 author: DavidHoskins
 type: task
-status: todo
+status: done
 priority: high
 parent: "0060"
 tags: [documentation, review, validation, ste]
@@ -13,7 +13,7 @@ tags: [documentation, review, validation, ste]
 # 0066: Accuracy Review on a Fresh Stack
 
 **Type**: Task
-**Status**: Todo
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -103,16 +103,16 @@ behaviour.
 
 ## Acceptance Criteria
 
-- [ ] The claim table covers each document in scope; no claim is left
+- [x] The claim table covers each document in scope; no claim is left
       without a result.
-- [ ] Every command in `QUICKSTART.md`, `README.md`, `docs/api.md` and
+- [x] Every command in `QUICKSTART.md`, `README.md`, `docs/api.md` and
       `docs/examples.md` was run on the fresh stack; command, output and
       `(exit N)` are in the validation record.
-- [ ] Every shown output matches the recorded run (IDs and times aside).
-- [ ] The link check: 0 broken. The STE check: no blocking finding
+- [x] Every shown output matches the recorded run (IDs and times aside).
+- [x] The link check: 0 broken. The STE check: no blocking finding
       outside the listed exceptions. `wc -l` limits hold.
-- [ ] `make check` and `make test-integration` pass.
-- [ ] The dev stack is left running and seeded, as the user had it.
+- [x] `make check` and `make test-integration` pass.
+- [x] The dev stack is left running and seeded, as the user had it.
 
 ## Open Questions
 
