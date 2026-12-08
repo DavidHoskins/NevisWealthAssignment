@@ -4,7 +4,7 @@ title: "System Explainer Up to Date After 0052-0059"
 date: "2026-12-08T23:59:00+00:00"
 author: DavidHoskins
 type: task
-status: todo
+status: done
 priority: medium
 parent: "0060"
 tags: [documentation, explainer, ste]
@@ -13,7 +13,7 @@ tags: [documentation, explainer, ste]
 # 0065: System Explainer Up to Date After 0052-0059
 
 **Type**: Task
-**Status**: Todo
+**Status**: Done
 **Priority**: Medium
 **Author**: DavidHoskins
 
@@ -75,13 +75,13 @@ The explainer describes the code at `63a7846`. Epic 0051 left it open
 
 ## Acceptance Criteria
 
-- [ ] A grep for the stale text (`40\s*minutes`, `32 minutes`, `11434`
+- [x] A grep for the stale text (`40\s*minutes`, `32 minutes`, `11434`
       as published, `63a7846`, the `meta/evaluation/0047` default) finds
       none, apart from section 12's history.
-- [ ] A reference check script: every `path:line` and `path:a-b` is in
+- [x] A reference check script: every `path:line` and `path:a-b` is in
       range (output in the validation record).
-- [ ] The STE check on the changed sections has no blocking finding.
-- [ ] `make check` passes.
+- [x] The STE check on the changed sections has no blocking finding.
+- [x] `make check` passes.
 
 ## Open Questions
 

@@ -2,7 +2,7 @@
 date: "2026-12-08"
 type: plan
 ticket: "0065"
-status: approved
+status: complete
 ---
 
 # 0065: System Explainer Up to Date After 0052-0059 (lean plan)
