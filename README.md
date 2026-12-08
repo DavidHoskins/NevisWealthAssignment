@@ -89,8 +89,8 @@ takes a few minutes, including a ~1 GB model download.
 
 It returns John Doe ([all four example searches](docs/examples.md)). Or open
 http://127.0.0.1:8000/docs, press **Authorize** and paste the key. `make down`
-stops the stack and keeps the data; after a later `make up`, searches can return
-`503` for about 30 s ([why](docs/operations.md#health)). Without make, the key
+stops the stack and keeps the data; a later `make up` also waits until the
+embedding model is redeployed ([how](docs/operations.md#health)). Without make, the key
 is `replace-with-a-random-key`, for local use only (else `make env`):
 
     cp .env.example .env && docker compose up -d --wait

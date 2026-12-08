@@ -75,14 +75,15 @@ Ubuntu (including WSL Ubuntu) sets 1048576; check it with
 
 ## Health
 
-OpenSearch is up when the cluster is `yellow` or `green` and the embedding
-model is `DEPLOYED`; Ollama when it lists `SUMMARY_MODEL`. When either is
-down, `/health` returns `503` with the detail `A dependency is down`. After
-a restart on existing data (`make down`, then `make up`), the model's stored
-state still reads `DEPLOYED` until ML Commons starts redeploying it, so the
-startup check and `/health` can read up first. Searches and uploads, which
-need the model, then return `503` for about 30 s, and `/health` reads `503`
-until the redeploy ends. Retry after it.
+OpenSearch is up when the cluster is `yellow` or `green` and a node reports
+the embedding model `DEPLOYED` in the ML Commons profile API
+(`GET /_plugins/_ml/profile/models/<id>`); Ollama when it lists
+`SUMMARY_MODEL`. When either is down, `/health` returns `503` with the
+detail `A dependency is down`. The model's stored record isn't used: after a
+restart on existing data (`make down`, then `make up`) it still reads
+`DEPLOYED` while ML Commons redeploys the model, and searches and uploads,
+which need the model, would fail. The startup check and `/health` wait for
+the redeploy instead, so once `make up` returns, they work.
 
 `GET /health` checks both dependencies at the same time, each within
 `HEALTH_CHECK_TIMEOUT_SECONDS` (default 5; keep it under the compose
@@ -98,8 +99,8 @@ The api's compose health check calls `/health` every 5 s, so `make ps`
 shows the api `healthy` once its startup check has passed and both
 dependencies are up. A `200` from `/health` logs its `Request handled` line
 at `DEBUG`, so `make logs` shows only the failing checks. The check allows
-the api 40 minutes to start (`start_period`): the worst case of the
-default timeouts, 32 minutes (`OPENSEARCH_STARTUP_TIMEOUT_SECONDS`, three
+the api 45 minutes to start (`start_period`): the worst case of the
+default timeouts, 37 minutes (`OPENSEARCH_STARTUP_TIMEOUT_SECONDS`, four
 waits of `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` and
 `SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`), plus margin for the requests
 between the waits (each bounded by `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`)
@@ -137,14 +138,16 @@ Before it serves, the api checks the services it depends on, in order:
    start; `make logs` shows each task). It confirms the model is the
    configured version by `EMBEDDING_MODEL_CONTENT_HASH`. It stops on a
    failed task, a timeout (`EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS` for
-   each register or deploy task, and for each wait for the model to
-   settle, including after its own deploy task, so a first start can take
-   several multiples of it), a model in another state (such as
-   `DEPLOY_FAILED`), a wrong hash or format, or two models with the name.
+   each register or deploy task, for each wait for the model to settle,
+   including after its own deploy task, and for the wait below, so a first
+   start can take several multiples of it), a model in another state (such
+   as `DEPLOY_FAILED`), a wrong hash or format, or two models with the name.
    The errors for two models and for another state give the fix; a failed
-   task or a timeout reports what failed. After an OpenSearch restart, ML Commons
-   redeploys the model by itself; the api can start before that ends (see
-   [Health](#health)).
+   task or a timeout reports what failed. Last, it waits until a node
+   reports the model `DEPLOYED` in the profile API (see [Health](#health)).
+   After an OpenSearch restart, ML Commons redeploys the model by itself;
+   the api waits for that rather than deploying it again, and stops with
+   the redeploy steps if it doesn't happen in time.
 4. It creates the ingest pipeline `documents-ingest` (chunks of 150
    words with 20% overlap, each embedded) if it's missing, with the
    embedding model's ID filled in.

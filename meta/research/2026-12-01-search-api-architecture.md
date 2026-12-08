@@ -174,7 +174,7 @@ unexpected state stops startup with a clear error (exit non-zero).
 |---|---|---|---|---|
 | 1 | OpenSearch reachable (in deployment, planned, not built: over TLS verified against our CA, with the app user), cluster `yellow`+ | bounded retry with backoff, then fail | continue | never becomes healthy; TLS or authentication failure (fails immediately, no retry) |
 | 2 | Cluster settings: ML Commons `only_run_on_ml_node=false`; `action.auto_create_index` denying our names (`-<alias>*` for each mapping file, then `+*`) | set it | leave it as-is when it has the expected value | auto-create: an older list in the app's own form (only `-<name>*` entries, then `+*`) is rewritten to the expected list in the same scope, logging both, if its deny entries are a subset of the expected ones; one that denies a name the build has no mapping for (a newer build wrote it): fail; any other value of either setting (transient or persistent): fail; the app doesn't overwrite it; the error gives the value to set |
-| 3 | Embedding model, looked up by exact name. It must be `TORCH_SCRIPT` with `model_content_hash_value` equal to `EMBEDDING_MODEL_CONTENT_HASH` (the hash in the pretrained model's `config.json` for `EMBEDDING_MODEL_VERSION`), since ML Commons' `model_version` is its own counter | register (name, version, `TORCH_SCRIPT`), confirm the hash, deploy, polling each task, then wait until the model reads `DEPLOYED` (changed in 0019: the deploy task can read `COMPLETED` while the model still reads `DEPLOYING`) | `DEPLOYED` → use it; `REGISTERED` or `UNDEPLOYED` → deploy; `REGISTERING` or `DEPLOYING` (ML Commons redeploys by itself after a restart) → wait until it settles | register/deploy task `FAILED`, or a timeout; another hash or format; any other state; a model left in another state (such as `DEPLOY_FAILED`) once its deploy task has completed, with the redeploy and removal steps in the error; more than one model with the name |
+| 3 | Embedding model, looked up by exact name. It must be `TORCH_SCRIPT` with `model_content_hash_value` equal to `EMBEDDING_MODEL_CONTENT_HASH` (the hash in the pretrained model's `config.json` for `EMBEDDING_MODEL_VERSION`), since ML Commons' `model_version` is its own counter | register (name, version, `TORCH_SCRIPT`), confirm the hash, deploy, polling each task, then wait until the model reads `DEPLOYED` (changed in 0019: the deploy task can read `COMPLETED` while the model still reads `DEPLOYING`); on every path, last, wait until a node reports the model `DEPLOYED` in the ML Commons profile API (`GET /_plugins/_ml/profile/models/<id>`, 0059), since after a restart the stored state reads `DEPLOYED` before the model is loaded | `DEPLOYED` → use it once a node has it loaded (ML Commons redeploys by itself after a restart; the step waits for that and doesn't deploy); `REGISTERED` or `UNDEPLOYED` → deploy; `REGISTERING` or `DEPLOYING` → wait until it settles | register/deploy task `FAILED`, or a timeout (including no node loading the model in time, with the redeploy steps in the error); another hash or format; any other state; a model left in another state (such as `DEPLOY_FAILED`) once its deploy task has completed, with the redeploy and removal steps in the error; more than one model with the name |
 | 4 | Ingest pipeline `documents-ingest` | create, with the deployed model ID filled in | check the version and the model ID; leave it untouched | another version, or another model ID (the model was registered again): fail; the error gives the DELETE that lets the next start recreate it |
 | 5 | Search pipeline `documents-hybrid` | create, with the deployed model ID filled in | check the version and the model ID; leave it untouched | another version, or another model ID (the model was registered again): fail; the error gives the DELETE that lets the next start recreate it |
 | 6 | Indices `client-emails-v1`, `clients-v1`, `documents-v2` and their aliases `clients`, `documents`, `client-emails` | create the index from its versioned mapping, with its alias in the same request | check that the alias points at exactly the expected index and `_meta.schema_version` matches; leave both untouched | the alias on another index (or on more than one), another schema version, or the index without its alias: fail; no migrations yet, so `make clean` in development |
@@ -1030,9 +1030,11 @@ All business endpoints require `X-API-Key` (section 8.4). A request body over
   adds example requests and responses. `/health` is tagged `operations` in
   Swagger, separate from the business endpoints.
 - **Field names:** snake_case, as in the brief's spec.
-- **`/health`:** checks that OpenSearch is reachable (cluster health and the
-  embedding model `DEPLOYED`) and that Ollama is reachable with the summary
-  model present. The two checks run at the same time, each bounded by
+- **`/health`:** checks that OpenSearch is reachable (cluster health, and a
+  node reporting the embedding model `DEPLOYED` in the ML Commons profile
+  API; the model's stored state isn't used, since after a restart it reads
+  `DEPLOYED` before the model is loaded, 0059) and that Ollama is reachable
+  with the summary model present. The two checks run at the same time, each bounded by
   `HEALTH_CHECK_TIMEOUT_SECONDS`, so a hung dependency reads as down and
   `/health` answers within about that timeout. Any failure, timeout or
   other state reads as down; the reason is logged at `WARNING` (`Dependency
@@ -1857,7 +1859,7 @@ a real deployment; the network layout makes that a two-line change.
 ### 8.3 Health and observability
 
 - **Compose health checks:**
-  - `opensearch`: `_cluster/health` (in deployment: over HTTPS with credentials and our CA)
+  - `opensearch`: `_cluster/health` (in deployment, planned, not built: over HTTPS with credentials and our CA, 8.5)
   - `ollama`: `ollama list` (the image may not include curl)
   - `api`: `GET /health`, using a tiny Python check (the slim image has no
     curl): `urllib.request.urlopen`, which raises on a `503` or a refused
@@ -1865,13 +1867,13 @@ a real deployment; the network layout makes that a two-line change.
     startup check passing (`start_interval` would need Docker Engine 25);
     timeout 30 s, well above `HEALTH_CHECK_TIMEOUT_SECONDS`; 3 retries, so
     the api reads unhealthy after about 15 s of failures; `start_period`
-    40 minutes, so failures don't count while a first start registers the
+    45 minutes, so failures don't count while a first start registers the
     embedding model and pulls the summary model. That covers the worst case
     of the default timeouts: 120 s for cluster health
-    (`OPENSEARCH_STARTUP_TIMEOUT_SECONDS`), up to three 300 s waits for the
+    (`OPENSEARCH_STARTUP_TIMEOUT_SECONDS`), up to four 300 s waits for the
     embedding model (`EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS`: register task,
-    deploy task and settle), and the 900 s pull
-    (`SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`), 32 minutes in all, plus margin
+    deploy task, settle, and loaded on a node), and the 900 s pull
+    (`SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`), 37 minutes in all, plus margin
     for the requests between the waits (each bounded by
     `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`) and the api's own start. `opensearch`
     and `ollama` are healthy before the api starts, so their waits don't
@@ -2117,16 +2119,21 @@ test-deploy-smoke` passing before deployment.
   `meta/notes/2026-12-08-0045-uses-expansion-probe.md`,
   `meta/notes/2026-12-08-0047-evaluation.md` and
   `meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md`.
-- For a few seconds after OpenSearch restarts, ML Commons reports the model
-  `DEPLOYED` before it redeploys it; the startup check accepts it,
-  `/health` can report up, and an embedding request in that window fails
-  with `503`. `make up` can return healthy in that window, and `/health`
-  then answers `503` (reason `NotReady: embedding model DEPLOYING`) for a
-  few seconds while the model is redeployed. Measured in 0032: document
-  creates failed for about 17 s after OpenSearch first answered (`500`,
-  then `400` "Model not ready yet" with the model reading `DEPLOYED` for 9
-  s, then `DEPLOYING`); nothing was stored. Notes in
-  `meta/notes/2026-12-08-0032-opensearch-write-path-behaviour.md`.
+- After OpenSearch restarts on existing data, ML Commons redeploys the
+  embedding model by itself, about 15–20 s here, and embedding requests
+  fail until it ends (`400` "Model not ready yet", answered `503`). The
+  model's stored state reads `DEPLOYED` for the first seconds of that
+  window. Since 0059 the startup check and `/health` read the live state
+  from the profile API instead, so after `make down` and `make up` the api
+  doesn't serve until a node has the model loaded, and `make up` returns
+  once searches work. If OpenSearch restarts under a running api, searches
+  and uploads still answer `503` during the redeploy, and `/health` reads
+  `503` with them. Measured in 0032, before the fix: document creates
+  failed for about 17 s after OpenSearch first answered; nothing was
+  stored. Notes in
+  `meta/notes/2026-12-08-0032-opensearch-write-path-behaviour.md`; 0059's
+  restart timelines are in
+  `meta/validations/2026-12-08-0059-health-uses-live-model-state.md`.
 - A document save that times out (`OPENSEARCH_REQUEST_TIMEOUT_SECONDS`) is
   answered `503`, but OpenSearch may still store the document; a retried
   upload can then store it twice (3.2). A client save that times out keeps

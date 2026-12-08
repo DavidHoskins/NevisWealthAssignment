@@ -2,6 +2,7 @@ import logging
 from typing import Any
 
 from app.bootstrap.context import StartupContext
+from app.bootstrap.opensearch import DEPLOYED, live_model_state
 from app.bootstrap.runner import NotReady, StartupCheckError, poll_until, request
 from app.config import Settings
 
@@ -61,6 +62,7 @@ async def ensure_embedding_model(context: StartupContext) -> None:
             f"Embedding model {model_id} is {state}; expected DEPLOYED, REGISTERED or "
             f"UNDEPLOYED. {redeploy_steps(model_id)}"
         )
+    await wait_until_loaded(context, model_id)
     context.embedding_model_id = model_id
     logger.info("Embedding model %s is deployed", model_id)
 
@@ -104,6 +106,24 @@ async def wait_for_model(context: StartupContext, model_id: str) -> dict[str, An
         within=context.settings.embedding_model_deploy_timeout_seconds,
         level=logging.INFO,
     )
+
+
+async def wait_until_loaded(context: StartupContext, model_id: str) -> None:
+    async def loaded() -> None:
+        state = await live_model_state(context.opensearch, model_id)
+        if state != DEPLOYED:
+            raise NotReady(f"model {state}")
+
+    try:
+        await poll_until(
+            loaded,
+            subject=f"Embedding model {model_id}",
+            goal="load on a node",
+            within=context.settings.embedding_model_deploy_timeout_seconds,
+            level=logging.INFO,
+        )
+    except StartupCheckError as error:
+        raise StartupCheckError(f"{error}. {redeploy_steps(model_id)}") from error
 
 
 async def wait_for_task(context: StartupContext, task_id: str) -> dict[str, Any]:

@@ -108,6 +108,17 @@ async def test_a_hung_dependency_reads_as_down_within_the_timeout(
     }
 
 
+async def test_health_is_down_while_no_node_has_the_model_loaded(
+    client: httpx.AsyncClient, cluster: FakeCluster
+) -> None:
+    cluster.ml.profile_script = Script([{}])
+
+    response = await client.get("/health")
+
+    assert response.status_code == 503
+    assert response.json()["dependencies"] == {"opensearch": "down", "ollama": "up"}
+
+
 @pytest.mark.parametrize("headers", [{}, {"X-API-Key": "wrong-key"}], ids=["no-key", "wrong-key"])
 async def test_health_needs_no_key(client: httpx.AsyncClient, headers: dict[str, str]) -> None:
     response = await client.get("/health", headers=headers)

@@ -5,7 +5,7 @@ from typing import Literal
 
 from app.bootstrap.context import StartupContext
 from app.bootstrap.ollama import TAGS_PATH, is_listed, listed_names
-from app.bootstrap.opensearch import READY_STATUSES
+from app.bootstrap.opensearch import DEPLOYED, READY_STATUSES, live_model_state
 from app.bootstrap.runner import NotReady
 
 DependencyStatus = Literal["up", "down"]
@@ -19,9 +19,9 @@ async def check_opensearch(context: StartupContext) -> None:
     status = (await context.opensearch.cluster.health())["status"]
     if status not in READY_STATUSES:
         raise NotReady(f"cluster status {status}")
-    model = await context.opensearch.plugins.ml.get_model(model_id=context.embedding_model_id)
-    if model.get("model_state") != "DEPLOYED":
-        raise NotReady(f"embedding model {model.get('model_state')}")
+    state = await live_model_state(context.opensearch, context.embedding_model_id)
+    if state != DEPLOYED:
+        raise NotReady(f"embedding model {state}")
 
 
 async def check_ollama(context: StartupContext) -> None:

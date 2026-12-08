@@ -17,6 +17,7 @@ from tests.fakes import (
     FakeClusterFactory,
     FakeOllama,
     Script,
+    profile,
     tags,
 )
 
@@ -64,9 +65,9 @@ def failing(method: str, error: Exception) -> Change:
     return change
 
 
-def model_state(state: object) -> Change:
+def live_state(reply: object) -> Change:
     def change(cluster: FakeCluster, ollama: FakeOllama, context: StartupContext) -> None:
-        cluster.ml.model_script = Script([state])
+        cluster.ml.profile_script = Script([reply])
 
     return change
 
@@ -125,12 +126,13 @@ async def test_yellow_is_up(context: StartupContext, cluster: FakeCluster) -> No
             failing("cluster.health", TransportError(500, "internal_server_error", {})),
             id="http-500",
         ),
-        pytest.param(model_state("DEPLOYING"), id="deploying"),
-        pytest.param(model_state("UNDEPLOYED"), id="undeployed"),
-        pytest.param(model_state("DEPLOY_FAILED"), id="deploy-failed"),
+        pytest.param(live_state({}), id="not-loaded"),
+        pytest.param(live_state("DEPLOYING"), id="deploying"),
+        pytest.param(live_state("DEPLOY_FAILED"), id="deploy-failed"),
+        pytest.param(live_state(profile({"another-model": "DEPLOYED"})), id="another-model"),
         pytest.param(
-            failing("plugins.ml.get_model", NotFoundError(404, "not_found", {})),
-            id="model-not-found",
+            failing("plugins.ml.get_profile_models", NotFoundError(404, "not_found", {})),
+            id="profile-error",
         ),
         pytest.param(no_model_id, id="no-model-id"),
     ],
@@ -141,6 +143,36 @@ async def test_opensearch_is_down_when(
     change(cluster, ollama, context)
 
     assert await check_dependencies(context) == OPENSEARCH_DOWN
+
+
+async def test_one_node_with_the_model_deployed_is_up(
+    context: StartupContext, cluster: FakeCluster
+) -> None:
+    cluster.ml.profile_script = Script(
+        [profile({DEPLOYED_MODEL_ID: "DEPLOYING"}, {DEPLOYED_MODEL_ID: "DEPLOYED"})]
+    )
+
+    assert await check_dependencies(context) == UP
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [{}, {"nodes": {"node-1": {"models": {DEPLOYED_MODEL_ID: {"worker_nodes": ["node-1"]}}}}}],
+    ids=["empty", "no-state"],
+)
+async def test_a_model_on_no_node_is_logged_as_not_loaded(
+    context: StartupContext,
+    cluster: FakeCluster,
+    caplog: pytest.LogCaptureFixture,
+    reply: dict[str, object],
+) -> None:
+    cluster.ml.profile_script = Script([reply])
+
+    with caplog.at_level(logging.WARNING, logger=HEALTH_LOGGER):
+        assert await check_dependencies(context) == OPENSEARCH_DOWN
+
+    [record] = warnings(caplog)
+    assert vars(record)["reason"] == "NotReady: embedding model not loaded on any node"
 
 
 @pytest.mark.parametrize(
@@ -174,7 +206,7 @@ async def test_an_untagged_summary_model_matches_latest(
     ("change", "expected"),
     [
         pytest.param(cluster_status(HANG), OPENSEARCH_DOWN, id="cluster-health"),
-        pytest.param(model_state(HANG), OPENSEARCH_DOWN, id="get-model"),
+        pytest.param(live_state(HANG), OPENSEARCH_DOWN, id="profile"),
         pytest.param(ollama_error(HANG), OLLAMA_DOWN, id="ollama-tags"),
     ],
 )
