@@ -365,6 +365,40 @@ $ git diff --stat master -- README.md
 (exit 0)
 ```
 
+## Review fix round 1 (after the edits above)
+
+The review's one major finding (no example search response in the README)
+put one search back, with facts moved to `docs/` to stay within 250 lines
+(see the review). The same checks, re-run:
+
+```
+$ wc -l README.md docs/*.md
+  250 README.md
+  155 docs/configuration.md
+   26 docs/development.md
+   36 docs/evaluation.md
+   67 docs/examples.md
+  258 docs/operations.md
+  792 total
+(exit 0)
+$ grep -noE '(ADR-)?\b00[0-9]{2}\b|meta/(notes|validations|tickets|plans)' README.md | grep -v ':ADR-'
+(exit 1)
+$ grep -nE '\b00[0-9]{2}\b|meta/(notes|validations|tickets|plans)' docs/*.md
+docs/evaluation.md:10:`meta/evaluation/0047/minilm-uses-<true|false>-run<RUN>/` (set
+docs/evaluation.md:17:[the evaluation note](../meta/notes/2026-12-08-0047-evaluation.md).
+docs/evaluation.md:36:[the per-phrase uses chunks note](../meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md).
+(exit 0)
+$ link check over README.md and docs/*.md
+links checked: 48, broken: 0
+(exit 0)
+$ old README headings (36bdc6f) found as headings in README.md or docs/*.md
+found: all 17 (as above)
+$ make check
+================ 1249 passed, 81 deselected in 71.11s (0:01:11) ================
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+(exit 0)
+```
+
 ## Where each old section went
 
 | Old section | Now |
@@ -379,10 +413,10 @@ $ git diff --stat master -- README.md
 | Documents | README (trimmed); the log fields and `Document not saved` in `docs/operations.md#logs` |
 | Errors | README (table); the `413` status line, ordering, no-echo rule, `/docs` coverage in `docs/operations.md#errors-in-detail`; the logging paragraphs in `docs/operations.md#logs` |
 | Search | README, with the 0055 review's wording points; the DEBUG log lines in `docs/operations.md#logs` |
-| Example queries | `docs/examples.md`, unchanged except: the validation link and ticket number removed, "content chunk" now "title-and-content chunk", links back to the README; README keeps a short summary |
-| Health | README (short); timeouts and the compose check in `docs/operations.md#health`; `Dependency down` in `docs/operations.md#logs` |
+| Example queries | `docs/examples.md`, unchanged except: the validation link and ticket number removed, "content chunk" now "title-and-content chunk", links back to the README; README keeps the `utility bill` request and response and a one-line summary of the others |
+| Health | README (short, the 200/503 bodies); the up rules, the restart caveat, timeouts and the compose check in `docs/operations.md#health`; `Dependency down` in `docs/operations.md#logs` |
 | Startup check | `docs/operations.md#startup-check` |
-| Known limitations | README, shortened |
+| Known limitations | README, shortened; the aiohttp `_retry_connection` note in `docs/development.md#dependency-upgrades` |
 | Future work | README, shortened |
 | Agent workflow | `docs/development.md#agent-workflow` |
 

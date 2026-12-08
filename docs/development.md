@@ -18,3 +18,9 @@ summary and merge, stopping for approval only at a step's tickets, each
 plan, design-changing decisions and the merge. Its outputs (tickets, plans,
 validation records, reviews and PR documents) go under `meta/`. The skill
 is in [`.claude/skills/orchestrate/SKILL.md`](../.claude/skills/orchestrate/SKILL.md).
+
+## Dependency upgrades
+
+aiohttp's resending on a dropped connection is turned off through the
+private `ClientSession._retry_connection`; a test fails if an upgrade
+undoes it.

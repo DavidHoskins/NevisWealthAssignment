@@ -74,6 +74,12 @@ Ubuntu (including WSL Ubuntu) sets 1048576; check it with
 
 ## Health
 
+OpenSearch is up when the cluster is `yellow` or `green` and the embedding
+model is `DEPLOYED`; Ollama when it lists `SUMMARY_MODEL`. When either is
+down, `/health` returns `503` with the detail `A dependency is down`. Just
+after an OpenSearch restart, `/health` can read up, then `503` for a few
+seconds while ML Commons redeploys the model.
+
 `GET /health` checks both dependencies at the same time, each within
 `HEALTH_CHECK_TIMEOUT_SECONDS` (default 5; keep it under the compose
 check's 30 s timeout). Anything but up, an error, a timeout or another

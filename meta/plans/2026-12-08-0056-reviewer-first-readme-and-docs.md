@@ -2,7 +2,7 @@
 date: "2026-12-08"
 type: plan
 ticket: "0056"
-status: approved
+status: complete
 ---
 
 # 0056: Reviewer-First README and `docs/` (lean plan)

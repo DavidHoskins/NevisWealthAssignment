@@ -175,10 +175,20 @@ document, selected by `type`; documents come without `content`.
 
 ### Example queries
 
-On three clients and four documents ([responses](docs/examples.md)):
-`NevisWealth` finds John Doe by his email's domain; `address proof` finds
-Mary Smith by her description, and the bill only when its uses line names
-"proof of address"; `utility bill` finds Mary and, by meaning, the bill.
+    curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=utility%20bill'
+
+```json
+[{"type": "client", "client": {"id": "4fedc5ae-…", "first_name": "Mary", "last_name": "Smith",
+   "email": "mary.smith@example.com",
+   "description": "Sent a utility bill as proof of her new address", "social_links": []}},
+ {"type": "document", "document": {"id": "f374ce11-…", "client_id": "5f58162a-…",
+   "title": "Electricity bill, March 2026", "created_at": "2026-12-08T19:15:35.834817Z",
+   "summary": "Ms Anika Patel's electricity bill for March 2026 shows usage of 312 kWh …"}}]
+```
+
+Mary matches on her description's words, the bill by meaning (it never
+says "utility"); `NevisWealth` finds John Doe by his email's domain
+([all four searches, on three clients and four documents](docs/examples.md)).
 
 ## Errors
 
@@ -200,11 +210,9 @@ never echoing submitted values ([details](docs/operations.md#errors-in-detail)).
 
 ## Health
 
-`GET /health` needs no key. OpenSearch is up when the cluster is `yellow`
-or `green` and the embedding model is `DEPLOYED`; Ollama when it lists
-`SUMMARY_MODEL`. All up: `200` `{"status": "up", "dependencies":
-{"opensearch": "up", "ollama": "up"}}`. Any down: `503` problem+json,
-detail `A dependency is down`, same `dependencies` ([more](docs/operations.md#health)).
+`GET /health` needs no key. Both up: `200` `{"status": "up",
+"dependencies": {"opensearch": "up", "ollama": "up"}}`; any down: `503`
+problem+json, same `dependencies` ([when each is up](docs/operations.md#health)).
 
 ## Known limitations
 
@@ -212,8 +220,7 @@ detail `A dependency is down`, same `dependencies` ([more](docs/operations.md#he
   scores a utility bill lower for "address proof" (0.093) than for
   "NevisWealth" (0.226). The uses line finds the bill only when
   `qwen2.5:1.5b` names the use (about 0.95; otherwise usually under 0.35):
-  4 times in 10 in a first probe, 6 of 6 and 2 of 3 in two evaluations, not
-  in the example run.
+  4 times in 10 in a first probe, 6 of 6 and 2 of 3 in two evaluations.
 - **A wrongly generated use matches in full:** the gym membership, which
   shows no address, scores 1.0 for "proof of address". An uploader can
   steer the uses line and the summary by prompt injection; both are plain
@@ -225,10 +232,6 @@ detail `A dependency is down`, same `dependencies` ([more](docs/operations.md#he
   about 40% of it is folded into the last of at most 100 chunks and lost to
   meaning search (keywords still see it all).
 - **A save that timed out may still be stored;** a retry can store it twice.
-- **aiohttp:** resending on a dropped connection is off through the private
-  `ClientSession._retry_connection`; a test fails if an upgrade undoes it.
-- **Just after an OpenSearch restart** `/health` can read up, then `503`
-  for a few seconds while ML Commons redeploys the model.
 
 ## Future work
 
@@ -242,7 +245,6 @@ detail `A dependency is down`, same `dependencies` ([more](docs/operations.md#he
 
 ## More documentation
 
-[Configuration](docs/configuration.md) (variables, logging, redaction,
-limits) · [Operations](docs/operations.md) (`make`, the stack, startup
-check, logs) · [Evaluation](docs/evaluation.md) ·
-[Development](docs/development.md) · [Example queries](docs/examples.md)
+[Configuration](docs/configuration.md) (variables, logging, redaction, limits) ·
+[Operations](docs/operations.md) (`make`, tests, the stack, startup check, logs) ·
+[Evaluation](docs/evaluation.md) · [Development](docs/development.md) · [Example queries](docs/examples.md)

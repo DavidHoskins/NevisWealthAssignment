@@ -4,7 +4,7 @@ title: "Reviewer-First README and docs/"
 date: "2026-12-08T23:30:00+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0051"
 tags: [readme, documentation]
@@ -13,7 +13,7 @@ tags: [readme, documentation]
 # 0056: Reviewer-First README and `docs/`
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -68,16 +68,16 @@ and 7; minors on the startup check, evaluation and agent workflow.)
 
 ## Acceptance Criteria
 
-- [ ] `wc -l README.md` is between 200 and 250 (command).
-- [ ] `grep -nE '\b00[0-9]{2}\b|meta/(notes|validations|tickets|plans)'`
+- [x] `wc -l README.md` is between 200 and 250 (command).
+- [x] `grep -nE '\b00[0-9]{2}\b|meta/(notes|validations|tickets|plans)'`
       finds nothing in `README.md` and nothing but the evaluation note
       links in `docs/` (command).
-- [ ] Every relative link in `README.md` and `docs/` resolves to a file
+- [x] Every relative link in `README.md` and `docs/` resolves to a file
       or heading (command, a small link check in WSL).
-- [ ] Every section heading of the old README is in the new README or a
+- [x] Every section heading of the old README is in the new README or a
       `docs/` file, or listed as removed in the PR doc (command and
       read-through).
-- [ ] `make check` passes.
+- [x] `make check` passes.
 
 ## Open Questions
 
