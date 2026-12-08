@@ -421,8 +421,8 @@ states the new count and why.
 
 #### Automated Verification
 
-- [ ] `git status --porcelain app/` is empty at the end of the phase.
-- [ ] **Red run** (validation, Phase 1):
+- [x] `git status --porcelain app/` is empty at the end of the phase.
+- [x] **Red run** (validation, Phase 1):
   - `make test-unit` exits 2: the new file fails to collect
     (`ModuleNotFoundError: No module named 'app.schemas'`). Show the rest
     with `docker compose run --rm -T tools pytest -m unit
@@ -434,7 +434,7 @@ states the new count and why.
 
 #### Manual Verification
 
-- [ ] None.
+- [x] None.
 
 ---
 
@@ -499,14 +499,14 @@ Make Phase 1's tests pass, then bring the design up to date.
 
 #### Automated Verification
 
-- [ ] `make check` passes, coverage at least 90% (expected 100%).
-- [ ] Counts: unit 583, component 113, integration 43 (collection only).
-- [ ] The `grep` lists the design's new text.
-- [ ] `git status --porcelain` shows only this ticket's files.
+- [x] `make check` passes, coverage at least 90% (expected 100%).
+- [x] Counts: unit 583, component 113, integration 43 (collection only).
+- [x] The `grep` lists the design's new text.
+- [x] `git status --porcelain` shows only this ticket's files.
 
 #### Manual Verification
 
-- [ ] None. No route uses the models yet; 0040 checks them end to end.
+- [x] None. No route uses the models yet; 0040 checks them end to end.
 
 ---
 
