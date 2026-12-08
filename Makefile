@@ -6,7 +6,7 @@ SEED_COMPOSE := docker compose -f docker-compose.yml -f docker-compose.seed.yml
 DOCUMENT_USES_EXPANSION ?= true
 RUN ?= 1
 EVAL_LIMIT ?= 0
-EVAL_RESULTS ?= meta/evaluation/0047
+EVAL_RESULTS ?= meta/evaluation/local
 EVAL_OUT := $(EVAL_RESULTS)/minilm-uses-$(DOCUMENT_USES_EXPANSION)-run$(RUN)
 EVAL_ENV := DOCUMENT_USES_EXPANSION=$(DOCUMENT_USES_EXPANSION)
 
@@ -33,8 +33,8 @@ help:
 		'make test-integration  Integration tests against a separate stack; Ollama models are kept in nevis-test-ollama-models' \
 		'make check             lint, typecheck, unit and component tests, 90% coverage minimum' \
 		'make lock              Regenerate uv.lock after changing pyproject.toml' \
-		'make eval              One evaluation run (DOCUMENT_USES_EXPANSION, RUN) on a fresh nevis-eval stack' \
-		'make eval-report       Tables from every evaluation run in EVAL_RESULTS (meta/evaluation/0047)'
+		'make eval              One evaluation run (DOCUMENT_USES_EXPANSION, RUN) on a fresh nevis-eval stack, written to EVAL_RESULTS (meta/evaluation/local)' \
+		'make eval-report       Tables from every evaluation run in EVAL_RESULTS (meta/evaluation/local)'
 
 build:
 	docker compose build tools api
@@ -109,4 +109,7 @@ eval:
 		$(EVAL_COMPOSE) down -v; exit $$status
 
 eval-report:
+	@ls $(EVAL_RESULTS)/*/run.json >/dev/null 2>&1 || { \
+		echo "No evaluation runs in $(EVAL_RESULTS). Run make eval, or report on the recorded runs: make eval-report EVAL_RESULTS=meta/evaluation/0050"; \
+		exit 1; }
 	$(TOOLS) python -m scripts.evaluation.report $(EVAL_RESULTS)

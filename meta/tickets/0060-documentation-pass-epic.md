@@ -97,10 +97,12 @@ State on `master` (`3638357`), after epic 0051:
   explainer only where it is out of date; the design and the ADRs not
   rewritten, only fixed where the accuracy review finds a clear factual
   error. Reasons in "STE scope".
-- **Out of scope, for the user to decide:** the `make eval` default
-  `EVAL_RESULTS=meta/evaluation/0047` points at the runs before per-phrase
-  chunks, and a default run overwrites them. 0064 documents it. A
-  `Makefile` change is code; it needs its own ticket if wanted.
+- **Decided: the `make eval` default.** `EVAL_RESULTS` defaulted to
+  `meta/evaluation/0047`, which holds the runs before per-phrase chunks,
+  so a default run overwrote them. The user approved the fix, and 0064
+  makes it: the default is now `meta/evaluation/local`, which git ignores,
+  and `make eval-report` stops with a message when that folder has no
+  runs.
 - **Out of scope:** the Swagger text in `app/main.py` and the route
   `summary=` strings are not in STE. Changing them is a code change with
   tests.
@@ -114,8 +116,9 @@ State on `master` (`3638357`), after epic 0051:
 
 - Lean `/orchestrate` mode: short plans, one review round, blockers only,
   no simplify.
-- Documents only. No change to `app/`, `tests/`, `scripts/`, `data/`,
-  `Makefile` or the compose files.
+- Documents only. No change to `app/`, `tests/`, `scripts/`, `data/` or
+  the compose files. The one `Makefile` change is the `make eval` default
+  in 0064 (see Open Questions), with its `.gitignore` entry.
 - Tickets 0061-0065 do not use the dev stack. They take command outputs
   from the recorded validations (0057, 0059). Only 0066 runs the stack.
 - The dev stack can be reset (`make clean`) in 0066 once the user agrees.

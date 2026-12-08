@@ -4,7 +4,7 @@ title: "STE Pass and Open Review Comments on docs/"
 date: "2026-12-08T23:59:00+00:00"
 author: DavidHoskins
 type: task
-status: todo
+status: done
 priority: medium
 parent: "0060"
 tags: [documentation, ste, operations, configuration, evaluation]
@@ -13,7 +13,7 @@ tags: [documentation, ste, operations, configuration, evaluation]
 # 0064: STE Pass and Open Review Comments on `docs/`
 
 **Type**: Task
-**Status**: Todo
+**Status**: Done
 **Priority**: Medium
 **Author**: DavidHoskins
 
@@ -68,21 +68,35 @@ A rough baseline count finds, in these five files, about 32 sentences over
     `trade-offs-and-next-steps.md#known-limitations`; the uses-line rule
     stated as observed in the recorded runs, not as a general rule.
   - Development: the workflow paragraph matches the skill.
+- Added in build (user and orchestrator decision): the `make eval`
+  default. `EVAL_RESULTS` defaults to `meta/evaluation/local`, a folder
+  that git ignores and that holds no recorded runs. `make eval-report`
+  with no runs there says so and stops. `docs/evaluation.md` says that
+  the runs behind 0.56 are in `meta/evaluation/0050`, with the command to
+  report on them. Checked by commands before and after.
+- Added in build (0062 review): `docs/trade-offs-and-next-steps.md` says
+  "five larger models", but one of the five was the MiniLM baseline. It
+  becomes four larger models and the baseline.
 
 ## Acceptance Criteria
 
-- [ ] The STE check on the five files has no blocking finding; the
+- [x] The STE check on the five files has no blocking finding; the
       listed findings were read, and each kept one has a reason.
-- [ ] A fact map: each paragraph's facts before → after (validation
+- [x] A fact map: each paragraph's facts before → after (validation
       record), with the removed ones and why.
-- [ ] Each fixed comment has a source line (validation record or code).
-- [ ] The link check has 0 broken links (lane A's contract `pending`).
-- [ ] `make check` passes.
+- [x] Each fixed comment has a source line (validation record or code).
+- [x] The link check has 0 broken links (lane A's contract `pending`).
+- [x] `make check` passes.
+- [x] `make -n eval` writes under `meta/evaluation/local`; `make
+      eval-report` with no runs there prints a clear message;
+      `make eval-report EVAL_RESULTS=meta/evaluation/0050` prints the
+      tables (validation record).
 
 ## Open Questions
 
-- None. The `Makefile` default for `EVAL_RESULTS` is out of scope (epic
-  0060, open question).
+- None. The `Makefile` default for `EVAL_RESULTS`, out of scope in epic
+  0060, was added to this ticket in build by the user and the
+  orchestrator.
 
 ## Dependencies
 

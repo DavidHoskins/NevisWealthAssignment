@@ -1,13 +1,18 @@
 # Example queries
 
-Real responses from a fresh dev stack after `make clean`, `make up` and
-`make seed`, which loads `data/seed.json`: three clients and four
-documents. The clients are John Doe (`john.doe@neviswealth.com`), Anika
-Patel, and Mary Smith, whose description is "Sent a utility bill as proof
-of her new address". The documents are Anika's electricity bill with her
-name and address, a passport scan, a portfolio review and garden notes.
-The searches were run at the default 0.56 threshold. How search works is
-in the [README](../README.md#search).
+These are real responses from a fresh stack after `make clean`, `make up`
+and `make seed`. `make seed` loads `data/seed.json`: three clients and four
+documents. The clients are:
+
+- John Doe (`john.doe@neviswealth.com`);
+- Anika Patel;
+- Mary Smith, whose description is "Sent a utility bill as proof of her
+  new address".
+
+The documents are Anika's electricity bill with her name and address, a
+passport scan, a portfolio review and garden notes. The searches used the
+default threshold, 0.56. [Search](api.md#search) explains how search
+works.
 
     curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=NevisWealth'
 
@@ -19,7 +24,7 @@ in the [README](../README.md#search).
 ]
 ```
 
-The email is split into words, so `neviswealth` matches its domain.
+The API splits the email into words, so `neviswealth` matches its domain.
 
     curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=address%20proof'
 
@@ -34,15 +39,21 @@ The email is split into words, so `neviswealth` matches its domain.
 ]
 ```
 
-Mary matches on her description's words. The bill can only match by
-meaning, through a phrase of the LLM's uses line, so whether it is
-returned varies from upload to upload. Here it was: the model gave the
-bill "Proof of payment, proof of address, bill summary", and its best
-chunk reached a cosine of 0.948. When the line names no "proof of
-address", the bill isn't returned: in an earlier run the line was "Record
-of electricity usage, billing details, payment method", and the closest
-phrase reached 0.277. See
-[Known limitations](../README.md#known-limitations).
+Mary matches on the words of her description. The bill can match only
+through semantic search, on a phrase of its uses line. The summary model
+writes the uses line at each upload, so the result can change from upload
+to upload.
+
+- In this run, the uses line was "Proof of payment, proof of address,
+  bill summary". The best chunk of the bill had a similarity of 0.948, and
+  the bill was in the results.
+- In an earlier run, the uses line was "Record of electricity usage,
+  billing details, payment method". Its closest phrase had a similarity of
+  0.277, and the bill was not in the results.
+
+These are observations from two recorded runs, not a rule for all
+uploads. See
+[Known limitations](trade-offs-and-next-steps.md#known-limitations).
 
     curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=utility%20bill'
 
@@ -57,9 +68,10 @@ phrase reached 0.277. See
 ]
 ```
 
-Mary matches on her description's words. The bill matches by meaning: it
-never says "utility", so the keywords don't match, but its best chunk
-scores 0.572, just over the 0.56 threshold.
+Mary matches on the words of her description. The bill matches through
+semantic search. The bill does not contain the word "utility", so keyword
+search does not match it. But its best chunk has a similarity of 0.572,
+just over the 0.56 threshold.
 
     curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=holiday%20in%20Portugal'
 
@@ -67,5 +79,5 @@ scores 0.572, just over the 0.56 threshold.
 []
 ```
 
-No word matches and no document chunk reaches the 0.56 threshold (the
-closest, in the passport scan, scores 0.236).
+No word matches, and no document chunk reaches the 0.56 threshold. The
+closest chunk, in the passport scan, has a similarity of 0.236.

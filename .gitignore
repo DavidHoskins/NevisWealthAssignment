@@ -17,6 +17,7 @@ coverage.xml
 *.egg-info/
 /build/
 /dist/
+/meta/evaluation/local/
 
 .terraform/
 *.tfstate
