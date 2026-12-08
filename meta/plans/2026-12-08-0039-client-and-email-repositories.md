@@ -583,9 +583,9 @@ repositories on the `opensearch` fixture.
 
 #### Automated Verification
 
-- [ ] `git status --porcelain` shows no change under `app/` and none to
+- [x] `git status --porcelain` shows no change under `app/` and none to
   `tests/fakes.py` at the end of the phase.
-- [ ] **Red run** (validation, Phase 1):
+- [x] **Red run** (validation, Phase 1):
   - `make test-unit` exits non-zero: the new files fail to collect
     (`ModuleNotFoundError: No module named 'app.repositories'`, or the
     missing fake names). Show the rest with `docker compose run --rm -T
@@ -604,7 +604,7 @@ repositories on the `opensearch` fixture.
 
 #### Manual Verification
 
-- [ ] None.
+- [x] None.
 
 ---
 
@@ -639,15 +639,15 @@ Make Phase 1's tests pass.
 
 #### Automated Verification
 
-- [ ] `make check` passes, coverage at least 90% (expected 100%).
-- [ ] Counts: unit 714, component 114, integration 55. If the
+- [x] `make check` passes, coverage at least 90% (expected 100%).
+- [x] Counts: unit 714, component 114, integration 55. If the
   implementation splits or merges cases, the validation states the new
   counts and why.
-- [ ] **STACK:** `make test-integration` passes (55), recorded in full.
+- [x] **STACK:** `make test-integration` passes (55), recorded in full.
 
 #### Manual Verification
 
-- [ ] None. No route uses the repositories yet; 0040 checks them end to
+- [x] None. No route uses the repositories yet; 0040 checks them end to
   end.
 
 ---
@@ -714,13 +714,13 @@ Bring the design, and ticket 0040's note, in line with the repositories.
 
 #### Automated Verification
 
-- [ ] The `grep` lists the new text.
-- [ ] `make check` passes.
-- [ ] `git status --porcelain` shows only this ticket's files.
+- [x] The `grep` lists the new text.
+- [x] `make check` passes.
+- [x] `git status --porcelain` shows only this ticket's files.
 
 #### Manual Verification
 
-- [ ] None.
+- [x] None.
 
 ---
 

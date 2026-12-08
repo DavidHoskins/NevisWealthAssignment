@@ -90,8 +90,8 @@ router, so the `ApiKey` scheme appears in `/docs` with it (8.4).
 
 - The retry count and backoff are module constants, like the startup
   check's delays; each try is bounded by
-  `OPENSEARCH_REQUEST_TIMEOUT_SECONDS` (0035). Retrying a delete is safe:
-  it is idempotent.
+  `OPENSEARCH_REQUEST_TIMEOUT_SECONDS` (0035). Retrying `release` is safe:
+  it deletes the reservation only while it holds this client ID (0039).
 - Log the email under the `email` key so the redaction filter masks it
   (6.5); never format it into the message.
 - No `Location` header (5.7).

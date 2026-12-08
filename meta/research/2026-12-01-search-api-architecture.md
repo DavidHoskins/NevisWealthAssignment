@@ -416,6 +416,13 @@ Steps:
   leaves the first record unchanged; the same holds for `clients` and
   `documents`. Notes in
   `meta/notes/2026-12-08-0032-opensearch-write-path-behaviour.md`.
+- Written and read only through `EmailReservations`
+  (`app/repositories/emails.py`, 0039). `reserve` is a `_create` with no
+  refresh (its conflict check is real time); a taken key raises
+  `EmailTaken`. `release(key, client_id)` reads the reservation and deletes
+  it only while it holds that client ID (`if_seq_no`, `if_primary_term`),
+  so a retried release can't remove a reservation another request has made
+  since; a missing one isn't an error.
 
 ### 2.4 Ingest pipeline `documents-ingest` (v1)
 
@@ -492,7 +499,7 @@ the deployed model, startup fails (section 1.2).
    check-then-write race.
 4. **Save the client:** `clients/_create/{id}` with `refresh=wait_for`, so
    it's searchable as soon as the `201` is returned.
-5. **If step 4 fails:** delete the reservation (the compensating step) with
+5. **If step 4 fails:** release the reservation (2.3; the compensating step) with
    a bounded retry and backoff, then return `503`. If the delete still fails,
    log at **ERROR** with the email and client ID: the email stays blocked
    (later attempts get `409`) until someone removes the stray reservation
@@ -990,11 +997,14 @@ or client value: those go in `fields` under a name `LOG_REDACT_FIELDS`
 lists, or a credential name. Which error a
 failure becomes: every OpenSearch failure, a timeout and its `400`/`500`
 answers included, is `DependencyUnavailable` (1.3, 0032), except the
-reservation's `ConflictError` on `_create`, which is `Conflict` (`409`),
-not a `503` (3.1, 5.6). Ollama's are the three of 3.3 (0033), so
-`DependencyTimeout` and `DependencyFailed` are Ollama's alone. An error
-that needs its own path, such as a timed-out write whose outcome is
-unknown (0039), may subclass one of these and keep its status. A route declares the statuses it can
+reservation's `ConflictError` on `_create`, which the repository raises as
+`EmailTaken` and the service turns into `Conflict` (`409`), not a `503`
+(3.1, 5.6). A timed-out write (`reserve`, `save`, `release`'s delete)
+raises `WriteOutcomeUnknown`, a `DependencyUnavailable` (`503`), so a
+service can tell the write may have been applied (0039); a timed-out read
+is plain `DependencyUnavailable`, and so are a missing index's `404` and a
+`2xx` without what the call reads. Ollama's are the three of 3.3 (0033), so
+`DependencyTimeout` and `DependencyFailed` are Ollama's alone. A route declares the statuses it can
 return in `responses`, which `document_problems` documents as
 problem+json.
 
@@ -1089,7 +1099,7 @@ Rate limiting on creates would slow down anyone probing emails.
 │   ├── search/
 │   │   ├── queries.py          # pure functions that build the query dicts
 │   │   └── rrf.py              # pure merge function
-│   ├── repositories/           # all OpenSearch access: clients, documents, emails
+│   ├── repositories/           # all OpenSearch access, behind protocols: clients.py, emails.py (later documents.py); opensearch.py turns the library's errors into domain errors
 │   ├── summarizer/             # Summarizer protocol + OllamaSummarizer
 │   └── bootstrap/
 │       ├── context.py          # the startup context, kept on the app for request handlers and step 3's code
@@ -1126,7 +1136,10 @@ schemas
   parallel search and merge. They signal failures by raising the domain
   errors (5.4), never `HTTPException`.
 - **Repositories and the summariser** sit behind `typing.Protocol`
-  interfaces. Tests use in-memory fakes, and this is the boundary the future
+  interfaces. The repositories get the OpenSearch client from the startup
+  context through `get_clients` and `get_email_reservations` in
+  `app/api/dependencies.py`; tests use the in-memory fakes in
+  `tests/fakes.py`. This is the boundary the future
   Postgres-as-system-of-record split plugs into (ADR-0007).
 - **Query builders and RRF are pure functions** (no I/O), where most of the
   search logic lives, so they're thoroughly unit-testable.
