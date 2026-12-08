@@ -544,26 +544,29 @@ answering `500`. Tests:
 
 #### Automated Verification
 
-- [ ] `make lint` passes on the new tests, apart from ruff's `I001` on the
+- [x] `make lint` passes on the new tests, apart from ruff's `I001` on the
       imports of the missing `app.services.health` and
       `app.api.routes.health` (as in 0020 and 0025-0029).
-- [ ] `make typecheck` fails only on the missing modules, `get_startup` and
+- [x] `make typecheck` fails only on the missing modules, `get_startup` and
       `Settings.health_check_timeout_seconds`.
-- [ ] `make test-unit` stops at collection on `tests/unit/test_health.py`,
+- [x] `make test-unit` stops at collection on `tests/unit/test_health.py`,
       exit 2.
-- [ ] With `--continue-on-collection-errors` (`make test-unit
+- [x] With `--continue-on-collection-errors` (`make test-unit
       TOOLS='docker compose run --rm -e
       PYTEST_ADDOPTS=--continue-on-collection-errors tools'`, as in 0025,
       0028 and 0029): the same collection error; the new and changed tests
       in `test_config.py`, `test_main.py`, `test_errors.py` and
       `test_middleware.py` fail; every other unit test passes, which shows
-      the `fake_cluster` move kept them working.
-- [ ] `make test-component`, run the same way: `tests/component/test_health.py`
+      the `fake_cluster` move kept them working. (Two guard tests pass on
+      red, as they should; see the validation, "Against the plan".)
+- [x] `make test-component`, run the same way: `tests/component/test_health.py`
       stops at collection (it imports the route's models) or every test in
       it fails; `test_app.py::test_the_app_has_only_the_health_route`
       fails; every other component test passes.
-- [ ] `make test-integration`: `test_health.py` fails (`404`); every other
-      integration test passes.
+- [x] `make test-integration`: `test_health.py` fails (`404`); every other
+      integration test passes. (Collection errors stop the plain run; the
+      recipe was re-run with `--continue-on-collection-errors`; see the
+      validation.)
 
   Any other result is written up in the validation and fixed before
   Phase 2.
@@ -683,9 +686,9 @@ the stack, waiting until opensearch, ollama and the api are healthy`.
 
 #### Automated Verification
 
-- [ ] `make check` passes: lint, typecheck, unit and component tests, and
+- [x] `make check` passes: lint, typecheck, unit and component tests, and
       coverage at least 90% (expected 100%). (AC5)
-- [ ] `make test-integration` passes, `test_health.py` included. (AC3, AC5)
+- [x] `make test-integration` passes, `test_health.py` included. (AC3, AC5)
 
 ---
 
@@ -749,13 +752,20 @@ Each is run **before** (in Phase 1, with no change under `app/`, the
 
 #### Automated Verification
 
-- [ ] Each command above is recorded, before and after, with its output and
+- [x] Each command above is recorded, before and after, with its output and
       `(exit N)`, in
       `meta/validations/2026-12-07-0030-health-endpoint-and-api-health-check.md`,
       and gives the results stated. Any deviation is written up there and
-      pointed to from this box.
-- [ ] After command 5, Ollama is unpaused and the api is healthy again
-      (`make ps`).
+      pointed to from this box. Deviations, in the validation's Phase 3:
+      command 1 was narrowed to the `api` block (`config api` prints its
+      dependencies too) and given `-A10`; the first after run caught
+      OpenSearch's redeploy window (design 8.7) right after the WSL VM's
+      idle restart, so command 3 gave `503` with the model `DEPLOYING`, and
+      the run was repeated on the warm stack with the planned results.
+- [x] After command 5, Ollama is unpaused and the api is healthy again
+      (`make ps`). Ollama's own health check read `unhealthy` for a short
+      time after the unpause, before and after this change, and recovered
+      by itself; see the validation, "Ollama's own health check".
 
 #### Manual Verification
 

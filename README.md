@@ -14,7 +14,7 @@ and GNU make.
 | `make` / `make help` | List the targets |
 | `make build` | Build the `dev` and `runtime` images |
 | `make env` | Create `.env` with a random API key (never overwrites) |
-| `make up` | Create `.env` if it is missing (as `make env`), build the `api` image and start the stack, waiting until OpenSearch and Ollama are healthy (see [Startup check](#startup-check)) |
+| `make up` | Create `.env` if it is missing (as `make env`), build the `api` image and start the stack, waiting until OpenSearch, Ollama and the api are healthy; the api is healthy once its startup check has passed (see [Health](#health) and [Startup check](#startup-check)) |
 | `make down` | Stop the stack, keeping data |
 | `make clean` | Stop the stack and delete all data and models |
 | `make logs` | Follow the service logs |
@@ -53,7 +53,7 @@ The stack is three services:
 | `ollama` | http://127.0.0.1:11434 | Local LLM for document summaries |
 
     make up     # creates .env with a random API key if missing, builds the api image,
-                # starts the stack, waits for opensearch and ollama
+                # starts the stack, waits for opensearch, ollama and the api
     make ps     # status
     make logs   # follow the logs
     make down   # stop; data is kept
@@ -164,8 +164,8 @@ A line that can't be redacted is replaced by
 
 ## Authentication
 
-Business endpoints need the header `X-API-Key: <key>`. `/docs` and
-`/openapi.json` don't, and neither will `/health`.
+Business endpoints need the header `X-API-Key: <key>`. `/docs`,
+`/openapi.json` and `/health` don't.
 
 `API_KEYS` is a comma-separated list of keys, so a key can be rotated with
 an overlap. Each key is trimmed and must be visible ASCII characters (no
@@ -211,6 +211,7 @@ The status for each kind of error:
 | The body's `Content-Type` is missing or isn't `application/json` (or `application/*+json`) | `415` |
 | Valid JSON, or a request parameter, that fails validation | `422`, with `errors: [{"loc": [...], "msg": "..."}]` |
 | An unknown path; a wrong method | `404`; `405` with `Allow` |
+| A dependency is down (`/health`) | `503`, with `dependencies` (see [Health](#health)) |
 | An unexpected error | `500`, with a generic detail |
 
 `400` and `415` replace FastAPI's `422`, and `415` wins over `400`. The
@@ -228,6 +229,44 @@ header finds that line.
 `/docs` shows the `422` of each route that takes input, the `400` and
 `415` of each route with a JSON body, and the `401` of each business
 endpoint.
+
+## Health
+
+`GET /health` needs no key. It checks both dependencies at the same time,
+each within `HEALTH_CHECK_TIMEOUT_SECONDS` (default 5; keep it under the
+compose check's 30 s timeout):
+
+- OpenSearch is up when the cluster is `yellow` or `green` and the
+  embedding model is `DEPLOYED`.
+- Ollama is up when it lists `SUMMARY_MODEL`.
+
+Anything else, an error, a timeout or another state, is down. All up gives
+`200`:
+
+```json
+{"status": "up", "dependencies": {"opensearch": "up", "ollama": "up"}}
+```
+
+Any down gives `503` problem+json with the same `dependencies` member:
+
+```json
+{"type": "about:blank", "title": "Service Unavailable", "status": 503,
+ "detail": "A dependency is down",
+ "dependencies": {"opensearch": "up", "ollama": "down"}}
+```
+
+The body shows only up or down, never hosts, versions or errors. The
+reason a dependency is down is logged at `WARNING` as `Dependency down`,
+with `dependency` and `reason`.
+
+The api's compose health check calls `/health` every 5 s, so `make ps`
+shows the api `healthy` once its startup check has passed and both
+dependencies are up. A `200` from `/health` logs its `Request handled` line
+at `DEBUG`, so `make logs` shows only the failing checks.
+
+Known limitation: for a few seconds after OpenSearch restarts, the model
+reads `DEPLOYED` before ML Commons has redeployed it, so `/health` can
+report up then.
 
 ## Startup check
 
@@ -306,12 +345,13 @@ To change the embedding model, change `EMBEDDING_MODEL_NAME`,
 hash is in the model's `config.json` in the OpenSearch pretrained model
 list), then run `make clean`.
 
-`make up` waits for `opensearch` and `ollama` to be healthy, but the `api`
-has no health check yet, so it returns once the `api` container is running,
-before the check finishes. On first start, watch `make logs` for `Startup
-check passed`, which comes after the embedding model's deploy and the
-summary model's download, and don't run `make up` again until it appears:
-a restart while the embedding model is registering can register it twice.
+`make up` returns once the api is healthy, after the startup check. On a
+first start that includes the embedding model's deploy and the summary
+model's download, a few minutes. If `make up` is interrupted during a first
+start, the api keeps starting: wait for `make ps` to show it healthy, or
+for `Startup check passed` in `make logs`, before running `make up` again,
+since a restart while the embedding model is registering can register it
+twice.
 
 ## Agent workflow
 
