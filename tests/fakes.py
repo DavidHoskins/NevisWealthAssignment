@@ -296,10 +296,17 @@ def tags(*names: str) -> dict[str, Any]:
 
 
 class FakeSummarizer:
-    def __init__(self, summary: str = "A short summary of the document.") -> None:
+    def __init__(
+        self,
+        summary: str = "A short summary of the document.",
+        uses: str = "Record of the document's facts",
+    ) -> None:
         self.summary = summary
+        self.uses = uses
         self.error: BaseException | None = None
+        self.uses_error: BaseException | None = None
         self.calls: list[tuple[str, str]] = []
+        self.uses_calls: list[tuple[str, str]] = []
 
     async def summarise(self, title: str, content: str) -> str:
         self.calls.append((title, content))
@@ -307,22 +314,30 @@ class FakeSummarizer:
             raise self.error
         return self.summary
 
+    async def describe_uses(self, title: str, content: str) -> str:
+        self.uses_calls.append((title, content))
+        if self.uses_error is not None:
+            raise self.uses_error
+        return self.uses
+
 
 class FakeDocuments:
     def __init__(self) -> None:
         self.saved: dict[str, Document] = {}
+        self.uses: dict[str, str | None] = {}
         self.error: BaseException | None = None
         self.calls: list[Document] = []
         self.found: list[DocumentSummary] = []
         self.searches: list[tuple[str, int, float]] = []
 
-    async def save(self, document: Document) -> None:
+    async def save(self, document: Document, uses: str | None) -> None:
         self.calls.append(document)
         if self.error is not None:
             raise self.error
         if document.id in self.saved:
             raise DependencyUnavailable("opensearch", "The document save failed")
         self.saved[document.id] = document
+        self.uses[document.id] = uses
 
     async def search(self, q: str, size: int, min_similarity: float) -> list[DocumentSummary]:
         self.searches.append((q, size, min_similarity))

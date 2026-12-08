@@ -17,7 +17,7 @@ EACH_MAPPING = pytest.mark.parametrize(
 
 
 def test_the_documents_mapping_follows_the_design() -> None:
-    assert IndexMapping("documents", 1).template() == {
+    assert IndexMapping("documents", 2).template() == {
         "settings": {
             "index": {
                 "number_of_shards": 1,
@@ -30,13 +30,14 @@ def test_the_documents_mapping_follows_the_design() -> None:
         },
         "mappings": {
             "dynamic": "strict",
-            "_meta": {"schema_version": 1},
+            "_meta": {"schema_version": 2},
             "properties": {
                 "id": {"type": "keyword"},
                 "client_id": {"type": "keyword"},
                 "title": {"type": "text", "analyzer": "english"},
                 "content": {"type": "text", "analyzer": "english"},
                 "summary": {"type": "text", "index": False},
+                "uses": {"type": "text", "index": False},
                 "created_at": {"type": "date"},
                 "embedding_chunks": {"type": "text", "index": False},
                 "embedding_chunks_vector": {
@@ -161,7 +162,7 @@ def test_the_mappings_are_found_from_their_files() -> None:
     assert (
         IndexMapping("client-emails", 1),
         IndexMapping("clients", 1),
-        IndexMapping("documents", 1),
+        IndexMapping("documents", 2),
     ) == MAPPINGS
 
 
@@ -221,7 +222,7 @@ def test_the_definition_is_the_template_with_its_alias(mapping: IndexMapping) ->
 
 
 def test_the_documents_mapping_uses_the_pipelines_and_maps_their_fields() -> None:
-    template = IndexMapping("documents", 1).template()
+    template = IndexMapping("documents", 2).template()
     index_settings = template["settings"]["index"]
     properties = template["mappings"]["properties"]
     processors = INGEST_PIPELINE.template()["processors"]

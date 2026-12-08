@@ -156,6 +156,24 @@ async def test_the_content_cap_comes_from_the_app_s_settings(
     assert content["maxLength"] == 10
 
 
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_uses_expansion_follows_the_app_s_settings(
+    settings: Settings, client_id: str, clients: FakeClients, enabled: bool
+) -> None:
+    summarizer, documents = FakeSummarizer(SUMMARY), FakeDocuments()
+    app = create_app(settings.model_copy(update={"document_uses_expansion": enabled}))
+    app.dependency_overrides[get_clients] = lambda: clients
+    app.dependency_overrides[get_summarizer] = lambda: summarizer
+    app.dependency_overrides[get_documents] = lambda: documents
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as api:
+        response = await api.post(path(client_id), json=BODY, headers=KEY)
+
+    assert response.status_code == 201
+    assert summarizer.uses_calls == ([(TITLE, CONTENT)] if enabled else [])
+    assert documents.uses == {response.json()["id"]: summarizer.uses if enabled else None}
+
+
 @pytest.mark.parametrize(
     ("error", "status", "detail"),
     [

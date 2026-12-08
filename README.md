@@ -203,6 +203,12 @@ can't hold the largest body at the cap (`12 × (200 + cap) + 25` bytes), or
 if the cap with a full title can exceed the `documents` index's analyser
 token limit (`index.analyze.max_token_count`, 25000).
 
+`DOCUMENT_USES_EXPANSION` (default `true`) turns the uses line on or off
+(see [Documents](#documents)). With `false`, an upload makes no uses call
+and stores no `uses` field, so no uses chunk is embedded; everything else
+is unchanged. It applies to documents uploaded while it is set, so compare
+the two modes on documents uploaded in each.
+
 ## Authentication
 
 Business endpoints need the header `X-API-Key: <key>`. `/docs`,
@@ -287,16 +293,23 @@ once:
 The summary is made during the request, so an upload takes seconds: about
 5–8 s for a one-page bill, up to about 50 s for content that fills the
 model's context, plus any wait behind other uploads (Ollama handles one at
-a time). A client ID that isn't a known client, or isn't a UUID as
+a time). A second, shorter call then asks the same model what the document
+can be used as (a "uses" line such as "proof of payment, proof of address,
+billing information"); it is stored and embedded with the content, but
+not returned. When the line names a use, a search for it can find the
+document even if its text never says so; the model often doesn't name it
+(see [Known limitations](#known-limitations)). `DOCUMENT_USES_EXPANSION`
+turns it off. A client ID that isn't a known client, or isn't a UUID as
 `POST /clients` returns it (lowercase, with hyphens), gets `404` `Client
-not found`. If the summary fails nothing is stored: `503` if Ollama can't
+not found`. If the summary or the uses line fails nothing is stored: `503` if Ollama can't
 be reached, `504` if it takes longer than `SUMMARY_TIMEOUT_SECONDS`, `502`
 for any other failure. If OpenSearch fails the answer is `503`, and an
 `ERROR` line `Document not saved` gives the client and document IDs.
 See [Known limitations](#known-limitations).
 
-Logs hold the client and document IDs and the summary and save times
-(`summary_seconds`, `save_seconds`), never the title, content or summary.
+Logs hold the client and document IDs and the summary, uses and save times
+(`summary_seconds`, `uses_seconds`, `save_seconds`), never the title,
+content, summary or uses line.
 
 ## Errors
 
@@ -381,7 +394,8 @@ document, selected by `type`; documents come without `content`.
 - Clients match on name and email (exact, whole words, prefixes, one or two
   typos, the middle of a word) and on description words. Documents match on
   title and content words, or by meaning: a document counts only if one of
-  its chunks reaches a cosine similarity of
+  its chunks (its content in pieces, plus its uses line) reaches a cosine
+  similarity of
   `SEARCH_DOCUMENT_MIN_SIMILARITY` (0.35, uncalibrated) with `q`.
 - Up to `SEARCH_MAX_CLIENTS` (10) clients and `SEARCH_MAX_DOCUMENTS` (10)
   documents are merged by reciprocal rank fusion (`SEARCH_RRF_K`, 60): the
@@ -490,9 +504,9 @@ ID, so both pipelines hold the old one. Delete both before restarting, so
 one restart recreates them.
 
 6. It creates the indices `client-emails-v1`, `clients-v1` and
-   `documents-v1` from the versioned mappings in
+   `documents-v2` from the versioned mappings in
    `app/bootstrap/resources/mappings/`, one file per alias: two files for
-   one alias stop the api at start-up, naming both. Only `documents-v1`
+   one alias stop the api at start-up, naming both. Only `documents-v2`
    uses the two pipelines above, as its `index.default_pipeline` and
    `index.search.default_pipeline`. The analyzers of `clients-v1` split
    emails and links into words, index word beginnings and 3-character
@@ -502,11 +516,9 @@ one restart recreates them.
    not rewritten. If it exists without its alias, if its alias points
    elsewhere, or if its `_meta.schema_version` differs, the api stops.
    There are no migrations yet, so in development the fix is `make
-   clean`, which deletes all data. A `documents-v1` created before the
-   analyser token limit was added keeps OpenSearch's default of 10,000
-   tokens, and the check doesn't notice: `make clean` recreates it, or, to
-   keep the data,
-   `curl -XPUT localhost:9200/documents-v1/_settings -H 'Content-Type: application/json' -d '{"index.analyze.max_token_count": 25000}'`.
+   clean`, which deletes all data. A stack started before 0045 has
+   `documents-v1` and `documents-ingest` version 1 (without the uses line),
+   so the api stops at start-up until `make clean`.
 7. It checks that Ollama lists `SUMMARY_MODEL`; a name without a tag
    matches `:latest`. If the model is missing, it pulls it (986 MB, about
    90 s here), logging each stage and the progress every 10 s, and checks
@@ -552,12 +564,25 @@ twice.
 - **A save that timed out may still be stored.** OpenSearch can finish the
   write after the API gave up, so a `503` can hide a stored document and a
   retried upload can store it twice.
-- **The 0.35 similarity threshold is uncalibrated.** It hasn't been
-  measured on a dataset, so semantic matches can be missed or let in.
-- **"address proof" doesn't find a utility bill.** The brief's example:
-  the embedding model (MiniLM) scores the bill lower for it (0.093) than
-  for the unrelated "NevisWealth" (0.226), so no threshold separates them.
-  The fixes tried (0022) didn't help.
+- **Semantic search knows only what the summary model infers.** The
+  embedding model (MiniLM) is small and general-purpose: it doesn't know
+  what documents are used for, so on its own it scores a utility bill lower
+  for "address proof" (0.093) than for the unrelated "NevisWealth" (0.226).
+  The uses line (0045) helps only when `qwen2.5:1.5b` names the use: then
+  the bill reaches 0.61 for "address proof" and "NevisWealth" still finds
+  nothing. **The brief's "address proof" example isn't met reliably:** the
+  model names "proof of address" for the bill only about 4 times in 10.
+  Its limits:
+  - the line is generated, so it can miss the use or be wrong (the probe
+    gave a council tax bill "proof of employment"), and the uploader can
+    steer it by prompt injection, making a document match searches it
+    shouldn't;
+  - it costs a second model call per upload: under a second warm for a
+    short document, more for long ones, since the model reads the whole
+    document again;
+  - **the 0.35 similarity threshold is uncalibrated.** It hasn't been
+    measured on a dataset, so semantic matches can be missed or let in
+    (the probe let a passport in for "proof of address" at 0.35).
 - **aiohttp private attribute.** Resending a request on a dropped
   connection is turned off through aiohttp's private
   `ClientSession._retry_connection`, as there is no public setting. A test
@@ -569,8 +594,15 @@ twice.
 
 ## Future work
 
-- Query expansion for document search (ticket 0023): a spike on whether
-  rewriting a short query with the LLM lets "address proof" find the bill.
+- Better semantic matching, beyond the uses line:
+  - a stronger embedding model (for example bge or e5), served through
+    Ollama as an ML Commons remote model;
+  - a threshold calibrated on an evaluation set (below);
+  - query-time expansion with the LLM (ticket 0023), if search latency
+    allows it;
+  - a cross-encoder re-rank on a larger model (MiniLM's failed in 0022);
+  - a curated synonym list for common phrases ("address proof" → "utility
+    bill", "council tax bill").
 - A synthetic dataset, a search evaluation and calibrating the similarity
   threshold.
 - Deployment security: OpenSearch security on, TLS, deployment smoke tests.

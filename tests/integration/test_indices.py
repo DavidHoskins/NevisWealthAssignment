@@ -13,8 +13,9 @@ from tests.logs import BOOTSTRAP, messages
 INDICES = {
     "client-emails": "client-emails-v1",
     "clients": "clients-v1",
-    "documents": "documents-v1",
+    "documents": "documents-v2",
 }
+VERSIONS = {"client-emails": 1, "clients": 1, "documents": 2}
 EXPECTED_AUTO_CREATE = "-client-emails*,-clients*,-documents*,+*"
 
 
@@ -45,10 +46,10 @@ async def test_an_empty_cluster_gets_each_index_behind_its_alias_and_is_green(
     for alias, index in INDICES.items():
         assert await alias_targets(opensearch, alias) == [index]
     found = await opensearch.indices.get(index=",".join(INDICES.values()))
-    for index in INDICES.values():
+    for alias, index in INDICES.items():
         assert found[index]["mappings"]["dynamic"] == "strict"
-        assert found[index]["mappings"]["_meta"] == {"schema_version": 1}
-    documents = found["documents-v1"]
+        assert found[index]["mappings"]["_meta"] == {"schema_version": VERSIONS[alias]}
+    documents = found["documents-v2"]
     settings = documents["settings"]["index"]
     assert settings["number_of_shards"] == "1"
     assert settings["number_of_replicas"] == "0"
@@ -65,7 +66,10 @@ async def test_an_empty_cluster_gets_each_index_behind_its_alias_and_is_green(
     assert (await opensearch.cluster.health())["status"] == "green"
     logged = messages(caplog)
     for alias, index in INDICES.items():
-        assert f"Created index {index} with alias {alias} at schema version 1" in logged
+        assert (
+            f"Created index {index} with alias {alias} at schema version {VERSIONS[alias]}"
+            in logged
+        )
 
 
 async def test_a_second_run_creates_nothing_and_keeps_the_index_uuids(
@@ -81,7 +85,10 @@ async def test_a_second_run_creates_nothing_and_keeps_the_index_uuids(
     assert await index_uuids(opensearch) == before
     logged = messages(caplog)
     for alias, index in INDICES.items():
-        assert f"Found index {index} behind alias {alias} at schema version 1" in logged
+        assert (
+            f"Found index {index} behind alias {alias} at schema version {VERSIONS[alias]}"
+            in logged
+        )
     assert not any(message.startswith("Created index") for message in logged)
 
 
@@ -89,7 +96,7 @@ async def test_a_document_saved_through_the_documents_alias_gets_chunks_and_vect
     opensearch: AsyncOpenSearch, run_steps: RunSteps
 ) -> None:
     await run_steps()
-    assert await alias_targets(opensearch, "documents") == ["documents-v1"]
+    assert await alias_targets(opensearch, "documents") == ["documents-v2"]
     body = document()
 
     await opensearch.create(
@@ -97,7 +104,7 @@ async def test_a_document_saved_through_the_documents_alias_gets_chunks_and_vect
     )
     stored = await opensearch.get(index="documents", id=body["id"])
 
-    assert stored["_index"] == "documents-v1"
+    assert stored["_index"] == "documents-v2"
     source = stored["_source"]
     chunks = source["embedding_chunks"]
     assert chunks

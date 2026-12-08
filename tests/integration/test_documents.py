@@ -9,6 +9,7 @@ from opensearchpy import AsyncOpenSearch
 
 from app.config import Settings
 from app.main import create_app
+from tests.integration.test_radial_search import BILL_CONTENT, BILL_TITLE
 
 UNREACHABLE_OLLAMA = "http://127.0.0.1:9"
 BODY = {
@@ -72,6 +73,36 @@ async def test_an_upload_is_summarised_and_found_at_once(
     assert created["client_id"] == client_id
     assert created["summary"].strip()
     assert await documents_of(opensearch, client_id) == [created["id"]]
+
+
+async def found_documents(api: httpx.AsyncClient, q: str) -> list[str]:
+    response = await api.get("/search", params={"q": q})
+    assert response.status_code == 200, response.text
+    return [item["document"]["id"] for item in response.json() if item["type"] == "document"]
+
+
+async def test_an_uploaded_bill_gets_a_uses_line_embedded_as_its_last_chunk(
+    api: httpx.AsyncClient, opensearch: AsyncOpenSearch
+) -> None:
+    client_id = await new_client(api)
+
+    response = await api.post(
+        f"/clients/{client_id}/documents", json={"title": BILL_TITLE, "content": BILL_CONTENT}
+    )
+
+    assert response.status_code == 201, response.text
+    created = response.json()
+    assert "uses" not in created
+    source = (await opensearch.get(index="documents", id=created["id"]))["_source"]
+    uses = source["uses"]
+    assert uses.strip() == uses
+    assert uses
+    assert "\n" not in uses
+    assert source["embedding_chunks"][-1] == uses
+    assert len(source["embedding_chunks_vector"]) == len(source["embedding_chunks"])
+    first_phrase = uses.split(",")[0]
+    assert created["id"] in await found_documents(api, first_phrase), uses
+    assert await found_documents(api, "NevisWealth") == []
 
 
 async def test_an_unreachable_ollama_returns_503_and_stores_nothing(

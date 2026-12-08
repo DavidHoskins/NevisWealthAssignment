@@ -30,12 +30,19 @@ async def create_document(
     clients: Clients,
     summarizer: Summarizer,
     documents: Documents,
+    uses_expansion: bool = True,
 ) -> Document:
     if not is_canonical_uuid(client_id) or not await clients.exists(client_id):
         raise NotFound(CLIENT_NOT_FOUND)
     start = time.perf_counter()
     summary = await summarizer.summarise(data.title, data.content)
     summary_seconds = seconds_since(start)
+    uses: str | None = None
+    uses_seconds: float | None = None
+    if uses_expansion:
+        start = time.perf_counter()
+        uses = await summarizer.describe_uses(data.title, data.content)
+        uses_seconds = seconds_since(start)
     document = Document(
         id=str(uuid4()),
         client_id=client_id,
@@ -47,7 +54,7 @@ async def create_document(
     context = {"client_id": client_id, "document_id": document.id}
     start = time.perf_counter()
     try:
-        await documents.save(document)
+        await documents.save(document, uses)
     except Exception:
         logger.error("Document not saved", extra={"context": context})
         raise
@@ -56,6 +63,7 @@ async def create_document(
         extra={
             "context": context,
             "summary_seconds": summary_seconds,
+            "uses_seconds": uses_seconds,
             "save_seconds": seconds_since(start),
         },
     )

@@ -83,6 +83,10 @@ OpenSearch (ADR-0007).
   8192 tokens only for English. With `truncate: false` Ollama refuses such
   a prompt with `400`, answered `502`
   (`meta/notes/2026-12-08-0033-ollama-summary-call-behaviour.md`).
+- 2026-12-08: a second call per upload, with the same model and options,
+  writes a short "uses" line that is embedded for search, not returned
+  (0045, ADR-0004). One call for both failed with `qwen2.5:1.5b`
+  (`meta/notes/2026-12-08-0045-uses-expansion-probe.md`).
 
 ## References
 

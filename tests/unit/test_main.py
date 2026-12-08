@@ -179,5 +179,5 @@ async def test_create_app_runs_the_default_steps(
     assert [(name, body["aliases"]) for name, body in cluster.indices.created] == [
         ("client-emails-v1", {"client-emails": {}}),
         ("clients-v1", {"clients": {}}),
-        ("documents-v1", {"documents": {}}),
+        ("documents-v2", {"documents": {}}),
     ]

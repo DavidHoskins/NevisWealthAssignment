@@ -130,6 +130,7 @@ class Settings(BaseSettings):
     summary_temperature: Temperature = 0.2
     summary_timeout_seconds: Timeout = 110
     document_content_max_chars: PositiveInt = 20000
+    document_uses_expansion: bool = True
     search_query_max_chars: PositiveInt = 256
     search_query_max_terms: PositiveInt = 10
     search_max_clients: PositiveInt = 10

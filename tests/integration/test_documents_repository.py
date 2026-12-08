@@ -11,6 +11,7 @@ from app.services.errors import DependencyUnavailable
 from tests.integration.helpers import RunSteps
 
 DEFAULT_MAX_CHUNK_LIMIT = 100
+USES = "Proof of payment, record of energy charges"
 
 
 def cjk(length: int) -> str:
@@ -40,7 +41,7 @@ async def documents(opensearch: AsyncOpenSearch, run_steps: RunSteps) -> OpenSea
 
 async def source_of(opensearch: AsyncOpenSearch, saved: Document) -> dict[str, Any]:
     stored = await opensearch.get(index="documents", id=saved.id)
-    assert stored["_index"] == "documents-v1"
+    assert stored["_index"] == "documents-v2"
     source: dict[str, Any] = stored["_source"]
     return source
 
@@ -60,7 +61,7 @@ async def test_the_documents_index_takes_the_token_limit_from_the_mapping(
 ) -> None:
     settings = await opensearch.indices.get_settings(index="documents")
 
-    assert settings["documents-v1"]["settings"]["index"]["analyze"] == {"max_token_count": "25000"}
+    assert settings["documents-v2"]["settings"]["index"]["analyze"] == {"max_token_count": "25000"}
 
 
 async def test_a_saved_document_has_chunks_and_vectors_and_is_found_at_once(
@@ -68,17 +69,32 @@ async def test_a_saved_document_has_chunks_and_vectors_and_is_found_at_once(
 ) -> None:
     saved = document()
 
-    await documents.save(saved)
+    await documents.save(saved, USES)
 
     found = await opensearch.search(
         index="documents", body={"query": {"term": {"client_id": saved.client_id}}}
     )
     assert [hit["_id"] for hit in found["hits"]["hits"]] == [saved.id]
     source = await source_of(opensearch, saved)
-    assert_embedded(source)
+    chunks = assert_embedded(source)
+    assert len(chunks) == 2
+    assert chunks[-1] == USES
     sent = saved.model_dump(mode="json")
     assert {name: source[name] for name in sent} == sent
-    assert set(source) == set(sent) | {"embedding_chunks", "embedding_chunks_vector"}
+    assert source["uses"] == USES
+    assert set(source) == set(sent) | {"uses", "embedding_chunks", "embedding_chunks_vector"}
+
+
+async def test_a_document_saved_without_a_uses_line_has_no_uses_chunk(
+    opensearch: AsyncOpenSearch, documents: OpenSearchDocuments
+) -> None:
+    saved = document()
+
+    await documents.save(saved, None)
+
+    source = await source_of(opensearch, saved)
+    assert assert_embedded(source) == [f"{saved.title}\n\n{saved.content}"]
+    assert "uses" not in source
 
 
 async def test_title_and_content_at_their_maximums_in_one_letter_words_are_stored(
@@ -87,10 +103,10 @@ async def test_title_and_content_at_their_maximums_in_one_letter_words_are_store
     saved = document(one_letter_words(200), one_letter_words(20000))
     assert (len(saved.title), len(saved.content)) == (199, 19999)
 
-    await documents.save(saved)
+    await documents.save(saved, USES)
 
     chunks = assert_embedded(await source_of(opensearch, saved))
-    assert len(chunks) == 84
+    assert len(chunks) == 85
     assert max(len(chunk.split()) for chunk in chunks) <= 150
 
 
@@ -99,9 +115,10 @@ async def test_title_and_content_at_their_maximums_in_cjk_are_stored_with_the_ta
 ) -> None:
     saved = document(cjk(200), cjk(20000))
 
-    await documents.save(saved)
+    await documents.save(saved, USES)
 
     chunks = assert_embedded(await source_of(opensearch, saved))
+    assert chunks.pop() == USES
     assert len(chunks) == DEFAULT_MAX_CHUNK_LIMIT, (
         "text_chunking's max_chunk_limit (default 100) folds the tail into the last chunk "
         "(known limitation, design 2.4); a different count means OpenSearch changed"
@@ -115,7 +132,7 @@ async def test_a_failed_ingest_pipeline_is_dependency_unavailable_and_stores_not
     saved = document(content=cjk(26000))
 
     with pytest.raises(DependencyUnavailable) as raised:
-        await documents.save(saved)
+        await documents.save(saved, USES)
 
     assert raised.value.dependency == "opensearch"
     assert raised.value.fields == {
@@ -129,10 +146,10 @@ async def test_a_second_save_with_the_same_id_is_dependency_unavailable(
     opensearch: AsyncOpenSearch, documents: OpenSearchDocuments
 ) -> None:
     saved = document()
-    await documents.save(saved)
+    await documents.save(saved, USES)
 
     with pytest.raises(DependencyUnavailable) as raised:
-        await documents.save(saved.model_copy(update={"title": "Another title"}))
+        await documents.save(saved.model_copy(update={"title": "Another title"}), USES)
 
     assert raised.value.fields == {
         "status_code": 409,

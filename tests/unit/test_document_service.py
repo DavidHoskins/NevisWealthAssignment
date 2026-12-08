@@ -20,6 +20,7 @@ SERVICE = "app.services.documents"
 TITLE = "Quarterly energy statement"
 CONTENT = "The electricity supply rate rose this month, so the direct debit changed."
 SUMMARY = "An energy statement about a higher electricity rate."
+USES = "Proof of payment, record of energy charges"
 DATA = document_create_model(20000)(title=TITLE, content=CONTENT)
 
 
@@ -44,7 +45,7 @@ def clients(client_id: str) -> FakeClients:
 
 @pytest.fixture
 def summarizer() -> FakeSummarizer:
-    return FakeSummarizer(SUMMARY)
+    return FakeSummarizer(SUMMARY, USES)
 
 
 @pytest.fixture
@@ -59,7 +60,7 @@ def service_records(caplog: pytest.LogCaptureFixture, level: int) -> list[loggin
 def assert_no_text(caplog: pytest.LogCaptureFixture) -> None:
     for record in caplog.records:
         logged = record.getMessage() + repr(vars(record))
-        for text in (TITLE, CONTENT, SUMMARY):
+        for text in (TITLE, CONTENT, SUMMARY, USES):
             assert text not in logged
 
 
@@ -80,15 +81,38 @@ async def test_a_document_is_summarised_saved_and_returned(
     assert created.created_at.tzinfo == UTC
     assert before <= created.created_at <= datetime.now(UTC) + timedelta(seconds=1)
     assert summarizer.calls == [(TITLE, CONTENT)]
+    assert summarizer.uses_calls == [(TITLE, CONTENT)]
     assert documents.saved == {created.id: created}
+    assert documents.uses == {created.id: USES}
+    assert "uses" not in created.model_dump()
     [record] = service_records(caplog, logging.INFO)
     assert record.getMessage() == "Document created"
     fields = vars(record)
     assert fields["context"] == {"client_id": client_id, "document_id": created.id}
-    for name in ("summary_seconds", "save_seconds"):
+    for name in ("summary_seconds", "uses_seconds", "save_seconds"):
         assert isinstance(fields[name], float)
         assert fields[name] >= 0
     assert_no_text(caplog)
+
+
+async def test_without_uses_expansion_no_uses_line_is_asked_for_or_saved(
+    client_id: str,
+    clients: FakeClients,
+    summarizer: FakeSummarizer,
+    documents: FakeDocuments,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    created = await create_document(
+        client_id, DATA, clients, summarizer, documents, uses_expansion=False
+    )
+
+    assert created.summary == SUMMARY
+    assert summarizer.calls == [(TITLE, CONTENT)]
+    assert summarizer.uses_calls == []
+    assert documents.saved == {created.id: created}
+    assert documents.uses == {created.id: None}
+    [record] = service_records(caplog, logging.INFO)
+    assert vars(record)["uses_seconds"] is None
 
 
 async def test_each_document_gets_its_own_id(
@@ -186,6 +210,36 @@ async def test_a_summary_failure_is_raised_and_nothing_is_saved(
         await create_document(client_id, DATA, clients, summarizer, documents)
 
     assert raised.value is error
+    assert documents.calls == []
+    assert summarizer.uses_calls == []
+    assert service_records(caplog, logging.INFO) == []
+    assert_no_text(caplog)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        DependencyFailed("ollama", "The uses line is empty"),
+        DependencyUnavailable("ollama", "Ollama could not be reached"),
+        DependencyTimeout("ollama", "No summary within SUMMARY_TIMEOUT_SECONDS"),
+    ],
+    ids=["failed", "unavailable", "timeout"],
+)
+async def test_a_uses_failure_is_raised_and_nothing_is_saved(
+    client_id: str,
+    clients: FakeClients,
+    summarizer: FakeSummarizer,
+    documents: FakeDocuments,
+    error: Exception,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    summarizer.uses_error = error
+
+    with pytest.raises(type(error)) as raised:
+        await create_document(client_id, DATA, clients, summarizer, documents)
+
+    assert raised.value is error
+    assert summarizer.calls == [(TITLE, CONTENT)]
     assert documents.calls == []
     assert service_records(caplog, logging.INFO) == []
     assert_no_text(caplog)

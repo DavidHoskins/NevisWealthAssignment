@@ -49,6 +49,14 @@ async def test_a_bill_gets_a_summary_within_the_timeout(summarizer: OllamaSummar
     assert summary.strip()
 
 
+async def test_a_bill_gets_a_uses_line_within_the_timeout(summarizer: OllamaSummarizer) -> None:
+    uses = await summarizer.describe_uses(TITLE, BILL)
+
+    assert uses.strip() == uses
+    assert uses
+    assert "\n" not in uses
+
+
 async def test_content_too_long_for_the_context_is_refused(summarizer: OllamaSummarizer) -> None:
     with pytest.raises(DependencyFailed) as raised:
         await summarizer.summarise("Numbers", DENSE)
