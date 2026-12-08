@@ -618,6 +618,15 @@ it, and a description may contain control characters. `q` stays NFKC
    document, and a retried upload can store it twice (8.7).
 5. `201` + Document, **including `summary`**.
 
+Built in 0043: the path parameter is `client_id`; a client ID must be a
+canonical UUID (lowercase, hyphens) or it is `404` before step 2. The
+document's `id` (UUID4) and `created_at` (UTC, after the summary) are set
+by the service. A failed save logs `Document not saved` at `ERROR` with the
+client and document IDs; a success logs `Document created` with the IDs,
+`summary_seconds` and `save_seconds`, never document text (6.5). The
+request body type is built per app from `DOCUMENT_CONTENT_MAX_CHARS`, so
+OpenAPI shows the real `maxLength`.
+
 **The Document model gets one addition: `summary`** (principle 2, "only if
 absolutely required"). Search results need a summary in place of the full
 content (ADR-0005). There's one Document schema: the `201` returns it in
@@ -722,7 +731,8 @@ full, and search results return it without `content`.
 - **Throughput:** Ollama handles requests one at a time by default
   (`OLLAMA_NUM_PARALLEL`), so concurrent uploads wait in a queue.
   Acceptable at this scale. Time spent waiting in that queue counts
-  against `SUMMARY_TIMEOUT_SECONDS`; handling that is left to 0043.
+  against `SUMMARY_TIMEOUT_SECONDS`; 0043 keeps it that way (a long queue
+  gives `504`, nothing stored) and the README says uploads can wait.
 
 ### 3.4 Resolved: what if the compensating delete fails?
 
