@@ -28,16 +28,13 @@ def test_problem_response_passes_headers_and_extension_members() -> None:
     assert json.loads(bytes(response.body))["dependencies"] == {"ollama": "down"}
 
 
-def test_the_422_title_follows_rfc_9110() -> None:
-    response = problem_response(422, "The request is not valid")
+@pytest.mark.parametrize(
+    ("status", "title"), [(413, "Content Too Large"), (422, "Unprocessable Content")]
+)
+def test_the_title_follows_rfc_9110(status: int, title: str) -> None:
+    response = problem_response(status, "detail")
 
-    assert json.loads(bytes(response.body))["title"] == "Unprocessable Content"
-
-
-def test_the_413_title_follows_rfc_9110() -> None:
-    response = problem_response(413, "Content Too Large")
-
-    assert json.loads(bytes(response.body))["title"] == "Content Too Large"
+    assert json.loads(bytes(response.body))["title"] == title
 
 
 @pytest.mark.parametrize(

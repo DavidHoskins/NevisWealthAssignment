@@ -743,3 +743,85 @@ $ git status --porcelain
 ```
 
 Only the ticket's files, plus this validation file once written.
+
+## Simplify
+
+The `simplify` pass on `git diff base/after-0028...HEAD` changed:
+
+- `app/api/middleware.py`: the `TOO_LARGE` constant is gone. The middleware
+  sends `TITLES[413]` from `app/api/errors.py` as the detail, so the 413 text
+  is kept in one place in `app/`.
+- `app/config.py`: the single-use `API_KEYS_RULE` constant is inlined back
+  into `_check_api_keys`.
+- `tests/unit/test_errors.py`: the 413 and 422 title tests are one
+  parametrized test.
+
+The response bodies stay the same. Skipped: moving the shared test app and
+`assert_problem` into `tests/component/conftest.py` (outside the diff),
+merging the two pass-through middleware tests (their assertions differ), and
+prebuilding the 413 response (only the reject path, and a second way to
+build problem responses).
+
+`$S/simplify-check.out`
+
+```
+$ make check
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+78 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 78 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: respx-0.23.1, anyio-4.16.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 645 items / 43 deselected / 602 selected
+
+tests/component/test_app.py .....                                        [  0%]
+tests/component/test_auth.py ..................                          [  3%]
+tests/component/test_body_limit.py .................                     [  6%]
+tests/component/test_errors.py ........................                  [ 10%]
+tests/component/test_health.py ...........                               [ 12%]
+tests/component/test_request_id.py ...........................           [ 16%]
+tests/unit/steps/test_cluster.py ....................................    [ 22%]
+tests/unit/steps/test_embedding_model.py ........................        [ 26%]
+tests/unit/steps/test_indices.py ......................                  [ 30%]
+tests/unit/steps/test_order.py .                                         [ 30%]
+tests/unit/steps/test_pipelines.py .................                     [ 33%]
+tests/unit/steps/test_summary_model.py ................                  [ 36%]
+tests/unit/test_asgi.py .......                                          [ 37%]
+tests/unit/test_config.py .............................................. [ 45%]
+...........................................................              [ 54%]
+tests/unit/test_context.py ..                                            [ 55%]
+tests/unit/test_dependencies.py .........                                [ 56%]
+tests/unit/test_errors.py ...............                                [ 59%]
+tests/unit/test_health.py ....................                           [ 62%]
+tests/unit/test_indices.py .........................                     [ 66%]
+tests/unit/test_logging.py ...................                           [ 69%]
+tests/unit/test_main.py ..........                                       [ 71%]
+tests/unit/test_middleware.py .............                              [ 73%]
+tests/unit/test_ollama.py ........                                       [ 74%]
+tests/unit/test_opensearch.py ....                                       [ 75%]
+tests/unit/test_pipelines.py .........                                   [ 77%]
+tests/unit/test_redaction.py ........................................... [ 84%]
+........................................................................ [ 96%]
+...............                                                          [ 98%]
+tests/unit/test_runner.py ........                                       [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL     891      0    190      0   100%
+
+29 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 602 passed, 43 deselected in 32.55s ======================
+(exit 0)
+```

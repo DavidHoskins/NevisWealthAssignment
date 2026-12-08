@@ -17,7 +17,6 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from app.logging.redaction import STRATEGIES, Strategy, field_key
 
 API_KEY = re.compile(r"[!-~]+")
-API_KEYS_RULE = "must be one or more comma-separated keys of visible ASCII characters"
 
 
 def _require_http_url(value: str) -> str:
@@ -61,7 +60,7 @@ def _parse_api_keys(value: object) -> object:
 
 def _check_api_keys(keys: tuple[SecretStr, ...]) -> tuple[SecretStr, ...]:
     if not keys or not all(API_KEY.fullmatch(key.get_secret_value()) for key in keys):
-        raise ValueError(API_KEYS_RULE)
+        raise ValueError("must be one or more comma-separated keys of visible ASCII characters")
     return keys
 
 
