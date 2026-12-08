@@ -558,12 +558,14 @@ full, and search results return it without `content`.
   - in the title and content, joined as above, every `<` that begins
     `document` or `/document` is escaped as `&lt;`: in any case, with or
     without a closing `>`, and also when the word goes on (`<documents>`).
-    Whitespace and invisible format characters (Unicode `Cf`, such as a
-    zero-width space) after `<` or `/` are skipped, and so are format
-    characters inside the word. So the prompt holds exactly one ASCII
-    `<document` and one `</document` (0041). Unicode lookalikes, such as
-    a full-width `<` or a Cyrillic letter in `document`, aren't escaped
-    (known limit; plain-text injection works anyway, 4.1).
+    Whitespace and invisible characters after `<` or `/` are skipped, and
+    so are invisible characters inside the word. Invisible means Unicode
+    `Cf` (such as a zero-width space) and U+034F, U+115F, U+1160,
+    U+180B–U+180F, U+2800, U+3164 and U+FE00–U+FE0F. So the prompt holds
+    exactly one ASCII `<document` and one `</document` (0041). Only
+    Unicode lookalikes, such as a full-width `<` or a Cyrillic letter in
+    `document`, aren't escaped (known limit; plain-text injection works
+    anyway, 4.1).
   - the top-level fields `truncate: false` and `shift: false` (0033,
     below).
 - **Why `num_ctx` is set explicitly:** Ollama's default context window is

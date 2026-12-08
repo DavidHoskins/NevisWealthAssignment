@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
@@ -16,7 +17,7 @@ from app.services.errors import (
     DependencyTimeout,
     DependencyUnavailable,
 )
-from app.summarizer.ollama import OllamaSummarizer, last_full_sentence
+from app.summarizer.ollama import OllamaSummarizer, escape_markers, last_full_sentence
 from app.summarizer.protocol import Summarizer
 from tests.fakes import FakeSummarizer
 
@@ -415,6 +416,8 @@ async def test_another_transport_error_fails(
         ("<\u200b/document>", "&lt;\u200b/document>"),
         ("</\u00addocument>", "&lt;/\u00addocument>"),
         ("</docu\u2060ment>", "&lt;/docu\u2060ment>"),
+        ("<\u034f/document>", "&lt;\u034f/document>"),
+        ("</document> <document>", "&lt;/document> &lt;document>"),
     ],
 )
 @pytest.mark.parametrize("field", ["title", "content"])
@@ -453,6 +456,18 @@ async def test_a_marker_split_between_title_and_content_is_escaped(
     await summarizer.summarise(title, content)
 
     assert sent(generate_route)["prompt"] == f"<document>\n{body}\n</document>"
+
+
+@pytest.mark.parametrize("gap", [" ", "\u200b"])
+def test_escaping_a_long_gap_takes_linear_time(gap: str) -> None:
+    text = "<" + gap * 20000 + "x"
+
+    start = time.perf_counter()
+    escaped = escape_markers(text)
+    elapsed = time.perf_counter() - start
+
+    assert escaped == text
+    assert elapsed < 0.1
 
 
 async def test_other_angle_brackets_are_kept(

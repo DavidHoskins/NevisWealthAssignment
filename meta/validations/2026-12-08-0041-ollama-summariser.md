@@ -1065,3 +1065,125 @@ $ git -C F:/Nevis-lanes/laneB status --porcelain --untracked-files=all
 ```
 
 Only the round's files.
+
+## Close-out
+
+Fixes for `meta/reviews/prs/0041-ollama-summariser-review-3.md`, findings
+1–4 (5–8 are suggestions, left as they are). Applied in close-out and not
+reviewed again. The integration test didn't change, so it wasn't rerun.
+
+- **Quadratic backtracking (1).** `MARKER` is now
+  `<(?={GAP}(?:/{GAP})?{WORD})`: the `/` is grouped with the gap after it,
+  so the two gaps can't split one run between them. The matches are the
+  same; every existing marker case still passes.
+- **Invisible characters outside `Cf` (2).** The invisible class also holds
+  U+034F, U+115F, U+1160, U+180B–U+180F, U+2800, U+3164 and U+FE00–U+FE0F.
+  Design 3.3 now says only Unicode lookalikes, such as a full-width `<` or
+  a Cyrillic letter in `document`, remain a known limit; the round 2 note
+  above, which named lookalikes only, is now literally true.
+- **Two markers (3).** A marker case holds `</document> <document>`, so
+  escaping only the first leaves a third ASCII marker and fails.
+- **Plan notation (4).** The plan shows the escapes as `\u2013`, `\u201d`
+  and `\u2019`, and its sketch matches `ollama.py`.
+
+### Red run
+
+The tests were changed first; `app/` was unchanged.
+
+`$S/out/44-closeout-red-test-unit.txt` (*trimmed*: the session header, the
+other files' progress lines and the failure details but the timing
+assertions are replaced by `...`)
+
+```
+$ make test-unit
+docker compose run --rm tools pytest -m unit
+...
+collected 773 items / 158 deselected / 615 selected
+...
+tests/unit/test_summarizer.py .......................................... [ 93%]
+................F..............F...FF..                                  [100%]
+...
+        assert escaped == text
+>       assert elapsed < 0.1
+E       assert 2.260439841 < 0.1
+...
+        assert escaped == text
+>       assert elapsed < 0.1
+E       assert 2.193449817000001 < 0.1
+
+tests/unit/test_summarizer.py:470: AssertionError
+=========================== short test summary info ============================
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[title-<\u034f/document>-&lt;\u034f/document>]
+FAILED tests/unit/test_summarizer.py::test_markers_cannot_close_the_document_early[content-<\u034f/document>-&lt;\u034f/document>]
+FAILED tests/unit/test_summarizer.py::test_escaping_a_long_gap_takes_linear_time[ ]
+FAILED tests/unit/test_summarizer.py::test_escaping_a_long_gap_takes_linear_time[\u200b]
+================ 4 failed, 611 passed, 158 deselected in 25.75s ================
+
+make: *** [Makefile:68: test-unit] Error 1
+(exit 2)
+```
+
+4 fail, each for the behaviour it pins: the combining grapheme joiner in
+title and content (2), and the long gap of spaces and of zero-width spaces
+(2), at 2.26 s and 2.19 s against the 0.1 s bound. The two-marker case
+passes already: it pins what the code did. 615 = 609 + 6.
+
+### The fixes
+
+Two `make check` runs came before the final one:
+`$S/out/45-closeout-make-check.txt` failed `ruff format --check` on the
+first layout of the class, and `$S/out/46-closeout-make-check.txt` passed
+with the extra characters written literally (a tooling slip), which were
+then put back as `\u` escapes.
+
+`$S/out/47-closeout-make-check.txt` (*trimmed*: the session header and the
+progress lines but the summariser's are replaced by `...`), the final
+`make check`
+
+```
+$ make check
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+86 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 86 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+...
+collected 773 items / 45 deselected / 728 selected
+...
+tests/unit/test_summarizer.py .......................................... [ 94%]
+.......................................                                  [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL    1027      0    208      0   100%
+
+33 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 728 passed, 45 deselected in 39.03s ======================
+(exit 0)
+```
+
+728 = 722 + 6: markers 26 → 30 (the joiner and the two markers, each in
+title and content), and the long gap 2 (new).
+
+`$S/out/48-closeout-git-status.txt`
+
+```
+$ git -C F:/Nevis-lanes/laneB status --porcelain --untracked-files=all
+ M app/summarizer/ollama.py
+ M meta/notes/unattended-run-log.md
+ M meta/plans/2026-12-08-0041-ollama-summariser.md
+ M meta/research/2026-12-01-search-api-architecture.md
+ M meta/tickets/0041-ollama-summariser.md
+ M meta/validations/2026-12-08-0041-ollama-summariser.md
+ M tests/unit/test_summarizer.py
+?? meta/prs/0041-ollama-summariser.md
+(exit 0)
+```
+
+Only the close-out's files.

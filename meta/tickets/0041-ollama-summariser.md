@@ -4,7 +4,7 @@ title: "Ollama Summariser"
 date: "2026-12-08T00:47:40+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: review
 priority: high
 parent: "0031"
 tags: [ollama, summaries, config]
@@ -13,7 +13,7 @@ tags: [ollama, summaries, config]
 # 0041: Ollama Summariser
 
 **Type**: Task
-**Status**: Draft
+**Status**: Review
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -66,22 +66,22 @@ summary takes, and whether a cut-off can be detected.
 
 ## Acceptance Criteria
 
-- [ ] With `respx`: the request carries the model, the system prompt, the
+- [x] With `respx`: the request carries the model, the system prompt, the
       content between the markers, `truncate: false`, `shift: false`, and
       options whose names are exactly `num_ctx`, `num_predict` and
       `temperature` (unit).
-- [ ] An empty reply, `done` not `true`, each of Ollama's error statuses
+- [x] An empty reply, `done` not `true`, each of Ollama's error statuses
       (`400`, `404`, `500`), a timeout and a refused connection each raise
       their error (unit).
-- [ ] A `length` reply is cut back to its last full sentence; one with no
+- [x] A `length` reply is cut back to its last full sentence; one with no
       full sentence raises `DependencyFailed` (unit).
-- [ ] Given content that holds the end marker, it can't close the data
+- [x] Given content that holds the end marker, it can't close the data
       block early (unit; the plan picks how).
-- [ ] Given invalid values for the new settings, loading fails naming the
+- [x] Given invalid values for the new settings, loading fails naming the
       variable (unit).
-- [ ] On `nevis-test`, a one-page bill gives a non-empty summary within the
+- [x] On `nevis-test`, a one-page bill gives a non-empty summary within the
       timeout (integration).
-- [ ] `make check` and `make test-integration` pass.
+- [x] `make check` and `make test-integration` pass.
 
 ## Open Questions
 

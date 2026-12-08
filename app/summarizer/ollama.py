@@ -21,10 +21,13 @@ INVISIBLE = "".join(
     character
     for character in map(chr, range(sys.maxunicode + 1))
     if unicodedata.category(character) == "Cf"
+    or character in "\u034f\u115f\u1160\u2800\u3164"
+    or "\u180b" <= character <= "\u180f"
+    or "\ufe00" <= character <= "\ufe0f"
 )
 GAP = f"[\\s{INVISIBLE}]*"
 WORD = f"[{INVISIBLE}]*".join("document")
-MARKER = re.compile(f"<(?={GAP}/?{GAP}{WORD})", re.IGNORECASE)
+MARKER = re.compile(f"<(?={GAP}(?:/{GAP})?{WORD})", re.IGNORECASE)
 SENTENCE_END = re.compile(r"[.!?][\"'\u201d\u2019)\]]*(?=\s)")
 FIELD_CHARACTERS = 500
 
