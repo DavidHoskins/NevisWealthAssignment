@@ -102,6 +102,12 @@ document and the index's default pipeline adds chunks and vectors (2.2,
   just after a restart, `500` then that `400`; the token limit is `500`.
   All map to `503`, and nothing is stored on any of them. A timeout can
   still store the document.
+- The cap stays 20,000 and `SUMMARY_NUM_CTX` 8192 (0033, decided). The
+  cap fits 8192 tokens for English (about 4,900), but dense content under
+  the cap can exceed it: about 9,700 characters of digits, 8,900 of Greek
+  or 6,800 of emoji. Such an upload passes validation here and then fails
+  loudly with `502` in the summariser (`truncate: false`, 0041), by
+  design (8.7).
 - The largest valid body: `title` and `content` at their maximums with
   every character a JSON `\uXXXX` surrogate pair (12 bytes), plus the
   keys; 0036's Technical Notes give the figure for the defaults.

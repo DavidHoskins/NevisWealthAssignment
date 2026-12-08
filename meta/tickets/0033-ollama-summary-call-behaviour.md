@@ -4,7 +4,7 @@ title: "Ollama Summary Call Behaviour"
 date: "2026-12-08T00:47:40+00:00"
 author: DavidHoskins
 type: spike
-status: draft
+status: done
 priority: high
 parent: "0031"
 tags: [ollama, summaries, spike]
@@ -13,7 +13,7 @@ tags: [ollama, summaries, spike]
 # 0033: Ollama Summary Call Behaviour
 
 **Type**: Spike
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -63,13 +63,13 @@ Record a recommendation for 0041 and 0042: the checks on the reply, whether
 
 ## Acceptance Criteria
 
-- [ ] Each question has a written answer, with the commands and outputs that
+- [x] Each question has a written answer, with the commands and outputs that
       prove it, under `meta/notes/`.
-- [ ] The notes say whether 3.3's "nothing is silently cut off" holds with
+- [x] The notes say whether 3.3's "nothing is silently cut off" holds with
       the 20,000-character cap, and if not, what makes it hold.
-- [ ] If an answer contradicts the design (1.5, 3.3, 6.7) or ADR-0006, the
+- [x] If an answer contradicts the design (1.5, 3.3, 6.7) or ADR-0006, the
       design records it.
-- [ ] The dev stack's model volume is unchanged.
+- [x] The dev stack's model volume is unchanged.
 
 ## Open Questions
 

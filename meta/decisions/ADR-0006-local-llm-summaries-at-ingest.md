@@ -51,8 +51,10 @@ OpenSearch (ADR-0007).
   generation (fast `201`, an explicit summary state, re-queuing after
   restarts) is future work.
 - **Context window:** `num_ctx` is set explicitly and `content` length is
-  capped, so input is never silently cut off. Both are environment variables
-  (architecture design, sections 3.3 and 6).
+  capped, and the call sends `truncate: false`, so Ollama refuses (→ `502`)
+  rather than cuts input that exceeds `num_ctx`; input is never silently cut
+  off. `num_ctx` and the cap are environment variables (architecture design,
+  sections 3.3 and 6).
 
 ## Consequences
 
@@ -72,6 +74,15 @@ OpenSearch (ADR-0007).
 ### Neutral
 
 - The `Summarizer` interface allows a hosted LLM later through configuration
+
+### Later changes
+
+- 2026-12-08: the call sends `truncate: false`. Spike 0033 found that
+  Ollama 0.40.19 silently cuts a prompt longer than `num_ctx` (it keeps the
+  end and drops the system prompt), and that the 20,000-character cap fits
+  8192 tokens only for English. With `truncate: false` Ollama refuses such
+  a prompt with `400`, answered `502`
+  (`meta/notes/2026-12-08-0033-ollama-summary-call-behaviour.md`).
 
 ## References
 
