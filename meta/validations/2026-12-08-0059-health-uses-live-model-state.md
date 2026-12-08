@@ -368,3 +368,50 @@ $ wc -l README.md
 
 No `nevis-test` container is left; `nevis-test-ollama-models` is the
 external model cache `make test-integration` keeps on purpose.
+
+## 6. Design doc edit (after master with 0058 was merged in)
+
+The edit touches 1.2 table row 3, 5.1 `/health`, 8.3 (`start_period` 45
+minutes, four waits, 37 minutes; the deployment HTTPS clause marked
+planned, not built) and 8.7 (the restart window). 1.1, 1.2 around line 246
+and 6.6 were read and are still correct.
+
+Before:
+
+```
+$ grep -n -E 'reads .DEPLOYED|model .DEPLOYED|start_period. *$|^    4[05] minutes|over HTTPS with credentials|profile API|three 300 s|32 minutes|37 minutes|four 300 s|redeploys it' meta/research/2026-12-01-search-api-architecture.md
+177:| 3 | Embedding model, ... | register (name, version, `TORCH_SCRIPT`), confirm the hash, deploy, polling each task, then wait until the model reads `DEPLOYED` (changed in 0019: the deploy task can read `COMPLETED` while the model still reads `DEPLOYING`) | `DEPLOYED` → use it; `REGISTERED` or `UNDEPLOYED` → deploy; `REGISTERING` or `DEPLOYING` (ML Commons redeploys by itself after a restart) → wait until it settles | register/deploy task `FAILED`, or a timeout; another hash or format; ... |
+1034:  embedding model `DEPLOYED`) and that Ollama is reachable with the summary
+1860:  - `opensearch`: `_cluster/health` (in deployment: over HTTPS with credentials and our CA)
+1867:    the api reads unhealthy after about 15 s of failures; `start_period`
+1868:    40 minutes, so failures don't count while a first start registers the
+1871:    (`OPENSEARCH_STARTUP_TIMEOUT_SECONDS`), up to three 300 s waits for the
+1874:    (`SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`), 32 minutes in all, plus margin
+2121:  `DEPLOYED` before it redeploys it; the startup check accepts it,
+(exit 0)
+```
+
+(Line 177 is shortened here, with `...` marking the unchanged parts.)
+
+After:
+
+```
+$ grep -n -E '<same pattern>' meta/research/2026-12-01-search-api-architecture.md
+177:| 3 | Embedding model, ... | register (name, version, `TORCH_SCRIPT`), confirm the hash, deploy, polling each task, then wait until the model reads `DEPLOYED` (changed in 0019: the deploy task can read `COMPLETED` while the model still reads `DEPLOYING`); on every path, last, wait until a node reports the model `DEPLOYED` in the ML Commons profile API (`GET /_plugins/_ml/profile/models/<id>`, 0059), since after a restart the stored state reads `DEPLOYED` before the model is loaded | `DEPLOYED` → use it once a node has it loaded (ML Commons redeploys by itself after a restart; the step waits for that and doesn't deploy); `REGISTERED` or `UNDEPLOYED` → deploy; `REGISTERING` or `DEPLOYING` → wait until it settles | register/deploy task `FAILED`, or a timeout (including no node loading the model in time, with the redeploy steps in the error); another hash or format; ... |
+1034:  node reporting the embedding model `DEPLOYED` in the ML Commons profile
+1862:  - `opensearch`: `_cluster/health` (in deployment, planned, not built: over HTTPS with credentials and our CA, 8.5)
+1869:    the api reads unhealthy after about 15 s of failures; `start_period`
+1870:    45 minutes, so failures don't count while a first start registers the
+1873:    (`OPENSEARCH_STARTUP_TIMEOUT_SECONDS`), up to four 300 s waits for the
+1876:    (`SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`), 37 minutes in all, plus margin
+2125:  model's stored state reads `DEPLOYED` for the first seconds of that
+2127:  from the profile API instead, so after `make down` and `make up` the api
+(exit 0)
+$ make check        (summary lines)
+All checks passed!
+135 files already formatted
+Success: no issues found in 130 source files
+TOTAL    1570      0    276      0   100%
+===================== 1276 passed, 82 deselected in 48.21s =====================
+(exit 0)
+```
