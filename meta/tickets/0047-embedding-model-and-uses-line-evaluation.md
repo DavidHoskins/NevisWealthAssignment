@@ -89,21 +89,22 @@ four combinations selectable by settings.
 
 ## Acceptance Criteria
 
-- [ ] `data/evaluation/documents.json` and `data/evaluation/queries.json`
+- [x] `data/evaluation/documents.json` and `data/evaluation/queries.json`
       hold the 25 documents and about 20 labelled queries, committed before
       the first run; the notes name that commit.
-- [ ] `make eval EMBEDDING_MODEL=… DOCUMENT_USES_EXPANSION=…` runs one
+- [x] `make eval EMBEDDING_MODEL=… DOCUMENT_USES_EXPANSION=…` runs one
       combination on a fresh `nevis-eval` stack and writes its results as
-      JSON; it leaves the dev and test stacks alone.
-- [ ] All four combinations are run (uses-on ones 3 times) and every
+      JSON; it leaves the dev and test stacks alone. (Since bge-m3 was
+      removed, `make eval` takes only `DOCUMENT_USES_EXPANSION` and `RUN`.)
+- [x] All four combinations are run (uses-on ones 3 times) and every
       command, output and exit code is recorded in the notes.
-- [ ] The notes' table gives, per combination: errors at its default
+- [x] The notes' table gives, per combination: errors at its default
       threshold, the separation gap, the tuned threshold with its errors,
       ingest latency, search latency and memory.
-- [ ] The notes recommend the defaults, and the user's choice is recorded.
-- [ ] If the user picks new defaults: they're set test first, and
+- [x] The notes recommend the defaults, and the user's choice is recorded.
+- [x] If the user picks new defaults: they're set test first, and
       `make check` and `make test-integration` pass.
-- [ ] Open question 2 and 4.4's threshold text in the design point at the
+- [x] Open question 2 and 4.4's threshold text in the design point at the
       notes.
 
 ## Open Questions

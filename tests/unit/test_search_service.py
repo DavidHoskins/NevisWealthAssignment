@@ -94,7 +94,7 @@ async def test_both_searches_run_with_the_settings_and_their_results_merge(
         ClientResult(client=client(2)),
     ]
     assert clients.searches == [(Q, 10)]
-    assert documents.searches == [(Q, 10, 0.35)]
+    assert documents.searches == [(Q, 10, 0.45)]
 
 
 async def test_the_limits_and_k_come_from_the_settings(environment: None) -> None:

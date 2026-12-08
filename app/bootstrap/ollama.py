@@ -2,7 +2,6 @@ from typing import Any
 
 TAGS_PATH = "/api/tags"
 PULL_PATH = "/api/pull"
-EMBEDDINGS_PATH = "/v1/embeddings"
 PULL_SUCCESS = "success"
 MEGABYTE = 1_000_000
 

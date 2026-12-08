@@ -17,10 +17,6 @@ ATTEMPTS = 3
 RAW_K = 200
 WARM_QUERY = "address proof"
 WARM_RUNS = 10
-THRESHOLDS = {
-    "minilm": "search_document_min_similarity",
-    "bge-m3": "search_document_min_similarity_bge_m3",
-}
 
 
 def pause(phases: dict[str, list[float]], name: str) -> None:
@@ -85,12 +81,11 @@ def raw_cosines(
 
 
 def main(out: Path, limit: int) -> None:
-    model = os.environ["EMBEDDING_MODEL"]
     uses_expansion = os.environ["DOCUMENT_USES_EXPANSION"].strip().lower() == "true"
     dataset = json.loads((DATA / "documents.json").read_text())
     documents = dataset["documents"][:limit] if limit else dataset["documents"]
     queries = json.loads((DATA / "queries.json").read_text())["queries"]
-    threshold = float(Settings.model_fields[THRESHOLDS[model]].default)
+    threshold = float(Settings.model_fields["search_document_min_similarity"].default)
     api = httpx.Client(
         base_url=os.environ["EVAL_API_URL"],
         headers={"X-API-Key": os.environ["EVAL_API_KEY"]},
@@ -164,7 +159,6 @@ def main(out: Path, limit: int) -> None:
     phases["search"] = [start, time.time()]
 
     result = {
-        "embedding_model": model,
         "uses_expansion": uses_expansion,
         "default_threshold": threshold,
         "index": index,

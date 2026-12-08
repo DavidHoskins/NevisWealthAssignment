@@ -14,7 +14,6 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-from app.bootstrap.embedding import PROFILES, EmbeddingModel, EmbeddingProfile
 from app.bootstrap.indices import MAPPINGS
 from app.logging.redaction import STRATEGIES, Strategy, field_key
 from app.schemas.documents import TITLE_MAX_CHARS
@@ -89,11 +88,6 @@ Sha256 = Annotated[
     str, StringConstraints(strip_whitespace=True, to_lower=True), AfterValidator(_require_sha256)
 ]
 
-EmbeddingModelName = Annotated[
-    EmbeddingModel,
-    BeforeValidator(lambda value: value.strip().lower() if isinstance(value, str) else value),
-]
-
 LogLevel = Annotated[
     Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
     BeforeValidator(lambda value: value.strip().upper() if isinstance(value, str) else value),
@@ -121,15 +115,12 @@ class Settings(BaseSettings):
     opensearch_url: HttpUrlText = "http://opensearch:9200"
     opensearch_startup_timeout_seconds: Timeout = 120
     opensearch_request_timeout_seconds: Timeout = 15
-    embedding_model: EmbeddingModelName = "minilm"
     embedding_model_name: Name = "huggingface/sentence-transformers/all-MiniLM-L6-v2"
     embedding_model_version: Name = "1.0.2"
     embedding_model_content_hash: Sha256 = (
         "25e2858993cd477936f24e412a508b005aa6b59a308301cc69690e4b90cab439"
     )
     embedding_model_deploy_timeout_seconds: Timeout = 300
-    embedding_ollama_model: Name = "bge-m3"
-    embedding_model_pull_timeout_seconds: Timeout = 900
     health_check_timeout_seconds: Timeout = 5
     ollama_url: HttpUrlText = "http://ollama:11434"
     summary_model: Name = "qwen2.5:1.5b"
@@ -146,23 +137,12 @@ class Settings(BaseSettings):
     search_max_documents: PositiveInt = 10
     search_max_results: PositiveInt = 20
     search_rrf_k: PositiveInt = 60
-    search_document_min_similarity: Similarity = 0.35
-    search_document_min_similarity_bge_m3: Similarity = 0.375
+    search_document_min_similarity: Similarity = 0.45
     log_level: LogLevel = "INFO"
     log_redact_fields: RedactFields = DEFAULT_REDACT_FIELDS
     log_redact_hmac_key: Annotated[SecretStr | None, BeforeValidator(_blank_as_none)] = Field(
         default=None, validate_default=True
     )
-
-    @property
-    def embedding_profile(self) -> EmbeddingProfile:
-        return PROFILES[self.embedding_model]
-
-    @property
-    def document_min_similarity(self) -> float:
-        if self.embedding_model == "bge-m3":
-            return self.search_document_min_similarity_bge_m3
-        return self.search_document_min_similarity
 
     @field_validator("summary_max_tokens")
     @classmethod

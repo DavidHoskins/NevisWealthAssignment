@@ -21,14 +21,14 @@ async def ensure_pipeline(
         raise StartupCheckError(
             f"The {label} needs the embedding model ID, which the embedding model step sets"
         )
-    found = await request(f"read the {label}", get(id=pipeline.id), missing_ok=True)
+    found = await request(f"read the {label}", get(id=pipeline.name), missing_ok=True)
     if found is None:
         await request(
-            f"create the {label}", put(id=pipeline.id, body=pipeline.definition(model_id))
+            f"create the {label}", put(id=pipeline.name, body=pipeline.definition(model_id))
         )
         logger.info("Created %s version %d with model %s", label, pipeline.version, model_id)
         return
-    body = found[pipeline.id]
+    body = found[pipeline.name]
     version = body.get("version")
     if version != pipeline.version:
         raise StartupCheckError(
@@ -48,11 +48,9 @@ async def ensure_pipeline(
 
 async def ensure_ingest_pipeline(context: StartupContext) -> None:
     ingest = context.opensearch.ingest
-    pipeline = INGEST_PIPELINE.for_profile(context.settings.embedding_profile)
-    await ensure_pipeline(context, pipeline, ingest.get_pipeline, ingest.put_pipeline)
+    await ensure_pipeline(context, INGEST_PIPELINE, ingest.get_pipeline, ingest.put_pipeline)
 
 
 async def ensure_search_pipeline(context: StartupContext) -> None:
     pipelines = context.opensearch.search_pipeline
-    pipeline = SEARCH_PIPELINE.for_profile(context.settings.embedding_profile)
-    await ensure_pipeline(context, pipeline, pipelines.get, pipelines.put)
+    await ensure_pipeline(context, SEARCH_PIPELINE, pipelines.get, pipelines.put)

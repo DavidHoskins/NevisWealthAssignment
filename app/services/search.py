@@ -12,7 +12,7 @@ async def search(
 ) -> list[SearchResult]:
     found_clients = asyncio.create_task(clients.search(q, settings.search_max_clients))
     found_documents = asyncio.create_task(
-        documents.search(q, settings.search_max_documents, settings.document_min_similarity)
+        documents.search(q, settings.search_max_documents, settings.search_document_min_similarity)
     )
     try:
         client_hits, document_hits = await asyncio.gather(found_clients, found_documents)

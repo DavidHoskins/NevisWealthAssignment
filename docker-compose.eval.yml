@@ -5,7 +5,6 @@ services:
       EVAL_API_URL: http://api:8000
       EVAL_API_KEY: evaluation-key
       OPENSEARCH_URL: http://opensearch:9200
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-minilm}
       DOCUMENT_USES_EXPANSION: ${DOCUMENT_USES_EXPANSION:-true}
 
   api:
@@ -13,7 +12,6 @@ services:
     env_file: !reset []
     environment:
       API_KEYS: evaluation-key
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-minilm}
       DOCUMENT_USES_EXPANSION: ${DOCUMENT_USES_EXPANSION:-true}
     ports: !reset []
 
