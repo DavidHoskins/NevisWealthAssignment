@@ -522,7 +522,10 @@ the deployed model, startup fails (section 1.2).
 2. Generate `id` (a random UUID).
 3. **Reserve the email:** `client-emails/_create/{email key}` with
    `{client_id}` → if it already exists, **`409 Conflict`**. Atomic, with no
-   check-then-write race.
+   check-then-write race. A reservation whose outcome is unknown
+   (`WriteOutcomeUnknown`) is `503`: nothing is saved, and since the
+   reservation may exist, it is logged at **ERROR** with the email and
+   client ID, like step 5 (0040).
 4. **Save the client:** `clients/_create/{id}` with `refresh=wait_for`, so
    it's searchable as soon as the `201` is returned.
 5. **If step 4 fails:** release the reservation (2.3; the compensating step) with

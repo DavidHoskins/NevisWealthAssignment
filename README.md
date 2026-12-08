@@ -214,9 +214,35 @@ The `.env.example` placeholder, `replace-with-a-random-key`, is accepted as
 a real key. Don't copy `.env.example` by hand: use `make env`, or set a
 random key.
 
-`/docs` has an **Authorize** button for the key once a business endpoint
-exists. Keys are never logged: the header and the setting are always
+`/docs` has an **Authorize** button for the key. Keys are never logged: the header and the setting are always
 redacted (see [Configuration](#configuration)).
+
+## Clients
+
+`POST /clients` creates a client and returns `201` with it, searchable at
+once:
+
+    curl -X POST http://127.0.0.1:8000/clients \
+      -H "X-API-Key: <key>" -H "Content-Type: application/json" \
+      -d '{"first_name": "John", "last_name": "Doe",
+           "email": "John.Doe@NevisWealth.com",
+           "social_links": ["https://www.linkedin.com/in/johndoe"]}'
+
+```json
+{"id": "6f1c2a9e-0b7d-4c55-9a1e-3d2f8b7c4e10", "first_name": "John",
+ "last_name": "Doe", "email": "John.Doe@NevisWealth.com",
+ "description": null, "social_links": ["https://www.linkedin.com/in/johndoe"]}
+```
+
+The email is stored as sent, but unique regardless of case:
+`john.doe@neviswealth.com` then gets `409` with the detail `A client with
+this email already exists`, and no email or ID. The email is reserved
+first, then the client saved. If OpenSearch fails, the answer is `503`
+and the reservation is removed, retried a few times. If that fails too,
+or the reservation or the save may have been applied (it timed out or
+lost its connection), the reservation stays and an `ERROR` line gives the client ID and the
+masked email: delete the `client-emails` document whose `client_id` is
+that ID to free the email.
 
 ## Errors
 
@@ -272,7 +298,8 @@ redacted.
 
 `/docs` shows the `422` of each route that takes input, the `400`, the
 `413` and the `415` of each route with a JSON body, the `401` of each business
-endpoint, and the `503` of `/health`.
+endpoint, the `409` and `503` of `POST /clients`, and the `503` of
+`/health`.
 
 ## Health
 
