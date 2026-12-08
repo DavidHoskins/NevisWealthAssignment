@@ -1,0 +1,137 @@
+from collections.abc import Callable
+from typing import NoReturn
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from opensearchpy import ConnectionError as OpenSearchConnectionError
+
+from app.api.errors import PROBLEM_JSON
+from app.services.errors import (
+    Conflict,
+    DependencyFailed,
+    DependencyTimeout,
+    DependencyUnavailable,
+    NotFound,
+)
+from tests.component.conftest import Lines
+
+pytestmark = pytest.mark.usefixtures("isolated_logging")
+
+ERRORS: dict[str, Callable[[], Exception]] = {
+    "not-found": lambda: NotFound("Client not found"),
+    "conflict": lambda: Conflict("A client with this email already exists"),
+    "unavailable": lambda: DependencyUnavailable("opensearch"),
+    "timeout": lambda: DependencyTimeout("ollama"),
+    "failed": lambda: DependencyFailed("ollama"),
+}
+CAUSE = "Cannot connect to host opensearch.internal:9200 for jane.doe@neviswealth.com"
+UNAVAILABLE = (503, "Service Unavailable", "A dependency is unavailable")
+
+
+def connection_error() -> OpenSearchConnectionError:
+    return OpenSearchConnectionError("N/A", CAUSE, OSError("refused"))
+
+
+def unavailable() -> NoReturn:
+    raise DependencyUnavailable("opensearch")
+
+
+@pytest.fixture(autouse=True)
+def routes(app: FastAPI) -> None:
+    async def caused() -> None:
+        try:
+            raise connection_error()
+        except OpenSearchConnectionError as error:
+            raise DependencyUnavailable("opensearch") from error
+
+    async def context() -> None:
+        try:
+            raise connection_error()
+        except OpenSearchConnectionError:
+            unavailable()
+
+    async def domain(name: str) -> None:
+        raise ERRORS[name]()
+
+    app.add_api_route("/test/domain/caused", caused)
+    app.add_api_route("/test/domain/context", context)
+    app.add_api_route("/test/domain/{name}", domain)
+
+
+def assert_problem(response: httpx.Response, status: int, title: str, detail: str) -> None:
+    assert response.status_code == status
+    assert response.headers["content-type"] == PROBLEM_JSON
+    assert response.json() == {
+        "type": "about:blank",
+        "title": title,
+        "status": status,
+        "detail": detail,
+    }
+    assert response.headers["X-Request-ID"]
+
+
+@pytest.mark.parametrize(
+    ("name", "status", "title", "detail", "dependency"),
+    [
+        ("not-found", 404, "Not Found", "Client not found", None),
+        ("conflict", 409, "Conflict", "A client with this email already exists", None),
+        ("unavailable", *UNAVAILABLE, "opensearch"),
+        ("timeout", 504, "Gateway Timeout", "A dependency timed out", "ollama"),
+        ("failed", 502, "Bad Gateway", "A dependency failed", "ollama"),
+    ],
+)
+async def test_each_domain_error_becomes_its_problem(
+    client: httpx.AsyncClient,
+    logs: Lines,
+    name: str,
+    status: int,
+    title: str,
+    detail: str,
+    dependency: str | None,
+) -> None:
+    response = await client.get(f"/test/domain/{name}")
+
+    assert_problem(response, status, title, detail)
+    lines = logs()
+    errors = [line for line in lines if line["level"] == "ERROR"]
+    assert not [line for line in lines if line["event"] == "Unhandled error"]
+    if dependency is None:
+        assert errors == []
+        return
+    [error] = errors
+    assert error["logger"] == "app.api.errors"
+    assert error["event"] == "Dependency error"
+    assert error["dependency"] == dependency
+    assert error["status"] == status
+    assert error["cause"] is None
+    assert error["request_id"] == response.headers["X-Request-ID"]
+
+
+async def test_a_dependency_error_keeps_its_cause_out_of_the_body(
+    client: httpx.AsyncClient, logs: Lines
+) -> None:
+    response = await client.get("/test/domain/caused")
+
+    assert_problem(response, *UNAVAILABLE)
+    for text in ("opensearch", "9200", "jane", "neviswealth", "ConnectionError", "refused"):
+        assert text not in response.text
+    lines = logs()
+    [error] = [line for line in lines if line["level"] == "ERROR"]
+    assert error["event"] == "Dependency error"
+    assert error["cause"].startswith("ConnectionError:")
+    assert "opensearch.internal:9200" in error["cause"]
+    assert "j***@neviswealth.com" in error["cause"]
+    assert "jane.doe" not in error["cause"]
+    [handled] = [line for line in lines if line["event"] == "Request handled"]
+    assert lines.index(handled) > lines.index(error)
+    assert handled["status"] == 503
+
+
+async def test_a_cause_raised_without_from_is_still_logged(
+    client: httpx.AsyncClient, logs: Lines
+) -> None:
+    await client.get("/test/domain/context")
+
+    [error] = [line for line in logs() if line["level"] == "ERROR"]
+    assert "opensearch.internal:9200" in error["cause"]

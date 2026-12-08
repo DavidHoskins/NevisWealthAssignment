@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable, Coroutine, Mapping
 from http import HTTPStatus
 from typing import Any
@@ -9,8 +10,19 @@ from pydantic import BaseModel
 from pydantic.json_schema import models_json_schema
 from starlette.exceptions import HTTPException
 
+from app.services.errors import (
+    Conflict,
+    DependencyError,
+    DependencyFailed,
+    DependencyTimeout,
+    DependencyUnavailable,
+    NotFound,
+)
+
 PROBLEM_JSON = "application/problem+json"
 TITLES = {413: "Content Too Large", 422: "Unprocessable Content"}
+Handler = Callable[[Request, Any], Coroutine[Any, Any, Response]]
+logger = logging.getLogger(__name__)
 
 
 class Problem(BaseModel):
@@ -67,11 +79,37 @@ async def server_error(request: Request, exc: Exception) -> Response:
     return problem_response(500, "An unexpected error occurred")
 
 
-ERROR_HANDLERS: dict[
-    int | type[Exception], Callable[[Request, Any], Coroutine[Any, Any, Response]]
-] = {
+def refusal(status: int) -> Handler:
+    async def handle(request: Request, exc: NotFound | Conflict) -> Response:
+        return problem_response(status, exc.detail)
+
+    return handle
+
+
+def dependency_error(status: int, detail: str) -> Handler:
+    async def handle(request: Request, exc: DependencyError) -> Response:
+        cause = exc.__cause__ or exc.__context__
+        logger.error(
+            "Dependency error",
+            extra={
+                "dependency": exc.dependency,
+                "status": status,
+                "cause": None if cause is None else f"{type(cause).__name__}: {cause}",
+            },
+        )
+        return problem_response(status, detail)
+
+    return handle
+
+
+ERROR_HANDLERS: dict[int | type[Exception], Handler] = {
     HTTPException: http_error,
     RequestValidationError: validation_error,
+    NotFound: refusal(404),
+    Conflict: refusal(409),
+    DependencyUnavailable: dependency_error(503, "A dependency is unavailable"),
+    DependencyTimeout: dependency_error(504, "A dependency timed out"),
+    DependencyFailed: dependency_error(502, "A dependency failed"),
     Exception: server_error,
 }
 
