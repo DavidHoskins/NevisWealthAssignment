@@ -1,7 +1,9 @@
 ---
 date: "2026-12-08"
-git_commit: 63a7846
+git_commit: 1b93cd0
 branch: master
+last_updated: "2026-12-08"
+last_updated_note: "Brought up to date with the code after tickets 0052-0064 (ticket 0065)"
 repository: Nevis - Backend Home Assignment
 topic: "System explainer: how every part of the Nevis search API works, and why"
 tags: [research, explainer, opensearch, fastapi, ollama, search]
@@ -12,9 +14,10 @@ language: ASD-STE100 Simplified Technical English
 # The Nevis Search API: A System Explainer
 
 This explainer is for the owner of the repository. It tells how each part of
-the system works and why the design is so. The code on `master` at `63a7846`
+the system works and why the design is so. The code on `master` at `1b93cd0`
 is the reference. Each important statement has a `file:line` reference.
-Section 12 lists the places where the documents and the code do not agree.
+Section 12 lists the places where the documents and the code did not agree,
+and the change that fixed each one.
 
 ## Overview
 
@@ -72,13 +75,13 @@ summaries and uses lines, and every fault is loud.
 ### 1.1 Containers
 
 `docker-compose.yml` defines four services in the project `nevis`
-(`docker-compose.yml:1-71`).
+(`docker-compose.yml:1-69`).
 
 | Service | Image | Role | Reference |
 |---|---|---|---|
 | `api` | `nevis-search-api:runtime`, built from the `runtime` target | The FastAPI service on port 8000 | `docker-compose.yml:13-36`, `Dockerfile:19-28` |
 | `opensearch` | `opensearchproject/opensearch:3.10.1`, pinned by digest | Data store, search engine, embedding model host | `docker-compose.yml:38-56` |
-| `ollama` | `ollama/ollama:0.40.19`, pinned by digest | Local LLM for summaries and uses lines | `docker-compose.yml:58-71` |
+| `ollama` | `ollama/ollama:0.40.19`, pinned by digest | Local LLM for summaries and uses lines | `docker-compose.yml:58-69` |
 | `tools` | `nevis-search-api:dev`, built from the `dev` target | Lint, type check, tests, evaluation scripts | `docker-compose.yml:4-11` |
 
 The `Dockerfile` has four stages (`Dockerfile:1-28`):
@@ -100,7 +103,7 @@ The `tools` service is in the `tools` profile (`docker-compose.yml:5`). Thus
 ### 1.2 Networks
 
 The compose file defines two user-defined bridge networks
-(`docker-compose.yml:73-75`):
+(`docker-compose.yml:71-73`):
 
 - `search` holds `api` and `opensearch`.
 - `llm` holds `api` and `ollama`.
@@ -114,23 +117,26 @@ on both networks (`docker-compose.test.yml:2-7`,
 
 ### 1.3 Volumes and ports
 
-Two named volumes keep data across restarts (`docker-compose.yml:77-79`):
+Two named volumes keep data across restarts (`docker-compose.yml:75-77`):
 
 - `opensearch-data` holds the indices and the registered model.
 - `ollama-models` holds the downloaded LLM (about 1 GB).
 
 `make clean` runs `docker compose down -v` and deletes both volumes
-(`Makefile:54-55`).
+(`Makefile:56-57`).
 
 The test stack and the evaluation stack use one external volume,
 `nevis-test-ollama-models` (`docker-compose.test.yml:14-20`,
 `docker-compose.eval.yml:23-29`). Thus the LLM downloads only once for these
 stacks. Their teardown does not delete it.
 
-All published ports bind to `127.0.0.1` only (`docker-compose.yml:21-22`,
-`47-48`, `62-63`). Port 9200 (OpenSearch) and port 11434 (Ollama) are for
-debug work. The test and evaluation files remove all ports with `!reset []`.
-This is why the README asks for Compose 2.24.4 or later.
+The stack publishes two ports, and both bind to `127.0.0.1` only
+(`docker-compose.yml:21-22`, `47-48`). Port 8000 is the API. Port 9200
+(OpenSearch) is for debug work. The `ollama` service publishes no port
+(`docker-compose.yml:58-69`). Only the API calls Ollama, on the `llm`
+network, and the Ollama API has no authentication. The test and evaluation
+files remove all ports with `!reset []`. This is why the README asks for
+Compose 2.24.4 or later.
 
 > **WARNING:** The OpenSearch security plugin is off
 > (`DISABLE_SECURITY_PLUGIN: "true"`, `docker-compose.yml:43`). Anything that
@@ -142,22 +148,34 @@ Each service has a compose health check:
 
 - `opensearch` calls `_cluster/health?wait_for_status=yellow`
   (`docker-compose.yml:51-56`).
-- `ollama` runs `ollama list` (`docker-compose.yml:66-71`).
+- `ollama` runs `ollama list` (`docker-compose.yml:64-69`).
 - `api` calls its own `GET /health` with a small Python command, because the
-  slim image has no `curl` (`docker-compose.yml:31-36`).
+  slim image has no `curl` (`docker-compose.yml:31-36`). `/health` reads the
+  live state of the embedding model (section 8.4).
 
 `api` starts only after `opensearch` and `ollama` are healthy
-(`docker-compose.yml:26-30`). The api health check has a `start_period` of 40
-minutes (`docker-compose.yml:36`). The worst case of the startup timeouts is
-about 32 minutes (design 8.3). Failures in the start period do not count, so
-a slow first start does not mark the api unhealthy.
+(`docker-compose.yml:26-30`). The api health check has a `start_period` of 45
+minutes (`docker-compose.yml:36`). Failures in the start period do not count,
+so a slow first start does not mark the api unhealthy.
+
+The worst case of the default startup timeouts is 37 minutes (design 8.3):
+
+- 120 s for the cluster health (`OPENSEARCH_STARTUP_TIMEOUT_SECONDS`).
+- Four waits of 300 s for the embedding model
+  (`EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS`). These are the register task,
+  the deploy task, the settle and the load on a node (section 3.5).
+- 900 s for the pull of the summary model
+  (`SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`).
+
+The 8 minutes over the worst case are for the calls between the waits and
+for the start of the api process.
 
 ### 1.5 Which component calls which
 
 The API holds two long-lived HTTP client objects. The lifespan hook makes
-both (`app/main.py:51-54`):
+both (`app/main.py:57-60`):
 
-- An `AsyncOpenSearch` object for OpenSearch (`app/bootstrap/opensearch.py:17-24`).
+- An `AsyncOpenSearch` object for OpenSearch (`app/bootstrap/opensearch.py:30-37`).
 - An `httpx.AsyncClient` for Ollama, with `OLLAMA_URL` as its base URL.
 
 The API sends only plain text to OpenSearch. It never sends or receives a
@@ -211,21 +229,23 @@ things in order (`app/asgi.py:6-11`):
 2. It calls `configure_logging` with a `RedactionFilter`.
 3. It calls `create_app(settings)`.
 
-`create_app` builds the application (`app/main.py:43-71`):
+`create_app` builds the application (`app/main.py:49-80`):
 
-- It makes an `Api` object, a `FastAPI` subclass (`app/main.py:28-40`). The
+- It makes an `Api` object, a `FastAPI` subclass (`app/main.py:34-46`). The
   subclass passes `max_body_size` to FastAPI and wraps the middleware stack.
-- It registers `ERROR_HANDLERS` (`app/main.py:62`).
+  The object gets the title, the version and the description that `/docs`
+  shows (`app/main.py:26-31`, `66-73`).
+- It registers `ERROR_HANDLERS` (`app/main.py:71`).
 - It adds the `health` router directly on the app, without an API key
-  (`app/main.py:66`).
+  (`app/main.py:75`).
 - It makes one business router with the dependency `require_api_key`, and
-  adds each router of `BUSINESS_ROUTERS` to it (`app/main.py:67-70`).
+  adds each router of `BUSINESS_ROUTERS` to it (`app/main.py:76-79`).
 
 `BUSINESS_ROUTERS` holds `clients.router`, `documents.build_router` and
 `search.router` (`app/main.py:21-25`). The documents entry is a function, not
 a router. `create_app` calls it with the settings, because the request body
 model depends on `DOCUMENT_CONTENT_MAX_CHARS`
-(`app/api/routes/documents.py:25-54`). Thus OpenAPI shows the real
+(`app/api/routes/documents.py:15-45`). Thus OpenAPI shows the real
 `maxLength`.
 
 > **CAUTION:** A router that you add with `app.include_router` is public. Add
@@ -247,7 +267,7 @@ A request goes through these layers, from the outside to the inside:
 7. The repository, which calls OpenSearch. The summariser calls Ollama.
 
 `Api.build_middleware_stack` puts the two custom middlewares outside
-Starlette's own stack (`app/main.py:33-35`). The request ID middleware is the
+Starlette's own stack (`app/main.py:39-41`). The request ID middleware is the
 outermost layer. Thus it can add the `X-Request-ID` header to every
 response, a `500` too.
 
@@ -281,7 +301,7 @@ The limit is `REQUEST_BODY_MAX_BYTES`, 262144 bytes by default
    compares the digit count first, so a huge header value never becomes a
    huge integer.
 2. FastAPI's `max_body_size` counts a streamed body without
-   `Content-Length` while it reads it (`app/main.py:30`).
+   `Content-Length` while it reads it (`app/main.py:36`).
 
 So a `413` comes before the API key check, before `415` and before `400`.
 Why: an anonymous caller can make the API buffer at most one limit of bytes
@@ -296,8 +316,8 @@ frame. Startup fails if that number is more than the limit
 ### 2.5 API-key authentication
 
 `require_api_key` is the dependency on the business router
-(`app/api/dependencies.py:40-51`). It reads the `X-API-Key` header through
-`APIKeyHeader(..., auto_error=False)` (`app/api/dependencies.py:13`). It
+(`app/api/dependencies.py:46-57`). It reads the `X-API-Key` header through
+`APIKeyHeader(..., auto_error=False)` (`app/api/dependencies.py:15`). It
 encodes the value as Latin-1 bytes. Then it calls `hmac.compare_digest`
 against every key in `API_KEYS`. The list comprehension compares all keys
 and does not stop at the first match. So the time does not show which key
@@ -361,8 +381,11 @@ The dependency error handler logs one line, `Dependency error`, at `ERROR`
 (`app/api/errors.py:97-112`). The line has `dependency`, `status`, `cause`,
 `reason` and `context`. For an opensearch-py `TransportError`, `cause` holds
 only the type, the status code and the first 100 characters of the error
-type (`app/api/errors.py:90-94`). Why: OpenSearch's reason text can quote a
-field value, which can be personal data.
+type (`app/api/errors.py:90-93`). For any other cause, `cause` holds only the
+type name, for example `SerializationError` (`app/api/errors.py:94`). Why:
+OpenSearch's reason text can quote a field value, which can be personal
+data. The text of a `SerializationError` can hold the request body, thus
+document text.
 
 `document_problems` changes the OpenAPI document (`app/api/errors.py:130-154`).
 It moves each error response to `application/problem+json`. It adds the 400,
@@ -418,7 +441,7 @@ central filter redacts every log line.
 ### 3.1 The lifespan hook and the steps
 
 The lifespan hook opens the OpenSearch and Ollama client objects. Then it
-runs the startup check (`app/main.py:49-58`). The check is a tuple of seven
+runs the startup check (`app/main.py:55-64`). The check is a tuple of seven
 steps (`app/bootstrap/steps/__init__.py:8-16`):
 
 1. `wait_for_cluster_health`
@@ -431,8 +454,8 @@ steps (`app/bootstrap/steps/__init__.py:8-16`):
 
 `run_startup_check` runs them in order and logs `Startup check passed`
 (`app/bootstrap/runner.py:92-95`). Then the hook stores the context as
-`app.state.startup` (`app/main.py:57`). Request handlers get it through
-`get_startup` (`app/api/dependencies.py:21-23`). The context holds the
+`app.state.startup` (`app/main.py:63`). Request handlers get it through
+`get_startup` (`app/api/dependencies.py:23-25`). The context holds the
 settings, the two client objects and the embedding model ID
 (`app/bootstrap/context.py:9-14`).
 
@@ -465,10 +488,10 @@ A one-shot call does not retry. If it fails, the start stops, and the next
 `make up` continues, because every step reads first.
 
 The `AsyncOpenSearch` object has no transport retries
-(`app/bootstrap/opensearch.py:17-24`): `max_retries=0` and
+(`app/bootstrap/opensearch.py:30-37`): `max_retries=0` and
 `retry_on_timeout=False`. `SingleAttemptConnection` also stops aiohttp from
 sending a request again after a dropped connection
-(`app/bootstrap/opensearch.py:11-14`). Why: a retried `_create` that the
+(`app/bootstrap/opensearch.py:24-27`). Why: a retried `_create` that the
 cluster already applied would answer `409` to its own request (design 1.3).
 Only code that knows the operation can retry it safely.
 
@@ -518,45 +541,70 @@ does not silently remove the newer build's protection.
 ### 3.5 Step 3: the MiniLM embedding model
 
 `ensure_embedding_model` finds, registers and deploys the model
-(`app/bootstrap/steps/embedding_model.py:16-65`). The default model is
+(`app/bootstrap/steps/embedding_model.py:17-67`). The default model is
 `huggingface/sentence-transformers/all-MiniLM-L6-v2`, version `1.0.2`
 (`app/config.py:118-122`). It gives 384-dimension vectors.
 
 The step does these actions:
 
 1. It searches the ML Commons model index for the exact name
-   (`app/bootstrap/steps/embedding_model.py:20-34`). The query excludes
+   (`app/bootstrap/steps/embedding_model.py:21-35`). The query excludes
    records with a `chunk_number` field. ML Commons stores the model file in
    chunk records next to one metadata record, and the step wants only the
    metadata record.
 2. If it finds more than one model, it stops. The error lists each ID and the
-   commands to remove the extras (`app/bootstrap/steps/embedding_model.py:36-46`).
+   commands to remove the extras (`app/bootstrap/steps/embedding_model.py:37-47`).
 3. If it finds no model, it registers one as `TORCH_SCRIPT` and waits for the
-   register task (`app/bootstrap/steps/embedding_model.py:52-54`, `131-149`).
+   register task (`app/bootstrap/steps/embedding_model.py:53-55`, `151-169`).
 4. It confirms the format and the content hash
-   (`app/bootstrap/steps/embedding_model.py:80-90`). ML Commons keeps its own
+   (`app/bootstrap/steps/embedding_model.py:82-92`). ML Commons keeps its own
    version counter, so the name and version do not prove which file it holds.
    The SHA-256 hash in `EMBEDDING_MODEL_CONTENT_HASH` does.
 5. It applies the state rules below.
-6. It stores the model ID in `context.embedding_model_id`
-   (`app/bootstrap/steps/embedding_model.py:64`).
+6. It waits until a node has the model loaded (the live state, below)
+   (`app/bootstrap/steps/embedding_model.py:65`, `111-126`).
+7. It stores the model ID in `context.embedding_model_id`
+   (`app/bootstrap/steps/embedding_model.py:66`). Thus the model ID is set
+   only after the model can make vectors.
 
-The state rules (`app/bootstrap/steps/embedding_model.py:10-13`, `50-63`):
+The state rules apply to the stored state of the model
+(`app/bootstrap/steps/embedding_model.py:12-13`, `51-64`):
 
 | Model state | Action |
 |---|---|
-| `DEPLOYED` | Use the model. |
-| `REGISTERED` or `UNDEPLOYED` | Deploy it, wait for the deploy task, then wait until the model reads `DEPLOYED`. |
+| `DEPLOYED` | Do not deploy. Wait for the live state. |
+| `REGISTERED` or `UNDEPLOYED` | Deploy it, wait for the deploy task, then wait until the model reads `DEPLOYED`. Then wait for the live state. |
 | `REGISTERING` or `DEPLOYING` | Wait until the state settles, then apply the rules again. ML Commons redeploys by itself after an OpenSearch restart. |
 | any other state, for example `DEPLOY_FAILED` | Stop. The error gives the redeploy and removal commands. |
 
-The deploy path waits twice (`app/bootstrap/steps/embedding_model.py:152-164`).
+The deploy path waits twice (`app/bootstrap/steps/embedding_model.py:172-184`).
 First it waits for the task to read `COMPLETED`. Then it waits for the model
 to leave `DEPLOYING`. Why: 0019 found that a deploy task can read `COMPLETED`
 while the model still reads `DEPLOYING` (design 1.2). A task that reads
 anything but `CREATED`, `RUNNING` or `COMPLETED` stops the start
-(`app/bootstrap/steps/embedding_model.py:109-128`). Each wait has the limit
-`EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS`, 300 s by default.
+(`app/bootstrap/steps/embedding_model.py:129-148`).
+
+**The live state.** The stored state is a record in the ML Commons model
+index. After an OpenSearch restart on data that exists, that record reads
+`DEPLOYED` for about 8 s while no node has the model loaded. In that time a
+search or an upload fails (0059). The ML Commons profile API,
+`GET /_plugins/_ml/profile/models/<id>`, gives the state on each node.
+`live_model_state` reads it (`app/bootstrap/opensearch.py:12-21`):
+
+- If any node reports `DEPLOYED`, the result is `DEPLOYED`.
+- Otherwise the result is the node states, or `not loaded on any node`.
+
+`wait_until_loaded` polls `live_model_state` until it reads `DEPLOYED`
+(`app/bootstrap/steps/embedding_model.py:111-126`). It runs on every path,
+also when the stored record already reads `DEPLOYED`. The step does not
+deploy a model whose record reads `DEPLOYED`, so it does not race the
+automatic redeploy of ML Commons. If the wait ends without `DEPLOYED`, the
+start stops, and the error gives the redeploy steps. `/health` uses the same
+function (section 8.4).
+
+Each wait has the limit `EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS`, 300 s by
+default. A first start has four waits: the register task, the deploy task,
+the settle and the live state (section 1.4).
 
 ### 3.6 Steps 4 and 5: the two pipelines
 
@@ -696,7 +744,7 @@ process with the fix in the error.
 
 ### 4.1 Validation
 
-The route is `post_client` (`app/api/routes/clients.py:15-29`). The body
+The route is `post_client` (`app/api/routes/clients.py:15-30`). The body
 model is `ClientCreate` (`app/schemas/clients.py:87-94`):
 
 | Field | Rules | Reference |
@@ -844,7 +892,7 @@ decomposed text nor a text that grows under NFC can pass the limit.
 
 ### 5.2 The service
 
-`create_document` does these steps (`app/services/documents.py:27-70`):
+`create_document` does these steps (`app/services/documents.py:27-73`):
 
 1. It checks that `client_id` is a canonical UUID: lower case, with hyphens
    (`app/services/documents.py:16-20`). If not, it raises `NotFound`. No
@@ -951,14 +999,14 @@ and timeout (`app/summarizer/ollama.py:94-96`). Only two things differ:
 on its first line, it drops the text after the last comma, because the last
 phrase is possibly cut. If nothing is left, the result is `502`.
 
-The repository splits the line (`app/repositories/documents.py:69-75`):
+The repository splits the line (`app/repositories/documents.py:60-66`):
 
 1. It splits at commas.
 2. It trims each phrase and removes one final full stop.
 3. It drops empty phrases and phrases that repeat another phrase in a
    different case. It keeps the first spelling.
 4. It keeps at most 5 phrases (`USES_MAX_PHRASES`,
-   `app/repositories/documents.py:14`).
+   `app/repositories/documents.py:11`).
 
 Example: `"Record of payment, proof of address, billing information, utility
 usage."` becomes `["Record of payment", "proof of address", "billing
@@ -975,28 +1023,40 @@ in 0049's smoke test. With one chunk for each phrase, 0050 measured 0.948
 
 **Why the API never returns `uses`.** The `Document` model has no `uses`
 field (`app/schemas/documents.py:63-71`). The repository adds it to the
-stored body only (`app/repositories/documents.py:29-31`). The uses line can
+stored body only (`app/repositories/documents.py:27-28`). The uses line can
 be wrong, and an uploader can steer it through the content. So it helps
 search, but the API does not show it as fact.
 
 ### 5.5 The save
 
 `OpenSearchDocuments.save` sends a `_create` on the alias `documents` with
-`refresh=wait_for` (`app/repositories/documents.py:28-46`). The API sends only
+`refresh=wait_for` (`app/repositories/documents.py:25-37`). The API sends only
 `id`, `client_id`, `title`, `content`, `created_at`, `summary` and `uses`. It
 does not name a pipeline. The index's `default_pipeline` runs the ingest
 pipeline automatically.
 
-The error handling here is simpler than for clients:
+The save uses the same error mapping as the client save,
+`opensearch_errors(write=True)` (`app/repositories/documents.py:29-37`,
+`app/repositories/opensearch.py:14-22`):
 
-- `ConnectionTimeout` becomes `DependencyUnavailable` with the reason "The
-  document save timed out; it may still be stored".
-- Any other `TransportError` becomes `DependencyUnavailable`.
+- A timeout, or a connection that dropped after the request went out,
+  becomes `WriteOutcomeUnknown`. The service logs `Document save outcome
+  unknown; it may be stored` at `ERROR` (`app/services/documents.py:58-60`).
+- A refused connection, an error answer and any other `OpenSearchException`,
+  for example a `SerializationError`, become `DependencyUnavailable`.
+- An answer without `result: created` also becomes `DependencyUnavailable`,
+  through `unexpected()`.
+- For each failure that is not `WriteOutcomeUnknown`, the service logs
+  `Document not saved` at `ERROR` (`app/services/documents.py:61-63`).
 
-Both give `503`. OpenSearch can answer a pipeline fault in several ways: `400`
-"Model not ready yet", `500` after a restart, or `429` from the ML Commons
-memory circuit breaker. The caller cannot fix any of them, so all become
-`503` (design 3.2).
+All of them give `503`. OpenSearch can answer a pipeline fault in several
+ways:
+
+- `400` "Model not ready yet".
+- `500` after a restart.
+- `429` from the ML Commons memory circuit breaker.
+
+The caller cannot fix any of them, so all become `503` (design 3.2).
 
 > **CAUTION:** A `503` after a save timeout can hide a stored document. If
 > the caller retries the upload, OpenSearch can store the document twice
@@ -1074,7 +1134,7 @@ ingest pipeline then makes one vector for each content chunk and each phrase.
 
 ### 6.1 Query validation
 
-The route takes `q` as a plain string (`app/api/routes/search.py:18-30`). The
+The route takes `q` as a plain string (`app/api/routes/search.py:18-49`). The
 `search_query` dependency validates it with a cached `TypeAdapter` built for
 the configured limits (`app/schemas/search.py:55-65`). The steps are:
 
@@ -1203,7 +1263,11 @@ A radial search uses `min_score` in place of `k`. It returns every chunk at
 or above the threshold, and no other chunk. The cut happens in the engine,
 before normalisation. Spike 0012 confirmed that this works on a nested
 `lucene` `knn_vector` inside `hybrid` on OpenSearch 3.10.1. The integration
-test `tests/integration/test_radial_search.py:81-99` keeps this proof.
+test `tests/integration/test_radial_search.py:56-74` keeps this proof. It
+builds its queries with the API's own `document_query`
+(`tests/integration/test_radial_search.py:41-43`). At the default threshold
+of 0.56, the query returns only the bill. At 0.60, it returns nothing. At
+-0.5, it returns the bill and the garden notes.
 
 The team rejected three other options (design 4.4):
 
@@ -1239,7 +1303,7 @@ documents (design 4.5).
 
 At `LOG_LEVEL=DEBUG`, each repository logs one line with the hit IDs and
 scores. The client line also has the `matched_queries` for each hit
-(`app/repositories/clients.py:63-77`, `app/repositories/documents.py:55-65`).
+(`app/repositories/clients.py:63-77`, `app/repositories/documents.py:46-56`).
 This tells you which clause found a client.
 
 ### 6.7 Worked example: "NevisWealth"
@@ -1368,7 +1432,7 @@ The tuned threshold moved to 0.564 to 0.569. The user selected 0.56 (PR 0050).
 
 ### 7.3 How `make eval` works
 
-`make eval` runs one evaluation on a fresh stack (`Makefile:94-104`):
+`make eval` runs one evaluation on a fresh stack (`Makefile:99-109`):
 
 1. It creates the external Ollama volume if it is absent.
 2. It removes any old `nevis-eval` stack.
@@ -1383,10 +1447,13 @@ The tuned threshold moved to 0.564 to 0.569. The user selected 0.56 (PR 0050).
 
 The output folder is
 `$(EVAL_RESULTS)/minilm-uses-$(DOCUMENT_USES_EXPANSION)-run$(RUN)`, with
-`EVAL_RESULTS` at `meta/evaluation/0047` by default (`Makefile:5-9`).
+`EVAL_RESULTS` at `meta/evaluation/local` by default (`Makefile:6-10`). Git
+ignores that folder, so a default run does not change the recorded runs. The
+recorded runs are in `meta/evaluation/0047` and `meta/evaluation/0050`. The
+runs behind the 0.56 threshold are in `meta/evaluation/0050`.
 
-> **CAUTION:** The default `EVAL_RESULTS` overwrites the recorded 0047 runs.
-> Set `EVAL_RESULTS` to a new folder for a new experiment.
+> **CAUTION:** Do not set `EVAL_RESULTS` to a recorded folder for
+> `make eval`. A new run with the same name overwrites the recorded run.
 
 `run.py` then does these steps (`scripts/evaluation/run.py:83-181`):
 
@@ -1409,8 +1476,10 @@ The output folder is
 
 ### 7.4 How `report.py` computes errors, gaps and tuned thresholds
 
-`make eval-report` runs `report.py` on every run folder
-(`Makefile:106-107`). The calculations are:
+`make eval-report` runs `report.py` on every run folder in `EVAL_RESULTS`
+(`Makefile:111-115`). If the folder has no `*/run.json`, it prints a message
+and stops. For the runs behind 0.56, run
+`make eval-report EVAL_RESULTS=meta/evaluation/0050`. The calculations are:
 
 - **Pairs.** Each query and each document make one pair
   (`scripts/evaluation/report.py:51-64`). The label comes from
@@ -1481,8 +1550,9 @@ set, and `make eval` with `report.py` lets you repeat that evidence.
 | OpenSearch answers 4xx while the API waits | Stop at once | `app/bootstrap/runner.py:61-66` |
 | A one-shot call fails (any status) | Stop at once; the next `make up` continues | `app/bootstrap/runner.py:77-89` |
 | A wrong cluster setting | Stop, with the value to set | `app/bootstrap/steps/cluster.py:53-57` |
-| Two models with one name, a wrong hash, a bad state | Stop, with the fix | `app/bootstrap/steps/embedding_model.py:36-63`, `80-90` |
-| A model task fails or times out | Stop | `app/bootstrap/steps/embedding_model.py:109-128` |
+| Two models with one name, a wrong hash, a bad state | Stop, with the fix | `app/bootstrap/steps/embedding_model.py:37-64`, `82-92` |
+| A model task fails or times out | Stop | `app/bootstrap/steps/embedding_model.py:129-148` |
+| No node loads the model in time | Stop, with the redeploy steps | `app/bootstrap/steps/embedding_model.py:111-126` |
 | A pipeline or index at another version | Stop, with `DELETE` or `make clean` | `app/bootstrap/steps/pipelines.py:31-45`, `app/bootstrap/steps/indices.py:42-50` |
 | Ollama not reachable or HTTP error | Stop at once, no retry | `app/bootstrap/steps/summary_model.py:38-47` |
 | The model pull fails or is too slow | Stop | `app/bootstrap/steps/summary_model.py:50-93` |
@@ -1491,14 +1561,14 @@ set, and `make eval` with `report.py` lets you repeat that evidence.
 ### 8.2 At request time: OpenSearch
 
 Each OpenSearch call has one attempt and a 15 s limit,
-`OPENSEARCH_REQUEST_TIMEOUT_SECONDS` (`app/bootstrap/opensearch.py:17-24`).
+`OPENSEARCH_REQUEST_TIMEOUT_SECONDS` (`app/bootstrap/opensearch.py:30-37`).
 
 | Endpoint and call | Down (refused) | Slow (timeout) | Error answer |
 |---|---|---|---|
 | `POST /clients`, reserve | 503 | 503, logged at `ERROR` as outcome unknown | 503; a 409 conflict is the normal `409` |
 | `POST /clients`, save | 503 after the release | 503, reservation kept, `ERROR` log | 503 after the release |
 | `POST .../documents`, `exists` | 503 | 503 | 503; an absent record is `404` |
-| `POST .../documents`, save | 503 | 503, the record possibly stored | 503, for 400, 429 and 500 too |
+| `POST .../documents`, save | 503 | 503, the record possibly stored, `ERROR` log as outcome unknown | 503, for 400, 429 and 500 too |
 | `GET /search` | 503 | 503 | 503; the other search is cancelled |
 | `GET /health` | 503, `opensearch: down` | 503 after 5 s | 503 |
 
@@ -1507,9 +1577,18 @@ A reply with an unexpected shape also gives `503`, through `unexpected()`
 absent record from an absent index. An absent index is a fault, so `503`
 (`app/repositories/opensearch.py:25-29`, `app/repositories/clients.py:44-56`).
 
-After an OpenSearch restart, ML Commons can report the model `DEPLOYED` for a
-few seconds before it redeploys it. In that window, uploads and searches fail
-with `503` (design 8.7).
+After an OpenSearch restart, ML Commons redeploys the model. Until the
+redeploy ends, uploads and searches fail. The effect depends on the type of
+restart:
+
+- **The whole stack restarts** (`make down`, then `make up`). The startup
+  check waits for the live state (section 3.5). Thus the API serves only
+  after the redeploy. In the 0059 test, the first search after `make up` got
+  `200`.
+- **OpenSearch restarts while the API runs.** The API does not run the
+  startup check again. Uploads, searches and `/health` give `503` until the
+  redeploy ends. In the 0059 test, this took about 40 s. `/health` reads the
+  live state, so it does not read up before searches work (design 8.7).
 
 ### 8.3 At request time: Ollama
 
@@ -1539,13 +1618,17 @@ can wait about 220 s (PR 0045).
   problem+json (`app/api/errors.py:60-61`).
 - `/health` checks both dependencies in parallel, each within
   `HEALTH_CHECK_TIMEOUT_SECONDS` (5 s) (`app/services/health.py:38-56`).
-  OpenSearch is up when the cluster is yellow or green and the model is
-  `DEPLOYED`. Ollama is up when it lists the summary model
-  (`app/services/health.py:16-32`). The body shows only up or down
+  OpenSearch is up when the cluster is yellow or green and the live state
+  of the model is `DEPLOYED` (`app/services/health.py:16-24`). Thus a node
+  must report the model `DEPLOYED` in the ML Commons profile API (section
+  3.5). Ollama is up
+  when it lists the summary model (`app/services/health.py:27-32`). A check
+  that is down logs its reason, for example `embedding model not loaded on
+  any node` (`app/services/health.py:44-49`). The body shows only up or down
   (`app/api/routes/health.py:29-40`).
 
-In summary: startup faults stop the process with the fix in the error;
-request faults give `503` for OpenSearch and `502`, `503` or `504` for
+In summary: startup faults stop the process with the fix in the error.
+Request faults give `503` for OpenSearch and `502`, `503` or `504` for
 Ollama, and nothing is half saved.
 
 ## 9. Testing
@@ -1566,7 +1649,7 @@ The folder `tests/evaluation/` holds only `__init__.py`. The evaluation runs
 through `make eval`, not through pytest (section 7.3).
 
 `make check` runs `ruff`, `mypy --strict` and the unit and component tests
-with coverage (`Makefile:88-89`). Coverage must be at least 90%
+with coverage (`Makefile:93-94`). Coverage must be at least 90%
 (`pyproject.toml:71-78`). PR 0050 records 100%. pytest treats every warning
 as an error (`pyproject.toml:58-61`).
 
@@ -1575,17 +1658,18 @@ as an error (`pyproject.toml:58-61`).
 `tests/fakes.py` holds in-memory fakes for each port:
 
 - `FakeEmailReservations`, `FakeClients` and `FakeDocuments` copy the
-  repository protocols (`tests/fakes.py:69-106`, `324-346`). Each can raise a
+  repository protocols (`tests/fakes.py:69-106`, `342-364`). Each can raise a
   configured error on a configured method.
 - `FakeSummarizer` returns a fixed summary and uses line, or raises
-  (`tests/fakes.py:298-321`).
+  (`tests/fakes.py:316-339`).
 - `FakeCluster` and `FakeMLCommons` copy the OpenSearch APIs that the startup
-  steps call (`tests/fakes.py:109-275`). The `fake_cluster` fixture patches
-  them onto a real `AsyncOpenSearch` object (`tests/conftest.py:36-55`).
+  steps and `/health` call, the profile API too (`tests/fakes.py:109-293`).
+  The `fake_cluster` fixture patches them onto a real `AsyncOpenSearch`
+  object (`tests/conftest.py:36-62`).
 - `Script` returns a sequence of replies. `HANG` blocks forever, which tests
   a timeout (`tests/fakes.py:18-46`).
 - `FakeOllama` answers `/api/tags` through `httpx.MockTransport`
-  (`tests/fakes.py:349-363`).
+  (`tests/fakes.py:367-381`).
 
 `tests/repository_scenarios.py` holds shared contract scenarios for the email
 reservations. The same scenarios run against the fakes
@@ -1599,12 +1683,12 @@ real behaviour without a test failure.
 and `app.state.startup` is not set (`tests/component/conftest.py:19-28`).
 Each test replaces `get_clients`, `get_documents`, `get_email_reservations`
 or `get_summarizer` with a fake (for example
-`tests/component/test_documents.py:58-60`). The real middleware, routing,
+`tests/component/test_documents.py:59-64`). The real middleware, routing,
 validation and error handlers still run.
 
 ### 9.4 The test stack
 
-`make test-integration` does these steps (`Makefile:82-86`):
+`make test-integration` does these steps (`Makefile:87-91`):
 
 1. It creates the external volume `nevis-test-ollama-models` if it is absent.
 2. It starts `opensearch` and `ollama` in the project `nevis-test`, with no
@@ -1642,7 +1726,7 @@ shared scenarios keep the fakes honest.
 
 ### 10.1 Make targets
 
-Every target runs in Docker (`Makefile:13-107`). Run `make` from WSL Ubuntu
+Every target runs in Docker (`Makefile:13-115`). Run `make` from WSL Ubuntu
 on this machine.
 
 | Target | What it does |
@@ -1653,6 +1737,7 @@ on this machine.
 | `make up` | Create `.env` if absent, build `api`, recreate the `api` container, start the stack and wait until all services are healthy. |
 | `make down` | Stop the stack. Keep the data. |
 | `make clean` | Stop the stack and delete all data and models. |
+| `make seed` | Create `.env` if absent. Load the README's example clients and documents from `data/seed.json` into the stack, through the public API. The stack must be up. |
 | `make logs`, `make ps` | Follow the logs. Show the status. |
 | `make shell` | Open a shell in `tools`. |
 | `make lint`, `make format`, `make typecheck` | `ruff check` and `ruff format --check`; `ruff format`; `mypy --strict`. |
@@ -1660,11 +1745,20 @@ on this machine.
 | `make test-integration` | Integration tests on the `nevis-test` stack. |
 | `make check` | Lint, type check, unit and component tests, 90% coverage. |
 | `make lock` | Regenerate `uv.lock`. |
-| `make eval`, `make eval-report` | One evaluation run; the report tables. |
+| `make eval`, `make eval-report` | One evaluation run into `EVAL_RESULTS` (`meta/evaluation/local` by default); the report tables, or a message and a stop if the folder has no runs (section 7.3). |
 
 `make up` runs `docker compose up -d --wait --force-recreate api` first, then
-`docker compose up -d --wait` (`Makefile:46-49`). The recreate makes code
+`docker compose up -d --wait` (`Makefile:48-51`). The recreate makes code
 changes take effect.
+
+`make seed` runs `scripts/seed.py` in `tools`, with the override
+`docker-compose.seed.yml` (`Makefile:59-60`). The override puts `tools` on
+the `search` network and sets `SEED_API_URL` to `http://api:8000`
+(`docker-compose.seed.yml:1-8`). The script uses the first key in
+`API_KEYS`. It prints one JSON line for each created item, without the API
+key and without document content. If the stack already holds the data, the
+first client gets `409`, and the script stops with a message that names
+`make clean`.
 
 ### 10.2 Configuration
 
@@ -1679,10 +1773,9 @@ the vector settings. They live in the versioned JSON files. A change to them
 needs a new version (design 6.7).
 
 > **CAUTION:** `make env` copies every default from `.env.example` into
-> `.env`. A later change to a default in `app/config.py` does not reach an
-> old `.env`. For example, a `.env` from before 0050 keeps
-> `SEARCH_DOCUMENT_MIN_SIMILARITY=0.45`. Edit or delete that line after an
-> upgrade.
+> `.env`. A later change to a default in `app/config.py` or `.env.example`
+> does not reach a `.env` that exists. After an upgrade, compare `.env`
+> with `.env.example`. Edit or delete each line with an old value.
 
 ### 10.3 How to change a mapping safely
 
@@ -1698,7 +1791,7 @@ Do these steps:
 2. Set `_meta.schema_version` in the file to the same number.
 3. Make the mapping change.
 4. Update the tests that name the physical index, for example
-   `tests/integration/test_radial_search.py:86`.
+   `tests/integration/test_radial_search.py:61`.
 5. Write the failing tests first, then run `make check` and
    `make test-integration`.
 6. Run `make clean`, then `make up`, on the dev stack.
@@ -1769,6 +1862,7 @@ then reset the dev stack.
 | hybrid query | An OpenSearch query that runs several sub-queries and combines their normalised scores in a search pipeline. |
 | index | An OpenSearch collection of records with one mapping. The physical names have a version, for example `documents-v2`. |
 | ingest pipeline | A list of processors that OpenSearch applies to a record before it stores it. |
+| live state | The state of the embedding model on the nodes, from the ML Commons profile API. After a restart, it can differ from the stored state in the model index. |
 | Lucene score | The score of a k-NN hit. For `cosinesimil`, it is `(1 + cosine) / 2`. |
 | mapping | The schema of an index: its fields, their types and their analyzers. |
 | ML Commons | The OpenSearch plugin that hosts machine-learning models. |
@@ -1794,64 +1888,71 @@ then reset the dev stack.
 
 ## 12. Doc/Code Differences
 
-The code is the reference. Each item gives the document text, the code fact
-and a reference.
+The code is the reference. The first version of this explainer, at
+`63a7846`, found ten places where the documents and the code did not agree.
+Each item below gives the old document text and the old code fact, as a
+record. "Fixed in" gives the change that fixed it, and the current state.
+This section is the only place in the explainer that names tickets as
+history.
 
-1. **Make targets that do not exist.** Design 6.6 lists `make certs`, `make
-   deploy-env`, `make test-deploy-smoke`, `make test-eval`, `make seed` and
-   `make test`. The `Makefile` has none of them (`Makefile:13`, `.PHONY`).
-   The design's build-order table marks this work as future work, but the
-   target table does not say so.
-2. **OpenSearch security settings.** Design 6.7 and ADR-0009 list
+1. **Make targets that do not exist.** Design 6.6 listed `make certs`,
+   `make deploy-env`, `make test-deploy-smoke`, `make test-eval`,
+   `make seed` and `make test`. The `Makefile` had none of them. **Fixed
+   in** 0053 and 0058. 0053 added `make seed` (`Makefile:59-60`). 0058
+   marked the other targets "planned, not built" in design 6.6.
+2. **OpenSearch security settings.** Design 6.7 and ADR-0009 listed
    `OPENSEARCH_USERNAME`, `OPENSEARCH_PASSWORD` and `OPENSEARCH_CA_CERT`, and
    a rule that an `https://` URL requires them. `Settings` has no such fields
    and no such rule (`app/config.py:110-145`). `build_opensearch` passes no
-   credentials or CA (`app/bootstrap/opensearch.py:17-24`). There is no
-   `docker-compose.deploy.yml`.
-3. **`_msearch` in the diagram.** The design 1.1 diagram shows "index /
+   credentials or CA (`app/bootstrap/opensearch.py:30-37`). **Fixed in**
+   0058. Design 6.7 marks the settings and the rule "planned, not built".
+   ADR-0009 has a dated note about the deployment half.
+3. **`_msearch` in the diagram.** The design 1.1 diagram showed "index /
    _msearch". The code sends two separate `_search` calls
    (`app/services/search.py:13-16`, `app/repositories/clients.py:60`,
-   `app/repositories/documents.py:50-52`). Design 4.1 itself says that the
-   API does not use `_msearch`.
-4. **The layout in design 6.1.** It shows `resources/` as
-   `mappings/*.v1.json, pipelines/*.v1.json`. The files are `documents.v2.json`
-   and `documents-ingest.v3.json`. The layout also lists
-   `docker-compose.deploy.yml`, `opensearch/security/`, `certs/` and
-   `scripts/seed.py`, which do not exist. It omits `docker-compose.eval.yml`
-   and `scripts/evaluation/`.
-5. **The evaluation suite and dataset.** Design 7 lists four suites, with
-   "Evaluation (`make test-eval`)". Design 7.4 lists `data/clients.json`,
-   `data/documents.json` and `data/queries.json` with `must_include` and
-   `must_exclude`. In the code, `tests/evaluation/` has only `__init__.py`.
-   The evaluation is `make eval` with `scripts/evaluation/`. The data is
-   `data/evaluation/documents.json` and `queries.json` with `relevant` and
-   `ambiguous` labels.
-6. **The radial integration test threshold.** Design 7.3 says that "at the
-   default threshold the bill comes back alone". The test uses a fixed 0.35
-   (`tests/integration/test_radial_search.py:10`, `95`), not the default
-   0.56.
-7. **The reservation `_id` in ADR-0007.** ADR-0007 says that the
+   `app/repositories/documents.py:41-43`). **Fixed in** 0058. The diagram
+   shows two `_search` calls.
+4. **The layout in design 6.1.** It showed `resources/` as
+   `mappings/*.v1.json, pipelines/*.v1.json`, listed files that did not
+   exist, and omitted `docker-compose.eval.yml` and `scripts/evaluation/`.
+   **Fixed in** 0058. The layout lists the real files and marks the
+   deployment files "planned, not built". The 0058 review found one small
+   gap that stays open: the layout omits the empty `tests/evaluation/`
+   package.
+5. **The evaluation suite and dataset.** Design 7 listed "Evaluation
+   (`make test-eval`)", and design 7.4 listed data files with
+   `must_include` and `must_exclude`. The evaluation is `make eval` with
+   `scripts/evaluation/`, on `data/evaluation/` with `relevant` and
+   `ambiguous` labels. **Fixed in** 0058. Design 7 and 7.4 describe
+   `make eval`, and the pytest suite is future work.
+6. **The radial integration test threshold.** Design 7.3 said that "at the
+   default threshold the bill comes back alone". The test used a fixed
+   0.35, not the default 0.56. **Fixed in** 0054 and 0058. The test uses
+   `document_query` at the default threshold
+   (`tests/integration/test_radial_search.py:13`, `70`), and design 7.3
+   describes it.
+7. **The reservation `_id` in ADR-0007.** ADR-0007 said that the
    `client-emails` `_id` is "the lowercased email". The code uses
    `email_key`: `email-validator` normalisation, then NFKC, casefold and NFKC
-   (`app/schemas/clients.py:62-64`). Design 3.1 is correct.
-8. **Dependency providers in design 6.2.** It says that the repositories get
-   the OpenSearch object "through `get_clients` and `get_email_reservations`".
-   There is also `get_documents`, and it exists twice: in
-   `app/api/dependencies.py:36-37` (used by `/search`) and in
-   `app/api/routes/documents.py:17-18` (used by the upload route). A test
-   override of one does not affect the other route.
-9. **Pipeline version in design 1.2.** The versioning bullet says "0045 moved
-   `documents` and `documents-ingest` to 2" and does not mention 0050. The
-   ingest pipeline is now version 3 (`app/bootstrap/pipelines.py:38-45`).
-   Design 2.4's heading already says v3.
+   (`app/schemas/clients.py:62-64`). **Fixed in** 0058. ADR-0007 has a dated
+   note.
+8. **Dependency providers in design 6.2.** It named only `get_clients` and
+   `get_email_reservations`. `get_documents` existed twice, so a test
+   override of one did not affect the other route. **Fixed in** 0052 and
+   0058. There is one `get_documents` (`app/api/dependencies.py:38-39`), and
+   `get_summarizer` is next to it (`app/api/dependencies.py:42-43`). Design
+   6.2 names the four providers.
+9. **Pipeline version in design 1.2.** The bullet about versions did not
+   mention 0050. The ingest pipeline is version 3
+   (`app/bootstrap/pipelines.py:38-45`). **Fixed in** 0058.
 10. **"Every OpenSearch failure is `DependencyUnavailable`" (design 5.4).**
-    `OpenSearchDocuments.save` catches only `TransportError`
-    (`app/repositories/documents.py:39-46`). Another `OpenSearchException`
-    from the save, for example a `SerializationError` on a bad reply, would
-    reach the generic handler and give `500`, not `503`. This is an edge
-    case.
+    `OpenSearchDocuments.save` caught only `TransportError`. A
+    `SerializationError` gave `500`, not `503`. **Fixed in** 0052 and 0058.
+    The save uses `opensearch_errors(write=True)`
+    (`app/repositories/documents.py:29-37`, section 5.5), and design 5.4
+    describes it.
 
-Count: 10 differences.
+Count: 10 differences, all fixed. One small gap in item 4 stays open.
 
 ## 13. Parts Explained With Less Confidence
 
