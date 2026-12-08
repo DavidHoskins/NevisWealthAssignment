@@ -14,6 +14,7 @@ router = APIRouter(tags=["clients"])
 
 @router.post(
     "/clients",
+    summary="Create a client",
     status_code=201,
     response_model=Client,
     responses={

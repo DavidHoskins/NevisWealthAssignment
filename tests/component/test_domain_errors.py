@@ -5,7 +5,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from opensearchpy import ConnectionError as OpenSearchConnectionError
-from opensearchpy import RequestError
+from opensearchpy import RequestError, SerializationError
 
 from app.api.errors import PROBLEM_JSON
 from app.services.errors import (
@@ -33,6 +33,7 @@ ERRORS: dict[str, Callable[[], Exception]] = {
 CAUSE = "Cannot connect to host opensearch.internal:9200 for jane.doe@neviswealth.com"
 REASON = "model 'llama' not found for jane.doe@neviswealth.com"
 CLIENT_ID = "6f1c2a9e-0b7d-4c55-9a1e-3d2f8b7c4e10"
+MARKER = "DOCUMENT-TEXT-MARKER-4417"
 UNAVAILABLE = (503, "Service Unavailable", "A dependency is unavailable")
 COLLIDING = {
     "name": "Jane Doe",
@@ -99,7 +100,9 @@ def routes(app: FastAPI) -> None:
             raise DependencyUnavailable("opensearch") from error
 
     async def other() -> None:
-        raise DependencyUnavailable("opensearch") from OSError("Connection refused")
+        raise DependencyUnavailable("opensearch") from SerializationError(
+            f"Unable to serialize {{'content': '{MARKER}'}}"
+        )
 
     async def domain(name: str) -> None:
         raise ERRORS[name]()
@@ -256,11 +259,13 @@ async def test_an_opensearch_cause_is_logged_without_its_reason_text(
     assert error["cause"] == QUOTING[kind][1]
 
 
-async def test_any_other_cause_is_logged_with_its_text(
+async def test_any_other_cause_is_logged_by_its_type_name_alone(
     client: httpx.AsyncClient, logs: Lines
 ) -> None:
     response = await client.get("/test/domain/other")
 
     assert_problem(response, *UNAVAILABLE)
-    [error] = [line for line in logs() if line["level"] == "ERROR"]
-    assert error["cause"] == "OSError: Connection refused"
+    lines = logs()
+    assert not [line for line in lines if MARKER in str(line)]
+    [error] = [line for line in lines if line["level"] == "ERROR"]
+    assert error["cause"] == "SerializationError"
