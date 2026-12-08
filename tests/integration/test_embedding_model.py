@@ -1,19 +1,13 @@
 import logging
 from typing import Any
 
-import httpx
 import pytest
 from opensearchpy import AsyncOpenSearch
 
-from app.bootstrap.checks import (
-    ML_NODE_SETTING,
-    STEPS,
-    StartupContext,
-    run_startup_check,
-)
+from app.bootstrap.steps.cluster import ML_NODE_SETTING
 from app.config import Settings
-
-LOGGER = "app.bootstrap.checks"
+from tests.integration.helpers import RunSteps
+from tests.logs import BOOTSTRAP, messages
 
 
 @pytest.fixture
@@ -50,23 +44,13 @@ async def task_ids(opensearch: AsyncOpenSearch) -> set[str]:
     return {hit["_id"] for hit in response["hits"]["hits"]}
 
 
-async def run_steps(opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient) -> StartupContext:
-    context = StartupContext(Settings(), opensearch, ollama=ollama)
-    await run_startup_check(context, STEPS)
-    return context
-
-
-def messages(caplog: pytest.LogCaptureFixture) -> list[str]:
-    return [record.getMessage() for record in caplog.records if record.name == LOGGER]
-
-
 @pytest.mark.usefixtures("without_the_embedding_model")
 async def test_an_empty_cluster_gets_the_setting_and_a_deployed_model(
-    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+    opensearch: AsyncOpenSearch, run_steps: RunSteps, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level(logging.INFO, logger=LOGGER)
+    caplog.set_level(logging.INFO, logger=BOOTSTRAP)
 
-    context = await run_steps(opensearch, ollama)
+    context = await run_steps()
     logged = [message.lower() for message in messages(caplog)]
 
     settings = await opensearch.cluster.get_settings(params={"flat_settings": "true"})
@@ -83,15 +67,15 @@ async def test_an_empty_cluster_gets_the_setting_and_a_deployed_model(
 
 
 async def test_a_second_run_registers_and_deploys_nothing(
-    opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+    opensearch: AsyncOpenSearch, run_steps: RunSteps, caplog: pytest.LogCaptureFixture
 ) -> None:
-    first = await run_steps(opensearch, ollama)
+    first = await run_steps()
     models_before = set(await configured_models(opensearch))
     tasks_before = await task_ids(opensearch)
-    caplog.set_level(logging.INFO, logger=LOGGER)
+    caplog.set_level(logging.INFO, logger=BOOTSTRAP)
     caplog.clear()
 
-    second = await run_steps(opensearch, ollama)
+    second = await run_steps()
 
     assert set(await configured_models(opensearch)) == models_before
     assert len(models_before) == 1

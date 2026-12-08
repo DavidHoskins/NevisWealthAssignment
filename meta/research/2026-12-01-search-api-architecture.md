@@ -984,7 +984,10 @@ Rate limiting on creates would slow down anyone probing emails.
 │   ├── repositories/           # all OpenSearch access: clients, documents, emails
 │   ├── summarizer/             # Summarizer protocol + OllamaSummarizer
 │   └── bootstrap/
-│       ├── checks.py           # check-then-initialise steps (1.2)
+│       ├── context.py          # the startup context, kept on the app for request handlers and step 3's code
+│       ├── runner.py           # runs the steps in order; the polling and request helpers and the errors
+│       ├── opensearch.py       # the cluster statuses that count as ready
+│       ├── steps/              # check-then-initialise steps, one module per resource of 1.2; STEPS in __init__.py
 │       ├── indices.py          # the mapping files: found by name and version, index and alias names
 │       ├── ollama.py           # Ollama's API: model names in /api/tags, pull progress lines
 │       ├── pipelines.py        # the pipeline files: fill in the model ID, read back version and model ID
@@ -997,6 +1000,7 @@ Rate limiting on creates would slow down anyone probing emails.
 ├── scripts/seed.py             # loads a dataset through the public API
 └── tests/
     ├── unit/  component/  integration/  evaluation/      # section 7
+    └── fakes.py, logs.py       # shared fakes and the log helper
 ```
 
 ### 6.2 Layers
@@ -1025,6 +1029,9 @@ schemas
   startup check passes, the lifespan stores its context (settings, both
   clients, the embedding model ID) as `app.state.startup`; request handlers
   get it through the `get_startup` dependency.
+- **Bootstrap internals stay in `app/bootstrap`:** code outside it imports
+  `context`, `runner`, `opensearch` and `ollama`, never a step module;
+  `main.py` imports `STEPS` from `steps`.
 
 ### 6.3 Python version: 3.12
 
@@ -1505,9 +1512,17 @@ network layout makes that a two-line change.
     startup check passing (`start_interval` would need Docker Engine 25);
     timeout 30 s, well above `HEALTH_CHECK_TIMEOUT_SECONDS`; 3 retries, so
     the api reads unhealthy after about 15 s of failures; `start_period`
-    20 minutes, so failures don't count while a first start registers the
-    embedding model and pulls the summary model (bounded by
-    `SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`, 15 minutes). The api is healthy
+    40 minutes, so failures don't count while a first start registers the
+    embedding model and pulls the summary model. That covers the worst case
+    of the default timeouts: 120 s for cluster health
+    (`OPENSEARCH_STARTUP_TIMEOUT_SECONDS`), up to three 300 s waits for the
+    embedding model (`EMBEDDING_MODEL_DEPLOY_TIMEOUT_SECONDS`: register task,
+    deploy task and settle), and the 900 s pull
+    (`SUMMARY_MODEL_PULL_TIMEOUT_SECONDS`), 32 minutes in all, plus margin
+    for the requests between the waits and the api's own start. `opensearch`
+    and `ollama` are healthy before the api starts, so their waits don't
+    count. If the timeouts are raised, `start_period` must be raised with
+    them. The api is healthy
     at the first passing check, so the long `start_period` doesn't slow a
     normal start, and a failed startup check stops the process, which
     `--wait` reports at once.

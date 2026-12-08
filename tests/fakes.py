@@ -7,10 +7,12 @@ from typing import Any
 import httpx
 from opensearchpy import AsyncOpenSearch, NotFoundError, RequestError
 
-from app.bootstrap.checks import ML_NODE_SETTING
+from app.bootstrap.context import StartupContext
 from app.bootstrap.ollama import TAGS_PATH
+from app.bootstrap.steps.cluster import ML_NODE_SETTING
 
 HANG = object()
+EXHAUSTED = object()
 
 MODEL_NAME = "huggingface/sentence-transformers/all-MiniLM-L6-v2"
 CONTENT_HASH = "25e2858993cd477936f24e412a508b005aa6b59a308301cc69690e4b90cab439"
@@ -26,12 +28,16 @@ async def answer(reply: object) -> object:
 
 
 class Script:
-    def __init__(self, replies: Sequence[object]) -> None:
+    def __init__(self, replies: Sequence[object], *, repeat_last: bool = True) -> None:
         self.replies = list(replies)
+        self.repeat_last = repeat_last
         self.calls = 0
 
     def next(self) -> object:
-        reply = self.replies[min(self.calls, len(self.replies) - 1)]
+        if self.calls < len(self.replies):
+            reply = self.replies[self.calls]
+        else:
+            reply = self.replies[-1] if self.repeat_last else EXHAUSTED
         self.calls += 1
         return reply
 
@@ -63,11 +69,9 @@ class FakeMLCommons(FakeApi):
         self.registered: list[dict[str, Any]] = []
         self.deployed: list[str] = []
         self.searches: list[dict[str, Any]] = []
-        self.task_replies: dict[str, Sequence[object]] = {}
-        self.model_states: Sequence[object] = ()
         self.registered_hash = CONTENT_HASH
         self.tasks: dict[str, dict[str, str]] = {}
-        self.scripts: dict[str, Script] = {}
+        self.task_scripts: dict[str, Script] = {}
         self.model_script: Script | None = None
 
     def new_task(self, task_type: str, model_id: str = "") -> dict[str, str]:
@@ -95,10 +99,8 @@ class FakeMLCommons(FakeApi):
         self.fail_if_set("plugins.ml.get_task")
         task = self.tasks[task_id]
         task_type = task["task_type"]
-        script = self.scripts.setdefault(
-            task_type, Script(self.task_replies.get(task_type, ["COMPLETED"]))
-        )
-        reply = await answer(script.next())
+        script = self.task_scripts.get(task_type)
+        reply = "COMPLETED" if script is None else await answer(script.next())
         response: dict[str, Any] = {"task_type": task_type, "state": reply}
         if isinstance(reply, dict):
             response |= reply
@@ -117,12 +119,12 @@ class FakeMLCommons(FakeApi):
 
     async def get_model(self, *, model_id: str, **_: object) -> dict[str, str]:
         self.fail_if_set("plugins.ml.get_model")
-        if self.model_states:
-            if self.model_script is None:
-                self.model_script = Script(self.model_states)
+        found = dict(self.models[model_id])
+        if self.model_script is not None:
             state = await answer(self.model_script.next())
-            self.models[model_id]["model_state"] = str(state)
-        return dict(self.models[model_id])
+            if state is not EXHAUSTED:
+                found["model_state"] = str(state)
+        return found
 
 
 class FakePipelines(FakeApi):
@@ -230,10 +232,23 @@ class FakeCluster(FakeApi):
 
 
 FakeClusterFactory = Callable[..., FakeCluster]
+ContextFactory = Callable[..., StartupContext]
 
 
-def tags(*models: str) -> dict[str, list[dict[str, str]]]:
-    return {"models": [{"name": name, "model": name} for name in models]}
+def tags(*names: str) -> dict[str, Any]:
+    return {
+        "models": [
+            {
+                "name": name,
+                "model": name,
+                "modified_at": "2026-12-06T15:10:02.143Z",
+                "size": 986048512,
+                "digest": "65ec06548149f7a1a5c3e1c6c1c2a3b4d5e6f708192a3b4c5d6e7f8091a2b3c4",
+                "details": {"format": "gguf", "family": "qwen2"},
+            }
+            for name in names
+        ]
+    }
 
 
 class FakeOllama:

@@ -8,11 +8,12 @@ from fastapi import FastAPI
 from opensearchpy import AsyncOpenSearch
 
 from app import main
-from app.bootstrap.checks import StartupCheckError, StartupContext, Step
+from app.bootstrap.context import StartupContext
 from app.bootstrap.ollama import TAGS_PATH
 from app.bootstrap.pipelines import INGEST_PIPELINE, SEARCH_PIPELINE
+from app.bootstrap.runner import StartupCheckError, Step
 from app.config import Settings
-from tests.unit.fakes import DEPLOYED_MODEL_ID, FakeCluster, FakeClusterFactory
+from tests.fakes import DEPLOYED_MODEL_ID, FakeCluster, FakeClusterFactory, tags
 
 
 @pytest.fixture
@@ -89,7 +90,6 @@ async def test_lifespan_closes_the_client_on_shutdown(
 
     async with app.router.lifespan_context(app):
         [context] = seen
-        assert context.ollama is not None
         assert not cluster.closed
         assert not context.ollama.is_closed
 
@@ -107,7 +107,6 @@ async def test_lifespan_closes_the_client_when_the_check_fails(
 
     [context] = seen
     assert cluster.closed
-    assert context.ollama is not None
     assert context.ollama.is_closed
 
 
@@ -143,12 +142,10 @@ async def test_a_failed_check_keeps_no_startup_context(
 
 async def test_create_app_runs_the_default_steps(settings: Settings, cluster: FakeCluster) -> None:
     with respx.mock(base_url=settings.ollama_url) as ollama:
-        tags = ollama.get(TAGS_PATH).respond(
-            json={"models": [{"name": settings.summary_model, "model": settings.summary_model}]}
-        )
+        listed = ollama.get(TAGS_PATH).respond(json=tags(settings.summary_model))
         await start_and_stop(main.create_app(settings))
 
-        assert tags.call_count == 1
+        assert listed.call_count == 1
     assert cluster.calls == 1
     assert cluster.settings_writes == [
         {"persistent": {"action.auto_create_index": "-client-emails*,-clients*,-documents*,+*"}}

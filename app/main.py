@@ -11,7 +11,9 @@ from app.api.dependencies import require_api_key
 from app.api.errors import ERROR_HANDLERS, document_problems
 from app.api.middleware import RequestIdMiddleware
 from app.api.routes import health
-from app.bootstrap.checks import STEPS, StartupContext, Step, run_startup_check
+from app.bootstrap.context import StartupContext
+from app.bootstrap.runner import Step, run_startup_check
+from app.bootstrap.steps import STEPS
 from app.config import Settings
 
 BUSINESS_ROUTERS: tuple[APIRouter, ...] = ()

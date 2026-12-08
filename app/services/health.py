@@ -3,8 +3,10 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Literal
 
-from app.bootstrap.checks import READY_STATUSES, NotReady, StartupContext
+from app.bootstrap.context import StartupContext
 from app.bootstrap.ollama import TAGS_PATH, is_listed, listed_names
+from app.bootstrap.opensearch import READY_STATUSES
+from app.bootstrap.runner import NotReady
 
 DependencyStatus = Literal["up", "down"]
 Check = Callable[[StartupContext], Awaitable[None]]
@@ -23,8 +25,6 @@ async def check_opensearch(context: StartupContext) -> None:
 
 
 async def check_ollama(context: StartupContext) -> None:
-    if context.ollama is None:
-        raise NotReady("no Ollama client")
     response = await context.ollama.get(TAGS_PATH)
     response.raise_for_status()
     model = context.settings.summary_model

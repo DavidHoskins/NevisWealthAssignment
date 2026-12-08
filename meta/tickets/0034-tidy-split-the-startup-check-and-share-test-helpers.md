@@ -4,7 +4,7 @@ title: "Tidy: Split the Startup Check and Share Test Helpers"
 date: "2026-12-08T00:47:40+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: medium
 parent: "0031"
 tags: [bootstrap, testing, refactor, docker]
@@ -13,7 +13,7 @@ tags: [bootstrap, testing, refactor, docker]
 # 0034: Tidy: Split the Startup Check and Share Test Helpers
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: Medium
 **Author**: DavidHoskins
 
@@ -72,16 +72,16 @@ before they arrive.
 
 ## Acceptance Criteria
 
-- [ ] No module outside `app/bootstrap` imports from a step module; `grep`
+- [x] No module outside `app/bootstrap` imports from a step module; `grep`
       shows it.
-- [ ] `StartupContext` can't be built without an Ollama client (mypy).
-- [ ] No test module imports from another test module or from
+- [x] `StartupContext` can't be built without an Ollama client (mypy).
+- [x] No test module imports from another test module or from
       `tests/unit/` outside the unit suite.
-- [ ] The unit, component and integration test counts are unchanged, apart
+- [x] The unit, component and integration test counts are unchanged, apart
       from tests the tidies add, and coverage stays at or above 90%.
-- [ ] `docker compose config` shows the api's new `start_period`, recorded
+- [x] `docker compose config` shows the api's new `start_period`, recorded
       before and after in `meta/validations/`.
-- [ ] `make check` and `make test-integration` pass.
+- [x] `make check` and `make test-integration` pass.
 
 ## Open Questions
 

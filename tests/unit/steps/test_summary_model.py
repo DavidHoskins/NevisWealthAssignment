@@ -1,6 +1,5 @@
 import asyncio
 import json
-import logging
 import time
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
@@ -9,13 +8,15 @@ import httpx
 import pytest
 import respx
 
-from app.bootstrap import checks
-from app.bootstrap.checks import StartupCheckError, StartupContext, ensure_summary_model
-from app.bootstrap.ollama import PULL_PATH, TAGS_PATH
+from app.bootstrap.context import StartupContext
+from app.bootstrap.ollama import PULL_PATH, TAGS_PATH, describe
+from app.bootstrap.runner import StartupCheckError
+from app.bootstrap.steps import summary_model
+from app.bootstrap.steps.summary_model import ensure_summary_model
 from app.config import Settings
-from tests.unit.fakes import FakeClusterFactory
+from tests.fakes import FakeClusterFactory, tags
+from tests.logs import messages
 
-LOGGER = "app.bootstrap.checks"
 OLLAMA_URL = "http://ollama.invalid:11434"
 MODEL = "qwen2.5:1.5b"
 TOTAL = 986048512
@@ -36,10 +37,6 @@ def ndjson(*lines: dict[str, Any]) -> bytes:
     return b"".join(json.dumps(line).encode() + b"\n" for line in lines)
 
 
-def tags(*names: str) -> httpx.Response:
-    return httpx.Response(200, json={"models": [{"name": name, "model": name} for name in names]})
-
-
 class PartialPull(httpx.AsyncByteStream):
     def __init__(self, *lines: dict[str, Any], error: Exception | None = None) -> None:
         self.lines = lines
@@ -50,6 +47,16 @@ class PartialPull(httpx.AsyncByteStream):
         if self.error is not None:
             raise self.error
         await asyncio.Event().wait()
+
+
+class SteppedClock:
+    def __init__(self, step: float) -> None:
+        self.step = step
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        self.now += self.step
+        return self.now
 
 
 @pytest.fixture
@@ -83,14 +90,8 @@ def context(
     )
 
 
-@pytest.fixture
-def logs(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
-    caplog.set_level(logging.INFO, logger=LOGGER)
-    return caplog
-
-
-def messages(logs: pytest.LogCaptureFixture) -> list[str]:
-    return [record.getMessage() for record in logs.records if record.name == LOGGER]
+def listing(*names: str) -> httpx.Response:
+    return httpx.Response(200, json=tags(*names))
 
 
 def pull_lines(logs: pytest.LogCaptureFixture, model: str = MODEL) -> list[str]:
@@ -106,7 +107,7 @@ async def test_a_listed_model_is_not_pulled(
     pull_route: respx.Route,
     logs: pytest.LogCaptureFixture,
 ) -> None:
-    tags_route.mock(return_value=tags("all-minilm:latest", MODEL))
+    tags_route.mock(return_value=listing("all-minilm:latest", MODEL))
 
     await ensure_summary_model(context)
 
@@ -119,7 +120,7 @@ async def test_a_model_listed_as_latest_is_not_pulled(
     context: StartupContext, tags_route: respx.Route, pull_route: respx.Route
 ) -> None:
     context.settings = Settings(ollama_url=OLLAMA_URL, summary_model="llama3.2")
-    tags_route.mock(return_value=tags("llama3.2:latest"))
+    tags_route.mock(return_value=listing("llama3.2:latest"))
 
     await ensure_summary_model(context)
 
@@ -132,7 +133,7 @@ async def test_a_missing_model_is_pulled_then_listed(
     pull_route: respx.Route,
     logs: pytest.LogCaptureFixture,
 ) -> None:
-    tags_route.mock(side_effect=[tags("all-minilm:latest"), tags("all-minilm:latest", MODEL)])
+    tags_route.mock(side_effect=[listing("all-minilm:latest"), listing("all-minilm:latest", MODEL)])
     pull_route.mock(return_value=httpx.Response(200, content=ndjson(*PULL)))
 
     await ensure_summary_model(context)
@@ -148,7 +149,7 @@ async def test_a_missing_model_is_pulled_then_listed(
 async def test_blank_lines_in_the_pull_are_skipped(
     context: StartupContext, tags_route: respx.Route, pull_route: respx.Route
 ) -> None:
-    tags_route.mock(side_effect=[tags(), tags(MODEL)])
+    tags_route.mock(side_effect=[listing(), listing(MODEL)])
     pull_route.mock(return_value=httpx.Response(200, content=b"\n" + ndjson(*PULL)))
 
     await ensure_summary_model(context)
@@ -163,8 +164,8 @@ async def test_each_new_pull_status_is_logged_once(
     pull_route: respx.Route,
     logs: pytest.LogCaptureFixture,
 ) -> None:
-    monkeypatch.setattr(checks, "PULL_LOG_INTERVAL_SECONDS", 1000.0)
-    tags_route.mock(side_effect=[tags(), tags(MODEL)])
+    monkeypatch.setattr(summary_model, "PULL_LOG_INTERVAL_SECONDS", 1000.0)
+    tags_route.mock(side_effect=[listing(), listing(MODEL)])
     pull_route.mock(return_value=httpx.Response(200, content=ndjson(*PULL)))
 
     await ensure_summary_model(context)
@@ -186,8 +187,8 @@ async def test_layer_progress_is_logged_at_intervals(
     pull_route: respx.Route,
     logs: pytest.LogCaptureFixture,
 ) -> None:
-    monkeypatch.setattr(checks, "PULL_LOG_INTERVAL_SECONDS", 0.0)
-    tags_route.mock(side_effect=[tags(), tags(MODEL)])
+    monkeypatch.setattr(summary_model, "PULL_LOG_INTERVAL_SECONDS", 0.0)
+    tags_route.mock(side_effect=[listing(), listing(MODEL)])
     pull_route.mock(return_value=httpx.Response(200, content=ndjson(*PULL)))
 
     await ensure_summary_model(context)
@@ -200,10 +201,38 @@ async def test_layer_progress_is_logged_at_intervals(
     ]
 
 
+async def test_pull_progress_is_logged_every_interval_on_a_stepped_clock(
+    monkeypatch: pytest.MonkeyPatch,
+    context: StartupContext,
+    tags_route: respx.Route,
+    pull_route: respx.Route,
+    logs: pytest.LogCaptureFixture,
+) -> None:
+    assert summary_model.PULL_LOG_INTERVAL_SECONDS == 10
+    monkeypatch.setattr(summary_model, "time", SteppedClock(4.0))
+    progress = [{**LAYER, "completed": TOTAL * step // 8} for step in range(1, 9)]
+    tags_route.mock(side_effect=[listing(), listing(MODEL)])
+    pull_route.mock(
+        return_value=httpx.Response(
+            200, content=ndjson({"status": "pulling manifest"}, *progress, {"status": "success"})
+        )
+    )
+
+    await ensure_summary_model(context)
+
+    assert pull_lines(logs) == [
+        "pulling manifest",
+        describe(progress[0]),
+        describe(progress[3]),
+        describe(progress[6]),
+        "success",
+    ]
+
+
 async def test_the_pull_request_has_no_timeout_of_its_own(
     context: StartupContext, tags_route: respx.Route, pull_route: respx.Route
 ) -> None:
-    tags_route.mock(side_effect=[tags(), tags(MODEL)])
+    tags_route.mock(side_effect=[listing(), listing(MODEL)])
     pull_route.mock(return_value=httpx.Response(200, content=ndjson(*PULL)))
 
     await ensure_summary_model(context)
@@ -242,7 +271,7 @@ async def test_an_http_error_from_the_model_list_stops_startup(
 async def test_an_error_line_in_the_pull_stops_startup(
     context: StartupContext, tags_route: respx.Route, pull_route: respx.Route
 ) -> None:
-    tags_route.mock(return_value=tags())
+    tags_route.mock(return_value=listing())
     pull_route.mock(
         return_value=httpx.Response(
             200,
@@ -265,7 +294,7 @@ async def test_an_error_line_in_the_pull_stops_startup(
 async def test_a_refused_pull_stops_startup(
     context: StartupContext, tags_route: respx.Route, pull_route: respx.Route
 ) -> None:
-    tags_route.mock(return_value=tags())
+    tags_route.mock(return_value=listing())
     pull_route.mock(return_value=httpx.Response(400, json={"error": "invalid model name"}))
 
     with pytest.raises(StartupCheckError) as raised:
@@ -280,7 +309,7 @@ async def test_a_refused_pull_stops_startup(
 async def test_a_pull_that_drops_the_connection_stops_startup(
     context: StartupContext, tags_route: respx.Route, pull_route: respx.Route
 ) -> None:
-    tags_route.mock(return_value=tags())
+    tags_route.mock(return_value=listing())
     pull_route.mock(
         return_value=httpx.Response(
             200,
@@ -303,7 +332,7 @@ async def test_a_pull_that_drops_the_connection_stops_startup(
 async def test_a_pull_that_ends_without_success_stops_startup(
     context: StartupContext, tags_route: respx.Route, pull_route: respx.Route
 ) -> None:
-    tags_route.mock(return_value=tags())
+    tags_route.mock(return_value=listing())
     pull_route.mock(return_value=httpx.Response(200, content=ndjson(*PULL[:6])))
 
     with pytest.raises(StartupCheckError) as raised:
@@ -319,7 +348,7 @@ async def test_a_pull_that_does_not_finish_in_time_stops_startup(
     context: StartupContext, tags_route: respx.Route, pull_route: respx.Route
 ) -> None:
     context.settings = Settings(ollama_url=OLLAMA_URL, summary_model_pull_timeout_seconds=0.2)
-    tags_route.mock(return_value=tags())
+    tags_route.mock(return_value=listing())
     pull_route.mock(
         return_value=httpx.Response(
             200, stream=PartialPull({"status": "pulling manifest"}, {**LAYER, "completed": 0})
@@ -339,19 +368,10 @@ async def test_a_pull_that_does_not_finish_in_time_stops_startup(
 async def test_a_pulled_model_that_is_still_not_listed_stops_startup(
     context: StartupContext, tags_route: respx.Route, pull_route: respx.Route
 ) -> None:
-    tags_route.mock(return_value=tags("all-minilm:latest"))
+    tags_route.mock(return_value=listing("all-minilm:latest"))
     pull_route.mock(return_value=httpx.Response(200, content=ndjson(*PULL)))
 
     with pytest.raises(StartupCheckError, match=rf"pulling {MODEL} but doesn't list it"):
         await ensure_summary_model(context)
 
     assert tags_route.call_count == 2
-
-
-async def test_the_step_needs_the_ollama_client(
-    environment: None, fake_cluster: FakeClusterFactory
-) -> None:
-    context = StartupContext(Settings(), fake_cluster("green").client)
-
-    with pytest.raises(StartupCheckError, match="Ollama client"):
-        await ensure_summary_model(context)

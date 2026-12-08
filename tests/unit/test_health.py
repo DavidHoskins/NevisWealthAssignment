@@ -1,16 +1,16 @@
 import logging
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 
 import httpx
 import pytest
 from opensearchpy import ConnectionError as OpenSearchConnectionError
 from opensearchpy import NotFoundError, TransportError
 
-from app.bootstrap.checks import StartupContext
+from app.bootstrap.context import StartupContext
 from app.config import Settings
 from app.services.health import check_dependencies
-from tests.unit.fakes import (
+from tests.fakes import (
     DEPLOYED_MODEL_ID,
     HANG,
     FakeCluster,
@@ -41,10 +41,8 @@ def cluster(fake_cluster: FakeClusterFactory) -> FakeCluster:
 
 
 @pytest.fixture
-async def ollama(settings: Settings) -> AsyncIterator[FakeOllama]:
-    fake = FakeOllama(settings.summary_model)
-    async with fake.client:
-        yield fake
+def ollama(fake_ollama: FakeOllama) -> FakeOllama:
+    return fake_ollama
 
 
 @pytest.fixture
@@ -68,7 +66,7 @@ def failing(method: str, error: Exception) -> Change:
 
 def model_state(state: object) -> Change:
     def change(cluster: FakeCluster, ollama: FakeOllama, context: StartupContext) -> None:
-        cluster.ml.model_states = [state]
+        cluster.ml.model_script = Script([state])
 
     return change
 
@@ -96,10 +94,6 @@ def ollama_error(error: object) -> Change:
         ollama.error = error
 
     return change
-
-
-def no_ollama_client(cluster: FakeCluster, ollama: FakeOllama, context: StartupContext) -> None:
-    context.ollama = None
 
 
 def warnings(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
@@ -156,7 +150,6 @@ async def test_opensearch_is_down_when(
         pytest.param(tags_body(tags("llama3.2:1b")), id="model-not-listed"),
         pytest.param(ollama_error(httpx.ConnectError("refused")), id="connect-error"),
         pytest.param(tags_body(b"not json"), id="not-json"),
-        pytest.param(no_ollama_client, id="no-client"),
     ],
 )
 async def test_ollama_is_down_when(
