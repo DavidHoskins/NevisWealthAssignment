@@ -20,8 +20,9 @@ def post(api: httpx.Client, url: str, body: dict[str, Any], name: str) -> str:
         )
     if reply.status_code != 201:
         raise SeedError(f"{name}: {reply.status_code}")
-    print(reply.text, flush=True)
-    return str(reply.json()["id"])
+    created = {key: value for key, value in reply.json().items() if key != "content"}
+    print(json.dumps(created, ensure_ascii=False), flush=True)
+    return str(created["id"])
 
 
 def seed(api: httpx.Client, clients: list[dict[str, Any]]) -> None:

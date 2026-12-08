@@ -4,7 +4,7 @@ title: "make seed with the README's Example Data"
 date: "2026-12-08T23:30:00+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0051"
 tags: [seed, makefile, docker, readme]
@@ -13,7 +13,7 @@ tags: [seed, makefile, docker, readme]
 # 0053: `make seed` with the README's Example Data
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -43,7 +43,8 @@ returns. (Review major 4.)
 - `scripts/seed.py` posts each client, then each of its documents to the
   ID the API returned, with the first key of `API_KEYS`. It prints each
   `201` body as one JSON line, so the README's responses can be copied
-  from its output.
+  from its output. Document bodies are printed without `content` (review
+  finding 1): the script never prints the key or document text.
 - A `409` on a client stops it before any document, exiting `1` with a
   message that the stack already holds the seed data and `make clean`
   starts again (design 7.4). Any other non-`201` exits `1`, naming the item
@@ -56,17 +57,17 @@ returns. (Review major 4.)
 
 ## Acceptance Criteria
 
-- [ ] Unit tests (against `httpx.MockTransport`): order of the calls, the
+- [x] Unit tests (against `httpx.MockTransport`): order of the calls, the
       key header, documents posted to the returned client ID, one JSON line
       per `201`, the `409` stop with its message and exit code, another
       failure's exit code and message without document text.
-- [ ] A unit test pins `data/seed.json` to what the README's examples need:
+- [x] A unit test pins `data/seed.json` to what the README's examples need:
       John Doe's lowercase email and description, Mary's description, and
       Anika's four document titles.
-- [ ] `make help` lists `make seed`; `docker compose -f docker-compose.yml
+- [x] `make help` lists `make seed`; `docker compose -f docker-compose.yml
       -f docker-compose.seed.yml config` shows `tools` on `search` with the
       API address (commands, before and after).
-- [ ] `make check` passes.
+- [x] `make check` passes.
 
 ## Open Questions
 

@@ -87,16 +87,36 @@ def test_each_created_body_is_printed_as_one_json_line(
         "doc-Bill",
         "doc-Notes",
     ]
+    assert json.loads(lines[2]) == {"id": "doc-Bill", "title": "Bill"}
+
+
+def conflict_on_bob(request: httpx.Request) -> httpx.Response:
+    if b"Bob" in request.content:
+        return httpx.Response(409, json={"detail": "exists"})
+    return created(request)
+
+
+def bad_gateway_on_notes(request: httpx.Request) -> httpx.Response:
+    if b"secret notes text" in request.content:
+        return httpx.Response(502, json={"detail": "summary failed"})
+    return created(request)
+
+
+@pytest.mark.parametrize("respond", [created, conflict_on_bob, bad_gateway_on_notes])
+def test_no_output_holds_an_api_key_or_document_content(
+    seed_file: Path, capsys: pytest.CaptureFixture[str], respond: Responder
+) -> None:
+    seed(seed_file, respond)
+
+    output = capsys.readouterr()
+    printed = output.out + output.err
+    for secret in ("first-key", "second-key", "secret bill text", "secret notes text"):
+        assert secret not in printed
 
 
 def test_a_conflict_on_a_client_stops_before_any_document(
     seed_file: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def conflict_on_bob(request: httpx.Request) -> httpx.Response:
-        if b"Bob" in request.content:
-            return httpx.Response(409, json={"detail": "exists"})
-        return created(request)
-
     code, requests = seed(seed_file, conflict_on_bob)
 
     assert code == 1
