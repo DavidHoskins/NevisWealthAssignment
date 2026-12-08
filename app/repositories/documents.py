@@ -11,6 +11,7 @@ from app.services.errors import DependencyUnavailable
 DOCUMENTS = "documents"
 OPENSEARCH = "opensearch"
 ERROR_TYPE_MAX_CHARS = 100
+USES_MAX_PHRASES = 5
 logger = logging.getLogger(__name__)
 
 
@@ -27,7 +28,7 @@ class OpenSearchDocuments:
     async def save(self, document: Document, uses: str | None) -> None:
         body = document.model_dump(mode="json")
         if uses is not None:
-            body["uses"] = uses
+            body["uses"] = uses_phrases(uses)
         try:
             await self.opensearch.create(
                 index=DOCUMENTS,
@@ -63,6 +64,15 @@ class OpenSearchDocuments:
             },
         )
         return documents
+
+
+def uses_phrases(line: str) -> list[str]:
+    phrases: dict[str, str] = {}
+    for part in line.split(","):
+        phrase = part.strip().removesuffix(".").strip()
+        if phrase:
+            phrases.setdefault(phrase.casefold(), phrase)
+    return list(phrases.values())[:USES_MAX_PHRASES]
 
 
 def fields(error: TransportError) -> dict[str, object]:

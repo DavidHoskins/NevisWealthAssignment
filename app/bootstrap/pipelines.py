@@ -37,7 +37,7 @@ class Pipeline(VersionedResource):
 
 INGEST_PIPELINE = Pipeline(
     name="documents-ingest",
-    version=2,
+    version=3,
     kind="ingest",
     processors="processors",
     processor="text_embedding",

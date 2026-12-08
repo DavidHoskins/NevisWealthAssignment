@@ -13,7 +13,7 @@ from opensearchpy import (
     TransportError,
 )
 
-from app.repositories.documents import Documents, OpenSearchDocuments
+from app.repositories.documents import Documents, OpenSearchDocuments, uses_phrases
 from app.schemas.documents import Document
 from app.services.errors import DependencyUnavailable
 from tests.fakes import FakeDocuments
@@ -79,11 +79,39 @@ async def test_save_creates_through_the_alias_with_wait_for_and_the_uses_line() 
                 "content": CONTENT,
                 "created_at": "2026-12-08T09:00:00Z",
                 "summary": "A summary.",
-                "uses": USES,
+                "uses": ["Proof of payment", "billing information"],
             },
             "params": {"refresh": "wait_for"},
         }
     ]
+
+
+@pytest.mark.parametrize(
+    ("line", "phrases"),
+    [
+        pytest.param(
+            "Record of payment, proof of address, billing information, utility usage.",
+            ["Record of payment", "proof of address", "billing information", "utility usage"],
+            id="trailing-full-stop",
+        ),
+        pytest.param(
+            "  proof of income ,proof of employment  ",
+            ["proof of income", "proof of employment"],
+            id="spaces",
+        ),
+        pytest.param("proof of identity", ["proof of identity"], id="one-phrase"),
+        pytest.param("proof of address, , ,. ,billing", ["proof of address", "billing"], id="gaps"),
+        pytest.param(
+            "Proof of address, proof of payment, proof of address., PROOF OF PAYMENT",
+            ["Proof of address", "proof of payment"],
+            id="duplicates",
+        ),
+        pytest.param("a, b, c, d, e, f, g", ["a", "b", "c", "d", "e"], id="at-most-five"),
+        pytest.param(" . ", [], id="nothing-left"),
+    ],
+)
+def test_the_uses_line_is_split_into_phrases(line: str, phrases: list[str]) -> None:
+    assert uses_phrases(line) == phrases
 
 
 async def test_save_without_a_uses_line_leaves_the_field_out() -> None:

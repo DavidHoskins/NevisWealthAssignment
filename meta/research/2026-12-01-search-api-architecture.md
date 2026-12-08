@@ -47,7 +47,8 @@ summaries**. Everything runs through docker-compose and a Makefile, on Linux.
     embeds them; a search pipeline normalises and combines the scores.
     "address proof" should find a utility bill. MiniLM alone doesn't
     (0022). Since 0045 the summary model writes a short "uses" line for
-    each document at upload, embedded as one more chunk (switchable). It
+    each document at upload, each of its phrases embedded as one more chunk
+    (0050; switchable). It
     finds the bill when the line names "proof of address", but the model
     did so only about 4 times in 10 in the 0045 probe (6 of 6 in 0047's
     evaluation, which also saw it name the use for documents with no
@@ -384,7 +385,7 @@ No `created_at` on clients: the spec's Client model doesn't have one
 | `title` | `text` (`english`) | BM25, boosted ×2 at search time |
 | `content` | `text` (`english`) | BM25 |
 | `summary` | `text`, `index: false` | Shown in results, not searched |
-| `uses` | `text`, `index: false` | The uses line (3.3, 0045): embedded as one more chunk by the pipeline, not searched by BM25, not returned |
+| `uses` | `text`, `index: false` | The uses line (3.3, 0045), stored as a list of up to 5 phrases (0050): each embedded as one more chunk by the pipeline, not searched by BM25, not returned |
 | `created_at` | `date` | Set by the API (UTC) |
 | `embedding_chunks` | `text`, `index: false` | Chunk text produced by the pipeline; kept so a match can be traced |
 | `embedding_chunks_vector` | `nested` → `knn: knn_vector` (dim 384, HNSW, `lucene` engine, `cosinesimil`) | Produced by the pipeline |
@@ -437,15 +438,16 @@ Steps:
   so a retried release can't remove a reservation another request has made
   since; a missing one isn't an error.
 
-### 2.4 Ingest pipeline `documents-ingest` (v2)
+### 2.4 Ingest pipeline `documents-ingest` (v3)
 
 1. **`script`**: `embedding_source = title + "\n\n" + content`, so the title
    contributes to similarity matching
 2. **`text_chunking`**: `fixed_token_length`, `token_limit: 150`,
    `overlap_rate: 0.2` → `embedding_chunks`
-3. **`script`** (0045): if the document has `uses`, append it to
-   `embedding_chunks`, so the uses line gets its own vector and the nested
-   `neural` query (best chunk per document) matches it
+3. **`script`** (0045, 0050): if the document has `uses`, append each of
+   its phrases to `embedding_chunks`, so each use gets its own vector and
+   the nested `neural` query (best chunk per document) matches it without
+   the other phrases diluting it
 4. **`text_embedding`**: `embedding_chunks` → `embedding_chunks_vector`,
    with the model ID filled in at startup
 5. **`remove`**: `embedding_source`
@@ -748,8 +750,9 @@ full, and search results return it without `content`.
   recipe, a driving licence) and `num_predict` is 60. The reply goes
   through the same checks up to `done_reason`; the uses line is its first
   line, and a `length` reply on one line keeps the phrases before its last
-  comma (`502` if none). It is stored as `uses` and embedded (2.2, 2.4),
-  never returned. `DOCUMENT_USES_EXPANSION=false` skips the call and the
+  comma (`502` if none). The repository splits it at commas into up to 5
+  trimmed, distinct phrases (0050), stores them as `uses` and the pipeline
+  embeds each (2.2, 2.4); it is never returned. `DOCUMENT_USES_EXPANSION=false` skips the call and the
   field (6.7). The model names the bill's "proof of address" only about 4
   times in 10 (4.4). One call for both failed in the probe: the model dropped
   the summary or looped, and with a JSON `format` it didn't name the
@@ -909,6 +912,13 @@ always gives the best result 1.0. Without an *absolute* check, a search for
   default to 0.45 with the uses line on. The tuned margins are 0.011 or
   less, so 0.45 is the best value this set supports, not a calibrated
   constant (notes in `meta/notes/2026-12-08-0047-evaluation.md`).
+  **0050** embeds each phrase of the uses line as its own chunk, because
+  the whole line diluted a named use (0.396 for the bill in 0049's smoke
+  test). A named "proof of address" now scores 0.948, but wrong and
+  generic phrases count in full too: at 0.45 the same evaluation makes
+  60–66 errors, and the tuned threshold moves to about 0.56 (33–36
+  errors). The threshold is left at 0.45 for the user to decide (notes in
+  `meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md`).
 - **Lexical side:** `minimum_should_match: "2<75%"` stops a document that
   shares only one word (e.g. "proof") from coming back.
 
@@ -1699,8 +1709,8 @@ Four suites, all run in containers through `make` (section 6.6):
     the exact email
   - "address proof" → a utility-bill document (the brief's example, 0045):
     seeded with a fixed uses line naming "proof of address". A real upload
-    is checked for the mechanism only (the uses line is stored as the last
-    chunk and the bill is found through it), since the model's wording
+    is checked for the mechanism only (the uses phrases are stored as the
+    last chunks and the bill is found through the first), since the model's wording
     varies. "NevisWealth" finds no documents in both
   - an unrelated query → no documents (the relevance check works)
   - a new record is searchable immediately after `201`
