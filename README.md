@@ -1,7 +1,27 @@
 # Nevis Search API
 
 A search API over clients and their documents, built with FastAPI and
-OpenSearch.
+OpenSearch. Documents are summarised on upload by a local LLM (Ollama), and
+search combines keyword and semantic matching.
+
+| Endpoint | What it does |
+|---|---|
+| [`POST /clients`](#clients) | Create a client |
+| [`POST /clients/{client_id}/documents`](#documents) | Add a document to a client; it is summarised on upload |
+| [`GET /search?q=`](#search) | Search clients and documents in one ranked list |
+
+## Quick start
+
+You need Docker with Compose 2.24.4 or later and GNU make, on Linux (on
+Windows, inside WSL Ubuntu).
+
+    make env              # creates .env with a random API key
+    make up               # builds and starts the stack; the first start takes a few minutes
+    grep API_KEYS .env    # the API key
+
+Then open http://127.0.0.1:8000/docs, press **Authorize** and paste the
+key, or call the API with `curl -H "X-API-Key: <key>"`. `make down` stops
+the stack and keeps the data.
 
 ## Developer workflow
 
@@ -198,7 +218,7 @@ the api with an error naming `api_keys`, never the value. The `.env` that
     curl -H "X-API-Key: <key>" http://127.0.0.1:8000/...
 
 A missing or wrong key gets `401` with `WWW-Authenticate: ApiKey` and a
-problem+json body. The header is compared with every key in constant time.
+problem+json body whose detail is `Missing or invalid API key`. The header is compared with every key in constant time.
 
 A body whose `Content-Length` is over `REQUEST_BODY_MAX_BYTES` gets `413`
 before anything else (see [Errors](#errors) for streamed bodies). FastAPI reads the body before it checks the key, so a
@@ -260,7 +280,7 @@ once:
  "client_id": "6f1c2a9e-0b7d-4c55-9a1e-3d2f8b7c4e10",
  "title": "Electricity bill, November",
  "content": "Northern Power electricity bill for November. Usage was 312 kWh. The total due is 87.36 pounds, paid by direct debit.",
- "created_at": "2026-12-08T14:03:12.481Z",
+ "created_at": "2026-12-08T14:03:12.481562Z",
  "summary": "Northern Power billed 87.36 pounds for 312 kWh used in November, paid by direct debit."}
 ```
 
@@ -273,20 +293,7 @@ not found`. If the summary fails nothing is stored: `503` if Ollama can't
 be reached, `504` if it takes longer than `SUMMARY_TIMEOUT_SECONDS`, `502`
 for any other failure. If OpenSearch fails the answer is `503`, and an
 `ERROR` line `Document not saved` gives the client and document IDs.
-
-Known limits:
-
-- **Dense content can be refused.** The character cap fits the model's
-  8192-token context for English, but content dense in digits, non-Latin
-  scripts or emoji can exceed it under the cap: that upload is a `502` and
-  nothing is stored.
-- **A save that timed out may still be stored.** OpenSearch can finish the
-  write after the API gave up, so a `503` can hide a stored document and
-  a retried upload can store it twice.
-- **Prompt injection.** Content that tells the model what to reply can
-  replace the summary with text the uploader chose. The `<document>`
-  markers are escaped and the summary is stored and returned as plain
-  text, never run.
+See [Known limitations](#known-limitations).
 
 Logs hold the client and document IDs and the summary and save times
 (`summary_seconds`, `save_seconds`), never the title, content or summary.
@@ -355,9 +362,7 @@ and `504` of `POST /clients/{client_id}/documents`, and the `503` of
 ranked array (`[]` when nothing matches). Each item is a client or a
 document, selected by `type`; documents come without `content`.
 
-```sh
-curl -H "X-API-Key: $KEY" 'http://127.0.0.1:8000/search?q=utility%20bill'
-```
+    curl -H "X-API-Key: <key>" 'http://127.0.0.1:8000/search?q=utility%20bill'
 
 ```json
 [
@@ -366,7 +371,7 @@ curl -H "X-API-Key: $KEY" 'http://127.0.0.1:8000/search?q=utility%20bill'
     "description": "Sent a utility bill as proof of her new address", "social_links": []}},
   {"type": "document", "document": {"id": "…", "client_id": "…",
     "title": "Electricity bill, March 2026", "summary": "…",
-    "created_at": "2026-12-07T00:00:00Z"}}
+    "created_at": "2026-12-07T09:12:44.208913Z"}}
 ]
 ```
 
@@ -431,12 +436,6 @@ between the waits (each bounded by `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`)
 and the api's own start (design 8.3). Whoever raises those raises
 `start_period` in `docker-compose.yml` too. A normal first start takes a
 few minutes, and the api is healthy at the first passing check.
-
-Known limitation: for a few seconds after OpenSearch restarts, the model
-reads `DEPLOYED` before ML Commons has redeployed it, so `/health` can
-report up then. `make up` can return healthy in that window, and `/health`
-then answers `503` with `opensearch` down (reason `NotReady: embedding
-model DEPLOYING`) for a few seconds while the model is redeployed.
 
 ## Startup check
 
@@ -534,6 +533,48 @@ start, the api keeps starting: wait for `make ps` to show it healthy, or
 for `Startup check passed` in `make logs`, before running `make up` again,
 since a restart while the embedding model is registering can register it
 twice.
+
+## Known limitations
+
+- **Long dense documents are partly invisible to semantic search.** The
+  ingest chunker makes at most 100 chunks and folds everything past about
+  12,000 tokens into the last one, so dense text (CJK, emoji) near the
+  content cap loses about 40% of its meaning matches. Keyword search still
+  sees all of it.
+- **Dense content can be refused.** The character cap fits the summary
+  model's 8192-token context for English, but content dense in digits,
+  non-Latin scripts or emoji can exceed it under the cap: that upload is a
+  `502` and nothing is stored.
+- **Prompt injection.** Content that tells the model what to reply can
+  replace the summary with text the uploader chose. The `<document>`
+  markers are escaped and the summary is stored and returned as plain
+  text, never run.
+- **A save that timed out may still be stored.** OpenSearch can finish the
+  write after the API gave up, so a `503` can hide a stored document and a
+  retried upload can store it twice.
+- **The 0.35 similarity threshold is uncalibrated.** It hasn't been
+  measured on a dataset, so semantic matches can be missed or let in.
+- **"address proof" doesn't find a utility bill.** The brief's example:
+  the embedding model (MiniLM) scores the bill lower for it (0.093) than
+  for the unrelated "NevisWealth" (0.226), so no threshold separates them.
+  The fixes tried (0022) didn't help.
+- **aiohttp private attribute.** Resending a request on a dropped
+  connection is turned off through aiohttp's private
+  `ClientSession._retry_connection`, as there is no public setting. A test
+  fails if an upgrade undoes it.
+- **Health just after an OpenSearch restart.** For a few seconds the model
+  reads `DEPLOYED` before ML Commons has redeployed it, so `/health` (and
+  `make up`) can report up, then `503` with `opensearch` down while the
+  model is redeployed.
+
+## Future work
+
+- Query expansion for document search (ticket 0023): a spike on whether
+  rewriting a short query with the LLM lets "address proof" find the bill.
+- A synthetic dataset, a search evaluation and calibrating the similarity
+  threshold.
+- Deployment security: OpenSearch security on, TLS, deployment smoke tests.
+- Search highlights and pagination.
 
 ## Agent workflow
 

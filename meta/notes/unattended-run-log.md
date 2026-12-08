@@ -749,3 +749,25 @@ Log of an unattended /orchestrate run started 2026-12-07. Entries marked REVIEW 
 - Process note: the closing agent ran one host Git Bash command that mixed
   read-only `git -C` with `head` and `grep` on the 0040 ticket. See
   `meta/prs/0043-create-document-endpoint.md`.
+
+## Final pass
+
+- On `base/after-0041`, all three endpoints merged. Recorded in
+  `meta/validations/2026-12-08-final-smoke-test.md`.
+- Dev stack's `documents-v1`: `index.analyze.max_token_count` raised from
+  the default 10000 to 25000 with the README's `PUT _settings`, data kept.
+- Live smoke test, the check 0040 and 0043 deferred: all as expected.
+  `201` client, `409` same email in lower case, `201` document with a
+  summary (6.1 s), `404` unknown client, search by name finds the client
+  and by a content phrase finds the document, `401` without a key. The api
+  logs hold no content, title, summary, query or full email (the email
+  only masked). The key is in no output file.
+- Observations, no bug: the opensearch library logs an expected `404` or
+  `409` at `WARNING`; the summary model wrote `61.40` as `£61. 40`.
+- README: a top section with the three endpoints and a quick start;
+  example timestamps match the live format (microseconds); the `401`
+  detail; the search example uses `<key>`; the known limits of Documents
+  and Health, plus the chunk fold, the 0.35 threshold, "address proof" and
+  the aiohttp private attribute, moved to one **Known limitations**
+  section; a **Future work** section for the cut scope (0023, dataset and
+  calibration, deployment security, highlights and pagination).
