@@ -550,7 +550,8 @@ run):
 - links kept as sent when decomposed.
 
 `$S/out/29-make-test-unit-red.txt` (*trimmed*: the header, the progress
-lines and each failure's traceback but its `E` lines, cut where marked):
+lines and each failure's traceback, keeping one `E` line per kind of
+failure, cut where marked):
 30 fail, all new; the other 11 new cases pass already (the ones that pin
 existing behaviour).
 
@@ -777,6 +778,152 @@ $ git -C F:/Nevis-lanes/laneA status --porcelain
  M meta/tickets/0031-step-3-write-flows.md
  M meta/tickets/0038-client-schemas.md
  M meta/tickets/0039-client-and-email-repositories.md
+ M tests/unit/test_client_schemas.py
+(exit 0)
+```
+
+## Close-out
+
+Review round 2 (`meta/reviews/prs/0038-client-schemas-review-2.md`) had no
+critical or major findings. Minors 1, 7 and 8 were fixed here, tests first,
+without another review round, because the email key becomes a stored
+format (the `client-emails` `_id`) in 0039. Recorded the same way, numbers
+41–46.
+
+Tests added to `tests/unit/test_client_schemas.py` (20 cases):
+- the key's golden cases moved to `EMAIL_KEYS`, with two more: `ΐ@x.com`
+  (U+0390) and `Ϊ́@x.com` (U+03AA U+0301) both key to `ΐ@x.com` (U+0390)
+  (minor 1);
+- `test_the_email_key_is_idempotent` over all ten `EMAIL_KEYS` (minor 1);
+- `https://x.com/a\\b`, `https://x.com/a\N{NO-BREAK SPACE}b` and
+  `https://[::1]/` in `INVALID_LINKS`, so in both
+  `test_invalid_links_are_refused` and `test_no_message_holds_the_input`
+  (minor 7; each pins one part of the link check on its own);
+- `test_an_email_whose_key_is_at_the_id_limit_is_accepted` (512 bytes) and
+  `test_an_email_whose_key_is_one_byte_over_the_id_limit_is_refused` (513),
+  each built from 15 × U+FDFA plus ASCII padding, with the key's byte
+  length asserted first, which also shows `email-validator` accepts the
+  address (minor 8).
+
+`$S/out/41-make-test-unit-red.txt` (*trimmed*: the header, the other
+files' progress lines, and each failure's traceback but its first `E`
+line, cut where marked): 3 fail, the iota cases; the other 17 new cases
+pin existing behaviour and pass.
+
+```
+$ make test-unit 2>&1
+docker compose run --rm tools pytest -m unit
+[... trimmed ...]
+collected 802 items / 156 deselected / 646 selected
+[... trimmed ...]
+tests/unit/test_client_schemas.py ...................................... [ 24%]
+......................................FF.........F...................... [ 36%]
+..........................                                               [ 40%]
+[... trimmed ...]
+E       AssertionError: assert '\u03b9\u0308\u0301@x.com' == '\u0390@x.com'
+[... trimmed ...]
+E       AssertionError: assert '\u03ca\u0301@x.com' == '\u0390@x.com'
+[... trimmed ...]
+E       AssertionError: assert '\u03b9\u0308\u0301@x.com' == '\u03ca\u0301@x.com'
+[... trimmed ...]
+FAILED tests/unit/test_client_schemas.py::test_the_email_key_folds_equivalent_addresses[iota-precomposed]
+FAILED tests/unit/test_client_schemas.py::test_the_email_key_folds_equivalent_addresses[iota-combining]
+FAILED tests/unit/test_client_schemas.py::test_the_email_key_is_idempotent[iota-combining]
+================ 3 failed, 643 passed, 156 deselected in 19.42s ================
+
+make: *** [Makefile:68: test-unit] Error 1
+(exit 2)
+```
+
+646 = 626 + 20. The first failure shows the old key of `ΐ@x.com` is not
+NFC; the third shows `email_key` isn't idempotent.
+
+`$S/out/42-ruff-format-check.txt` and `$S/out/43-ruff-check.txt`: the new
+tests pass lint at the red run.
+
+```
+$ docker compose run --rm -T tools ruff format --check 2>&1
+84 files already formatted
+(exit 0)
+$ docker compose run --rm -T tools ruff check 2>&1
+All checks passed!
+(exit 0)
+```
+
+Then `email_key` in `app/schemas/clients.py` applies NFKC again after
+`casefold()`:
+`unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", normalised).casefold())`.
+
+`$S/out/44-make-check.txt` (*trimmed*: the per-file progress lines, all
+dots, cut where marked)
+
+```
+$ make check 2>&1
+docker compose run --rm tools ruff check
+All checks passed!
+docker compose run --rm tools ruff format --check
+84 files already formatted
+docker compose run --rm tools mypy
+Success: no issues found in 84 source files
+docker compose run --rm tools pytest -m "unit or component" --cov
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /app
+configfile: pyproject.toml
+testpaths: tests
+plugins: respx-0.23.1, anyio-4.16.0, cov-7.1.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 802 items / 43 deselected / 759 selected
+
+[... trimmed: per-file progress lines, all dots ...]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL     995      0    200      0   100%
+
+32 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 759 passed, 43 deselected in 37.61s ======================
+(exit 0)
+```
+
+`$S/out/45-collect-unit.txt`
+
+```
+$ docker compose run --rm -T tools pytest -m unit --collect-only -q 2>&1 | tail -1
+646/802 tests collected (156 deselected) in 6.18s
+(exit 0)
+```
+
+Unit 646, so 759 = 646 + 113. Component (113) and integration (43) are
+unchanged: only the unit test file changed.
+
+Docs changed (no code): design 3.1 (the key's second NFKC; the domain is
+folded, with `straße.de`/`strasse.de` and final sigma; the key is opaque
+and never parsed or validated again; changing its definition means
+re-keying `client-emails`; links are trimmed first and only inner
+whitespace is refused; ZWJ and ZWNJ are refused with the other format
+characters; userinfo is accepted and link text must be encoded on output;
+names can keep format characters inside and a description may hold
+control characters, as a known limit); ticket 0039 (the key is opaque);
+the "stored exactly as entered" quote in tickets 0031 and 0038 (review 2,
+minor 10); block 29's trim note (suggestion 13). ADR-0007 is unchanged: it
+records a past decision; the PR doc lists its stale wording.
+
+`$S/out/46-git-status.txt` (run on the host, before the PR doc, the run
+log entry, and the ticket and plan status changes)
+
+```
+$ git -C F:/Nevis-lanes/laneA status --porcelain
+ M app/schemas/clients.py
+ M meta/research/2026-12-01-search-api-architecture.md
+ M meta/tickets/0031-step-3-write-flows.md
+ M meta/tickets/0038-client-schemas.md
+ M meta/tickets/0039-client-and-email-repositories.md
+ M meta/validations/2026-12-08-0038-client-schemas.md
  M tests/unit/test_client_schemas.py
 (exit 0)
 ```

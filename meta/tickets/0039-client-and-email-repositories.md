@@ -30,8 +30,11 @@ All OpenSearch access lives in `app/repositories/`, behind protocols, so
 services are tested with fakes and a future system of record plugs in at
 this boundary (6.2, ADR-0007). The API reads and writes only through the
 aliases (2.0). Email uniqueness is a create-only write keyed by the
-email key (`email_key`, 2.3, 3.1); a client is created with `refresh=wait_for`
-so it is searchable once the `201` is returned (3.1). The document upload
+email key (`email_key`, 2.3, 3.1). The key is an opaque string: it may
+not be a valid address (it can hold `@`, `/`, `?`, `#`, `%`, `\` or a
+space), so it is passed only as the `_id` through opensearch-py and is
+never parsed or validated again. A client is created with
+`refresh=wait_for` so it is searchable once the `201` is returned (3.1). The document upload
 checks the client with a real-time `GET` (3.2).
 
 ## Requirements

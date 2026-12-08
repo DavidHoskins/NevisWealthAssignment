@@ -18,6 +18,23 @@ COMPOSED = "José"
 FULLWIDTH_J = "\N{FULLWIDTH LATIN SMALL LETTER J}"
 FULLWIDTH_X = "\N{FULLWIDTH LATIN SMALL LETTER X}"
 ZERO_WIDTH_SPACE = "\N{ZERO WIDTH SPACE}"
+LIGATURE = "\N{ARABIC LIGATURE SALLALLAHOU ALAYHE WASALLAM}"
+IOTA_PRECOMPOSED = "\N{GREEK SMALL LETTER IOTA WITH DIALYTIKA AND TONOS}"
+IOTA_COMBINING = "\N{GREEK CAPITAL LETTER IOTA WITH DIALYTIKA}\N{COMBINING ACUTE ACCENT}"
+EMAIL_KEYS = [
+    pytest.param("John.Doe@NevisWealth.COM", "john.doe@neviswealth.com", id="case"),
+    pytest.param(
+        f"{DECOMPOSED}@NevisWealth.COM", f"{COMPOSED.lower()}@neviswealth.com", id="decomposed"
+    ),
+    pytest.param(f"{FULLWIDTH_J}ane@x.com", "jane@x.com", id="fullwidth-local"),
+    pytest.param(f"jane@{FULLWIDTH_X}.com", "jane@x.com", id="fullwidth-domain"),
+    pytest.param("straße@x.com", "strasse@x.com", id="sharp-s"),
+    pytest.param("STRASSE@x.com", "strasse@x.com", id="upper-ss"),
+    pytest.param("zoe@bücher.de", "zoe@bücher.de", id="idn-unicode"),
+    pytest.param("zoe@XN--BCHER-KVA.DE", "zoe@bücher.de", id="idn-punycode"),
+    pytest.param(f"{IOTA_PRECOMPOSED}@x.com", f"{IOTA_PRECOMPOSED}@x.com", id="iota-precomposed"),
+    pytest.param(f"{IOTA_COMBINING}@x.com", f"{IOTA_PRECOMPOSED}@x.com", id="iota-combining"),
+]
 INVALID_EMAILS = [
     "not-an-email",
     "jane.doe@",
@@ -39,6 +56,9 @@ INVALID_LINKS = [
     "https://x.com/a\nb",
     f"https://x.com/{ZERO_WIDTH_SPACE}",
     "https://evil.com\\@good.com/",
+    "https://x.com/a\\b",
+    "https://x.com/a\N{NO-BREAK SPACE}b",
+    "https://[::1]/",
 ]
 INVISIBLE = [
     ZERO_WIDTH_SPACE,
@@ -222,35 +242,38 @@ def test_the_email_is_kept_as_sent(email: str) -> None:
     assert create(email=email).email == email
 
 
-@pytest.mark.parametrize(
-    ("email", "key"),
-    [
-        ("John.Doe@NevisWealth.COM", "john.doe@neviswealth.com"),
-        (f"{DECOMPOSED}@NevisWealth.COM", f"{COMPOSED.lower()}@neviswealth.com"),
-        (f"{FULLWIDTH_J}ane@x.com", "jane@x.com"),
-        (f"jane@{FULLWIDTH_X}.com", "jane@x.com"),
-        ("straße@x.com", "strasse@x.com"),
-        ("STRASSE@x.com", "strasse@x.com"),
-        ("zoe@bücher.de", "zoe@bücher.de"),
-        ("zoe@XN--BCHER-KVA.DE", "zoe@bücher.de"),
-    ],
-    ids=[
-        "case",
-        "decomposed",
-        "fullwidth-local",
-        "fullwidth-domain",
-        "sharp-s",
-        "upper-ss",
-        "idn-unicode",
-        "idn-punycode",
-    ],
-)
+@pytest.mark.parametrize(("email", "key"), EMAIL_KEYS)
 def test_the_email_key_folds_equivalent_addresses(email: str, key: str) -> None:
     assert email_key(email) == key
 
 
+@pytest.mark.parametrize(("email", "key"), EMAIL_KEYS)
+def test_the_email_key_is_idempotent(email: str, key: str) -> None:
+    assert email_key(email_key(email)) == email_key(email)
+
+
+def email_with_key_bytes(size: int) -> str:
+    email = LIGATURE * 15 + "a" * (size - 501) + "@x.com"
+    assert len(email_key(email).encode()) == size
+    return email
+
+
+def test_an_email_whose_key_is_at_the_id_limit_is_accepted() -> None:
+    email = email_with_key_bytes(512)
+
+    assert create(email=email).email == email
+
+
+def test_an_email_whose_key_is_one_byte_over_the_id_limit_is_refused() -> None:
+    errors = refused({"email": email_with_key_bytes(513)}).errors()
+
+    assert [(error["loc"], error["msg"]) for error in errors] == [
+        (("email",), "Value error, must be a valid email address")
+    ]
+
+
 def test_an_email_whose_key_exceeds_the_id_limit_is_refused() -> None:
-    email = "\N{ARABIC LIGATURE SALLALLAHOU ALAYHE WASALLAM}" * 64 + "@x.com"
+    email = LIGATURE * 64 + "@x.com"
 
     errors = refused({"email": email}).errors()
 

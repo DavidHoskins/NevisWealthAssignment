@@ -74,7 +74,7 @@ def _blank_as_none(value: str | None) -> str | None:
 
 def email_key(email: str) -> str:
     normalised = validate_email(email, check_deliverability=False).normalized
-    return unicodedata.normalize("NFKC", normalised).casefold()
+    return unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", normalised).casefold())
 
 
 Name = Annotated[

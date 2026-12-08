@@ -484,8 +484,8 @@ the deployed model, startup fails (section 1.2).
      `email-validator` (no display name), kept as sent
    - `description`: optional, trimmed, NFC-normalised, at most 2,000
      characters; blank is `null`
-   - `social_links`: optional, at most 10 http(s) URLs with a host, each at
-     most 2,048 characters, kept as sent
+   - `social_links`: optional, at most 10 http(s) URLs with a host, each
+     trimmed, at most 2,048 characters, kept as sent
 2. Generate `id` (a random UUID).
 3. **Reserve the email:** `client-emails/_create/{email key}` with
    `{client_id}` → if it already exists, **`409 Conflict`**. Atomic, with no
@@ -508,12 +508,21 @@ the deployed model, startup fails (section 1.2).
 **Email case:** the email is stored as sent, trimmed only. The uniqueness
 key (step 3) is `email_key`: `email-validator`'s normalised address (local
 part NFC; domain IDNA-normalised to lower-case Unicode, so punycode and
-Unicode spellings share a key), then NFKC and `casefold()`. So
-`John.Doe@NevisWealth.COM` is stored as sent and reserved as
-`john.doe@neviswealth.com`, and a fullwidth `ｊane@x.com` and `straße@x.com`
-share keys with `jane@x.com` and `STRASSE@x.com`. NFKC can lengthen the key,
-so an address whose key is over OpenSearch's 512-byte `_id` limit is refused
-as invalid. Pydantic's `EmailStr`
+Unicode spellings share a key), then NFKC, `casefold()` and NFKC again
+(`casefold()` can undo NFKC, so without the second pass `ΐ` and `Ϊ́` would
+key differently). So `John.Doe@NevisWealth.COM` is stored as sent and
+reserved as `john.doe@neviswealth.com`, and a fullwidth `ｊane@x.com` and
+`straße@x.com` share keys with `jane@x.com` and `STRASSE@x.com`. The domain
+is folded too: `a@straße.de` and `a@strasse.de` share a key, and so do
+domains that differ only by a final sigma, although each pair is two
+registrable domains (a false `409`). NFKC can lengthen the key, so an
+address whose key is over OpenSearch's 512-byte `_id` limit is refused as
+invalid. The key is an opaque string: NFKC can turn it into something that
+is no longer an address (`a＠b@x.com` keys to `a@b@x.com`), so it is passed
+only as the `_id`, through opensearch-py, and never parsed or validated
+again. The key is the `client-emails` `_id`, so changing its definition (or
+upgrading `email-validator`) means re-keying `client-emails`. Pydantic's
+`EmailStr`
 isn't used: it lower-cases the domain of the value it returns and accepts
 `Name <address>`, keeping only the address. Search ignores case on every
 email subfield (the `keyword` field has a lowercase normaliser; `.parts`
@@ -522,15 +531,25 @@ and `.prefix` analyzers lowercase), so `NevisWealth`, `neviswealth` and
 
 **Links and text:** social links are checked with `HttpUrl` and `urlsplit`
 and stored as sent (`HttpUrl`'s own form adds a trailing slash and
-lower-cases the host). A link with a control, format or whitespace
-character or a backslash is refused before parsing, since the parsers drop
-or reinterpret them, and so is one where the two parsers find different
-hosts (this also refuses IPv6 literals). Names and description are
-NFC-normalised on write, so a decomposed accent (`e` + U+0301) is stored
-composed and the analyzers see one letter (0019 review); NFC keeps
+lower-cases the host). A link is trimmed first, so surrounding whitespace
+is dropped; only whitespace inside it is refused. After trimming, a link
+with a control, format or whitespace character or a backslash is refused
+before parsing, since the parsers drop or reinterpret them, and so is one
+where the two parsers find different hosts (this also refuses IPv6
+literals). Refusing format characters also refuses ZWJ and ZWNJ, so IDN
+labels and paths that need them (some Persian and Indic labels, emoji
+sequences) are refused; this is the safe direction. Links with userinfo
+(`https://good.com@evil.com/`) are accepted, and the text of a link is
+untrusted, so whoever shows it must encode it on output. Names and
+description are NFC-normalised on write, so a decomposed accent (`e` +
+U+0301) is stored composed and the analyzers see one letter (0019 review);
+NFC keeps
 canonical equivalence (no visible change), and lengths are counted after
 NFC. A name or description made only of whitespace and format characters
-(Unicode `Cf`, such as a zero-width space) is blank. `q` stays NFKC (4.1).
+(Unicode `Cf`, such as a zero-width space) is blank. Known limit: a
+non-blank name can keep bidi controls and other format characters inside
+it, and a description may contain control characters. `q` stays NFKC
+(4.1).
 
 ### 3.2 `POST /clients/{id}/documents`
 

@@ -4,7 +4,7 @@ title: "Client Schemas"
 date: "2026-12-08T00:47:40+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0031"
 tags: [schemas, pydantic, validation, clients]
@@ -13,7 +13,7 @@ tags: [schemas, pydantic, validation, clients]
 # 0038: Client Schemas
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -29,7 +29,7 @@ rejected.
 Every request is validated by Pydantic, and unknown fields are rejected
 (principle 5, 5.2, ADR-0008). The brief's spec requires `first_name`,
 `last_name` and `email`; `description` and `social_links` are optional.
-3.1 stores the email exactly as entered and folds only the uniqueness
+3.1 stores the email as sent (trimmed only) and folds only the uniqueness
 key. Validation messages reach the `422` body, so they must never echo a
 value (0028 review).
 
@@ -54,17 +54,17 @@ value (0028 review).
 
 ## Acceptance Criteria
 
-- [ ] Each limit is accepted at its maximum and refused one over (unit).
-- [ ] Blank and whitespace-only names, an invalid email, a non-http(s) or
+- [x] Each limit is accepted at its maximum and refused one over (unit).
+- [x] Blank and whitespace-only names, an invalid email, a non-http(s) or
       host-less link, 11 links and an unknown field each fail (unit).
-- [ ] `John.Doe@NevisWealth.COM` is kept as sent, and its uniqueness key
+- [x] `John.Doe@NevisWealth.COM` is kept as sent, and its uniqueness key
       is `john.doe@neviswealth.com` (unit).
-- [ ] A name in decomposed form (`Jose` + U+0301) is stored composed (unit).
-- [ ] For each invalid case, the error's `msg` doesn't contain the input
+- [x] A name in decomposed form (`Jose` + U+0301) is stored composed (unit).
+- [x] For each invalid case, the error's `msg` doesn't contain the input
       (unit).
-- [ ] `Client` serialises an unset `description` as `null` and unset
+- [x] `Client` serialises an unset `description` as `null` and unset
       `social_links` as `[]` (unit).
-- [ ] `make check` passes.
+- [x] `make check` passes.
 
 ## Open Questions
 

@@ -137,7 +137,7 @@ ticket records its own in more detail):
   directly. Pydantic's `EmailStr` returns a normalised address with the
   domain lower-cased (`John.Doe@NevisWealth.COM` →
   `John.Doe@neviswealth.com`, checked in the `tools` image while drafting),
-  which 3.1's "stored exactly as entered" rules out, and accepts
+  which 3.1's "stored as sent, trimmed only" rules out, and accepts
   `Name <address>`. The uniqueness key is the email key (design 3.1).
   Likewise, `social_links` are validated as http(s) URLs but kept as sent:
   pydantic's `HttpUrl` adds a trailing slash and lower-cases the host.
