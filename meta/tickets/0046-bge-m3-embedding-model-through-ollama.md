@@ -4,7 +4,7 @@ title: "bge-m3 Embedding Model through Ollama"
 date: "2026-12-08T21:00:00+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: medium
 parent: "0048"
 tags: [ollama, opensearch, ml-commons, embeddings, bootstrap, docker]
@@ -13,7 +13,7 @@ tags: [ollama, opensearch, ml-commons, embeddings, bootstrap, docker]
 # 0046: bge-m3 Embedding Model through Ollama
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: Medium
 **Author**: DavidHoskins
 
@@ -104,34 +104,41 @@ lane A and merges first.
 - [ ] With `EMBEDDING_MODEL=minilm` (or unset), every existing unit,
       component and integration test passes unchanged, and `make up` on a
       stack made by master after 0045 starts without changes.
-- [ ] Settings: `EMBEDDING_MODEL` accepts `minilm` and `bge-m3` only; the
+      Not met as written: the tests pass unchanged, but `make up` on the
+      dev stack wasn't run. That stack predates 0045 and needs
+      `make clean` first; unit tests show the default path is unchanged
+      (`meta/prs/0046-bge-m3-embedding-model.md`).
+- [x] Settings: `EMBEDDING_MODEL` accepts `minilm` and `bge-m3` only; the
       new settings validate as their kinds (unit).
-- [ ] The model profile gives the index name, dimension, pipeline names
+- [x] The model profile gives the index name, dimension, pipeline names
       and threshold for each model; the `documents` definition carries the
       profile's dimension and default pipelines, the other mappings are
       untouched (unit).
-- [ ] The two cluster settings: set when missing, left alone when right,
+- [x] The two cluster settings: set when missing, left alone when right,
       the regex list keeps every existing entry, a foreign value fails
       (unit); set on a clean test cluster (integration).
-- [ ] The connector and remote model: created on an empty cluster,
+- [x] The connector and remote model: created on an empty cluster,
       reused on a second start with nothing registered again, a changed
       connector fails with removal steps (unit); created, deployed and
       reused on `nevis-test` (integration).
 - [ ] `_predict` returns a 1024-dimension vector at startup; a wrong
       dimension or a failed call stops startup with a clear error (unit,
       integration).
-- [ ] With `bge-m3`, a saved document has 1024-dimension chunk vectors in
+      Partly met: the 1024-dimension check at startup is tested by unit
+      and integration tests; the wrong-dimension and failed-call cases are
+      tested by unit tests only.
+- [x] With `bge-m3`, a saved document has 1024-dimension chunk vectors in
       `documents-bge-m3-v<N>`, and a `neural` search over it returns it
       (integration).
-- [ ] Switching `minilm` → `bge-m3` → `minilm` on one cluster moves the
+- [x] Switching `minilm` → `bge-m3` → `minilm` on one cluster moves the
       alias each time, creates nothing twice and keeps both indices'
       documents (integration).
-- [ ] The search service uses the active model's threshold (unit).
-- [ ] From the `opensearch` container, `http://ollama:11434/api/version`
+- [x] The search service uses the active model's threshold (unit).
+- [x] From the `opensearch` container, `http://ollama:11434/api/version`
       answers after the compose change and didn't before (validation).
-- [ ] `make check` and `make test-integration` pass on a branch that
+- [x] `make check` and `make test-integration` pass on a branch that
       already holds 0045.
-- [ ] ADR-0010 and the docs listed above describe the switch, the network
+- [x] ADR-0010 and the docs listed above describe the switch, the network
       change and the costs.
 
 ## Open Questions

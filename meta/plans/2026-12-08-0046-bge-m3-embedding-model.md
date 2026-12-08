@@ -2,7 +2,7 @@
 date: "2026-12-08"
 type: plan
 ticket: "0046"
-status: approved
+status: complete
 ---
 
 # 0046: bge-m3 Embedding Model through Ollama (lean plan)
