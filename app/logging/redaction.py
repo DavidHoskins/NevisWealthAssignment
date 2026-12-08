@@ -33,9 +33,11 @@ REDACTED = "[REDACTED]"
 UNREDACTABLE = "Log record could not be redacted"
 
 USERINFO = re.compile(r"(?<=://)[^\s/?#]+@")
+DOMAIN_CHAR = r"(?:[A-Za-z0-9-]|%[0-9A-Fa-f]{2})"
+TLD_CHAR = r"(?:[A-Za-z]|%[0-9A-Fa-f]{2})"
 EMAIL = re.compile(
     r"\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*(?:@|%40)"
-    r"([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})\b"
+    rf"({DOMAIN_CHAR}+(?:\.{DOMAIN_CHAR}+)*\.{TLD_CHAR}{{2,}})\b"
 )
 IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b")
 CARD = re.compile(r"(?<![\w+.-])[2-6]\d{3}(?:[ -]?\d{4}){2,3}(?:[ -]?\d{1,3})?(?![\w-]|[.:]\d)")

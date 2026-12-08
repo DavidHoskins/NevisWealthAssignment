@@ -42,7 +42,11 @@ checks the client with a real-time `GET` (3.2).
 - `EmailReservations`:
   - `reserve(key, client_id)`: `client-emails/_create/{key}`; an existing
     reservation raises a conflict error the service turns into `409`.
-  - `release(key)`: deletes the reservation; a missing one isn't an error.
+  - `release(key, client_id)`: reads the reservation and deletes it only
+    while it holds `client_id`, conditional on the `_seq_no` and
+    `_primary_term` just read. A missing reservation, another client's, or
+    a `409` on the delete (changed since the read) deletes nothing and
+    isn't an error.
 - `Clients`:
   - `save(client)`: `clients/_create/{id}` with `refresh=wait_for`.
   - `exists(id)`: `GET clients/_doc/{id}`, `_source` off.
@@ -50,6 +54,9 @@ checks the client with a real-time `GET` (3.2).
 - Connection errors, timeouts and unexpected responses raise
   `DependencyUnavailable("opensearch")` (1.3), with the cause chained. The
   status for each answer follows 0032's notes.
+- A write (`reserve`, `save`, `release`'s delete) whose outcome is unknown,
+  because it timed out or lost its connection after it may have been sent,
+  raises `WriteOutcomeUnknown`, a `DependencyUnavailable`.
 - In-memory fakes for both protocols, shared by unit and component tests,
   with a way to make each call fail.
 - Tests are written first and run through `make` before the code.

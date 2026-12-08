@@ -157,8 +157,12 @@ Every command and its output, with `(exit N)`, goes in
   the reservation changed hands, which is "already released".
 - **Logs.** The `opensearch` logger is capped at `WARNING` (0025) and logs a
   failed request's URL, so a failed reserve logs the key percent-encoded.
-  Percent-encoding makes every key ASCII with `%40` for `@`, which the
-  redaction filter's email pattern masks (0026). Nothing new to add.
+  Percent-encoding makes every key ASCII with `%40` for `@`, but an
+  internationalised domain stays `%XX` escapes (`zo%C3%AB%40b%C3%BCcher.de`),
+  which the redaction filter's email pattern (0026) did not match, so the
+  address was logged unmasked. Fixed in review round 1: the pattern's
+  domain accepts `%XX` escapes, and the address is masked as
+  `z***@b%C3%BCcher.de`.
 
 ## Desired End State
 

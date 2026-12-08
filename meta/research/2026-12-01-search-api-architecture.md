@@ -504,8 +504,11 @@ the deployed model, startup fails (section 1.2).
    log at **ERROR** with the email and client ID: the email stays blocked
    (later attempts get `409`) until someone removes the stray reservation
    with one `DELETE`. This needs two OpenSearch faults back to back; see 3.4.
-   **Except a timeout:** OpenSearch can apply a `_create` after the client
-   gave up on it (0032), so a timed-out save is "outcome unknown". The
+   **Except an unknown outcome:** OpenSearch can apply a `_create` after
+   the client gave up on it (0032), or before a connection drops
+   mid-request, so a save that timed out or lost its connection after it
+   may have been sent is "outcome unknown" (`WriteOutcomeUnknown`, 5.4); a
+   connection that was never made is not (0039). The
    reservation is kept (no compensating delete), the failure is logged at
    **ERROR** with the email and client ID as above, and the answer is
    `503`. The worst case is a stray reservation (3.4), never a client whose
@@ -999,10 +1002,16 @@ failure becomes: every OpenSearch failure, a timeout and its `400`/`500`
 answers included, is `DependencyUnavailable` (1.3, 0032), except the
 reservation's `ConflictError` on `_create`, which the repository raises as
 `EmailTaken` and the service turns into `Conflict` (`409`), not a `503`
-(3.1, 5.6). A timed-out write (`reserve`, `save`, `release`'s delete)
-raises `WriteOutcomeUnknown`, a `DependencyUnavailable` (`503`), so a
-service can tell the write may have been applied (0039); a timed-out read
-is plain `DependencyUnavailable`, and so are a missing index's `404` and a
+(3.1, 5.6). `exists` and `release` treat a missing document's `404`, and
+`release` a `409` on its conditional delete, as not there or already
+released (2.3): normal answers, not failures. A write whose outcome is
+unknown (`reserve`, `save` or `release`'s delete that timed out, or lost
+its connection after the request may have been sent) raises
+`WriteOutcomeUnknown`, a `DependencyUnavailable` (`503`), so a service can
+tell the write may have been applied (0039). A write whose connection was
+never made (refused, or a DNS failure: aiohttp's `ClientConnectorError`)
+and any failed read are plain `DependencyUnavailable`, and so are a
+missing index's `404` and a
 `2xx` without what the call reads. Ollama's are the three of 3.3 (0033), so
 `DependencyTimeout` and `DependencyFailed` are Ollama's alone. A route declares the statuses it can
 return in `responses`, which `document_problems` documents as
@@ -1149,7 +1158,9 @@ schemas
 - **Everything is async:** `AsyncOpenSearch` and `httpx.AsyncClient`,
   created once in the lifespan hook and closed on shutdown. The OpenSearch
   client is built by `build_opensearch(settings)`, with `max_retries=0`
-  and `OPENSEARCH_REQUEST_TIMEOUT_SECONDS` as its timeout (0035). Once the
+  and `OPENSEARCH_REQUEST_TIMEOUT_SECONDS` as its timeout (0035), and with
+  aiohttp's resend of a request whose connection dropped turned off (0039).
+  Once the
   startup check passes, the lifespan stores its context (settings, both
   clients, the embedding model ID) as `app.state.startup`; request handlers
   get it through the `get_startup` dependency.

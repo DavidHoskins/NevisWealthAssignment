@@ -326,6 +326,8 @@ def test_hash_needs_a_key() -> None:
             f"Calling https://{REDACTED}@opensearch:9200/_cluster/health",
         ),
         ("GET /search?q=jane.doe%40neviswealth.com", f"GET /search?q={MASKED}"),
+        ("GET /k/zo%C3%AB%40b%C3%BCcher.de", "GET /k/z***@b%C3%BCcher.de"),
+        ("GET /k/a%40%D0%BF%D1%80.%D1%80%D1%84 x", "GET /k/a***@%D0%BF%D1%80.%D1%80%D1%84 x"),
         ("Paid with 4111111111111111", f"Paid with {REDACTED}"),
         ("Paid with 4111 1111 1111 1111", f"Paid with {REDACTED}"),
         ("Call tel:+41441234567", f"Call tel:{REDACTED}"),
@@ -516,6 +518,27 @@ def test_an_encoded_email_in_a_request_line_is_masked(
     [(text, line)] = written(capsys)
     assert line["event"] == f'172.20.0.1:46522 - "GET /search?q={MASKED} HTTP/1.1" 200'
     assert "jane.doe" not in text
+
+
+def test_opensearch_s_failed_request_line_masks_an_encoded_international_email(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging("INFO", redaction())
+
+    logging.getLogger("opensearch").warning(
+        "%s %s [status:%s request:%.3fs]",
+        "PUT",
+        "http://opensearch:9200/client-emails/_create/zo%C3%AB%40b%C3%BCcher.de",
+        409,
+        0.004,
+    )
+
+    [(text, line)] = written(capsys)
+    assert line["event"] == (
+        "PUT http://opensearch:9200/client-emails/_create/z***@b%C3%BCcher.de"
+        " [status:409 request:0.004s]"
+    )
+    assert "zo%C3%AB" not in text
 
 
 @pytest.mark.parametrize(

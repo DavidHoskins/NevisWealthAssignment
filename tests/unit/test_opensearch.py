@@ -65,6 +65,24 @@ async def test_a_refused_connection_fails_at_once_and_is_logged_once(
     assert len(opensearch_warnings(caplog)) == 1
 
 
+async def test_a_dropped_connection_is_not_resent(settings_for: SettingsFor) -> None:
+    seen: list[str] = []
+
+    async def answer(request: web.Request) -> web.Response:
+        seen.append(request.method)
+        if len(seen) == 1:
+            assert request.transport is not None
+            request.transport.abort()
+        return web.json_response({"result": "created"})
+
+    async with serve(answer) as url, build_opensearch(settings_for(url)) as client:
+        with pytest.raises(ConnectionError) as caught:
+            await client.index(index="i", id="k", body={})
+
+    assert seen == ["PUT"]
+    assert not isinstance(caught.value, ConnectionTimeout)
+
+
 async def test_a_request_slower_than_the_timeout_ends_after_one_try(
     settings_for: SettingsFor,
 ) -> None:

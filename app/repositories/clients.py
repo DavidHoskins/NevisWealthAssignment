@@ -2,7 +2,12 @@ from typing import Protocol
 
 from opensearchpy import AsyncOpenSearch, NotFoundError
 
-from app.repositories.opensearch import is_missing_document, opensearch_errors, unexpected
+from app.repositories.opensearch import (
+    is_missing_document,
+    mapping,
+    opensearch_errors,
+    unexpected,
+)
 from app.schemas.clients import Client
 
 CLIENTS = "clients"
@@ -26,7 +31,7 @@ class OpenSearchClients:
                 body=client.model_dump(),
                 params={"refresh": "wait_for"},
             )
-        if answer.get("result") != "created":
+        if mapping(answer).get("result") != "created":
             unexpected()
 
     async def exists(self, client_id: str) -> bool:
@@ -39,6 +44,6 @@ class OpenSearchClients:
                 if is_missing_document(error):
                     return False
                 raise
-        if found.get("found") is not True:
+        if mapping(found).get("found") is not True:
             unexpected()
         return True

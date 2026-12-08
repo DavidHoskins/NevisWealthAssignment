@@ -8,7 +8,13 @@ from urllib.parse import unquote
 
 import pytest
 from aiohttp import web
-from opensearchpy import ConflictError, ConnectionError, ConnectionTimeout, TransportError
+from opensearchpy import (
+    ConflictError,
+    ConnectionError,
+    ConnectionTimeout,
+    NotFoundError,
+    TransportError,
+)
 
 from app.bootstrap.indices import MAPPINGS
 from app.bootstrap.opensearch import build_opensearch
@@ -23,6 +29,7 @@ CLIENT_ID = "6f1c2a9e-0b7d-4c55-9a1e-3d2f8b7c4e10"
 OTHER_ID = "0b0b5c1d-2e3f-4a5b-8c7d-9e0f1a2b3c4d"
 CLIENT = Client(id=CLIENT_ID, first_name="Jane", last_name="Doe", email="jane.doe@neviswealth.com")
 SLOW = object()
+DROP = object()
 
 Reply = tuple[int, Any] | object
 Repositories = tuple[OpenSearchEmailReservations, OpenSearchClients]
@@ -44,6 +51,12 @@ def reservation(client_id: str = CLIENT_ID, **extra: object) -> tuple[int, dict[
         "_source": {"client_id": client_id},
     }
     return 200, {**body, **extra}
+
+
+def without_source() -> tuple[int, dict[str, Any]]:
+    status, body = reservation()
+    del body["_source"]
+    return status, body
 
 
 CREATED = (201, {"_index": "x-v1", "_id": "x", "result": "created", "_seq_no": 0})
@@ -86,11 +99,17 @@ class Loopback:
         body = json.loads(raw) if raw else None
         self.seen.append(Seen(request.method, path, dict(request.query), body, request.raw_path))
         reply = self.replies[len(self.seen) - 1]
+        if reply is DROP:
+            assert request.transport is not None
+            request.transport.abort()
+            return web.Response()
         if reply is SLOW:
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(1)
             reply = CREATED
         assert isinstance(reply, tuple)
         status, answer = reply
+        if isinstance(answer, str):
+            return web.Response(text=answer, status=status)
         return web.json_response(answer, status=status)
 
 
@@ -163,6 +182,7 @@ async def test_the_key_is_sent_as_one_opaque_path_segment(
     assert seen.query == {}
     assert "?" not in seen.raw_path
     assert "#" not in seen.raw_path
+    assert "/" not in seen.raw_path.removeprefix("/client-emails/_create/")
 
 
 async def test_save_creates_the_client_and_waits_for_refresh(settings_for: SettingsFor) -> None:
@@ -253,6 +273,17 @@ async def test_an_error_answer_is_unavailable(
     assert len(loopback.seen) == 1
 
 
+@pytest.mark.parametrize("method", ["exists", "release"])
+async def test_a_404_that_is_not_json_is_unavailable(
+    settings_for: SettingsFor, method: str
+) -> None:
+    caught, loopback = await failing(settings_for, method, (404, "Not Found"))
+
+    assert type(caught.value) is DependencyUnavailable
+    assert isinstance(caught.value.__cause__, NotFoundError)
+    assert len(loopback.seen) == 1
+
+
 async def test_a_missing_index_on_release_s_delete_is_unavailable(
     settings_for: SettingsFor,
 ) -> None:
@@ -273,7 +304,7 @@ async def test_a_missing_index_on_release_s_delete_is_unavailable(
 async def test_a_timed_out_write_is_outcome_unknown(
     settings_for: SettingsFor, method: str, replies: tuple[Reply, ...]
 ) -> None:
-    caught, loopback = await failing(settings_for, method, *replies, seconds=0.1)
+    caught, loopback = await failing(settings_for, method, *replies, seconds=0.3)
 
     assert isinstance(caught.value, WriteOutcomeUnknown)
     assert isinstance(caught.value.__cause__, ConnectionTimeout)
@@ -282,11 +313,37 @@ async def test_a_timed_out_write_is_outcome_unknown(
 
 @pytest.mark.parametrize("method", ["exists", "release"])
 async def test_a_timed_out_read_is_unavailable(settings_for: SettingsFor, method: str) -> None:
-    caught, loopback = await failing(settings_for, method, SLOW, seconds=0.1)
+    caught, loopback = await failing(settings_for, method, SLOW, seconds=0.3)
 
     assert not isinstance(caught.value, WriteOutcomeUnknown)
     assert isinstance(caught.value.__cause__, ConnectionTimeout)
     assert [seen.method for seen in loopback.seen] == ["GET"]
+
+
+@pytest.mark.parametrize(
+    ("method", "replies"),
+    [("reserve", (DROP,)), ("save", (DROP,)), ("release", (reservation(), DROP))],
+    ids=["reserve", "save", "release"],
+)
+async def test_a_write_dropped_after_it_was_sent_is_outcome_unknown(
+    settings_for: SettingsFor, method: str, replies: tuple[Reply, ...]
+) -> None:
+    caught, loopback = await failing(settings_for, method, *replies)
+
+    assert len(loopback.seen) == len(replies)
+    assert isinstance(caught.value, WriteOutcomeUnknown)
+    cause = caught.value.__cause__
+    assert isinstance(cause, ConnectionError)
+    assert not isinstance(cause, ConnectionTimeout)
+
+
+@pytest.mark.parametrize("method", ["exists", "release"])
+async def test_a_dropped_read_is_unavailable(settings_for: SettingsFor, method: str) -> None:
+    caught, loopback = await failing(settings_for, method, DROP)
+
+    assert [seen.method for seen in loopback.seen] == ["GET"]
+    assert not isinstance(caught.value, WriteOutcomeUnknown)
+    assert isinstance(caught.value.__cause__, ConnectionError)
 
 
 @pytest.mark.parametrize("method", CALLS)
@@ -307,12 +364,17 @@ async def test_a_refused_connection_is_unavailable(settings_for: SettingsFor, me
 @pytest.mark.parametrize(
     ("method", "reply"),
     [
-        ("reserve", (200, {})),
-        ("save", (200, {})),
-        ("exists", (200, {})),
-        ("release", reservation(_seq_no=None)),
+        pytest.param("reserve", (200, {}), id="reserve"),
+        pytest.param("save", (200, {}), id="save"),
+        pytest.param("exists", (200, {}), id="exists"),
+        *(pytest.param(method, (200, []), id=f"{method}-not-a-dict") for method in CALLS),
+        pytest.param("release", reservation(_seq_no=None), id="release-no-seq-no"),
+        pytest.param("release", reservation(_primary_term=None), id="release-no-primary-term"),
+        pytest.param("release", without_source(), id="release-no-source"),
+        pytest.param("release", reservation(_source=None), id="release-null-source"),
+        pytest.param("release", reservation(_source={}), id="release-no-client-id"),
+        pytest.param("release", reservation(_source={"client_id": 5}), id="release-int-client-id"),
     ],
-    ids=["reserve", "save", "exists", "release"],
 )
 async def test_an_unexpected_answer_is_unavailable(
     settings_for: SettingsFor, method: str, reply: Reply

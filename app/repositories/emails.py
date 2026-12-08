@@ -2,7 +2,12 @@ from typing import Protocol
 
 from opensearchpy import AsyncOpenSearch, ConflictError, NotFoundError
 
-from app.repositories.opensearch import is_missing_document, opensearch_errors, unexpected
+from app.repositories.opensearch import (
+    is_missing_document,
+    mapping,
+    opensearch_errors,
+    unexpected,
+)
 
 CLIENT_EMAILS = "client-emails"
 
@@ -29,7 +34,7 @@ class OpenSearchEmailReservations:
                 )
             except ConflictError as error:
                 raise EmailTaken from error
-        if answer.get("result") != "created":
+        if mapping(answer).get("result") != "created":
             unexpected()
 
     async def release(self, key: str, client_id: str) -> None:
@@ -40,10 +45,12 @@ class OpenSearchEmailReservations:
                 if is_missing_document(error):
                     return
                 raise
+        found = mapping(found)
         seq_no, term = found.get("_seq_no"), found.get("_primary_term")
-        if not isinstance(seq_no, int) or not isinstance(term, int):
+        owner = mapping(found.get("_source")).get("client_id")
+        if not isinstance(seq_no, int) or not isinstance(term, int) or not isinstance(owner, str):
             unexpected()
-        if found.get("_source", {}).get("client_id") != client_id:
+        if owner != client_id:
             return
         with opensearch_errors(write=True):
             try:
