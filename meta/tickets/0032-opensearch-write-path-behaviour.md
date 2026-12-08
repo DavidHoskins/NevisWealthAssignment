@@ -4,7 +4,7 @@ title: "OpenSearch Write Path Behaviour"
 date: "2026-12-08T00:47:40+00:00"
 author: DavidHoskins
 type: spike
-status: draft
+status: done
 priority: high
 parent: "0031"
 tags: [opensearch, writes, spike]
@@ -13,7 +13,7 @@ tags: [opensearch, writes, spike]
 # 0032: OpenSearch Write Path Behaviour
 
 **Type**: Spike
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -61,13 +61,13 @@ Time-box: half a day.
 
 ## Acceptance Criteria
 
-- [ ] Each question has a written answer, with the commands and outputs that
+- [x] Each question has a written answer, with the commands and outputs that
       prove it, under `meta/notes/`.
-- [ ] The notes recommend the status each answer maps to (3.1, 3.2, 5.1) and
+- [x] The notes recommend the status each answer maps to (3.1, 3.2, 5.1) and
       a default for `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`.
-- [ ] If an answer contradicts the design (3.1, 3.2, 4.1 or 8.7), the
+- [x] If an answer contradicts the design (3.1, 3.2, 4.1 or 8.7), the
       design records it.
-- [ ] What the spike created is deleted at the end; the model is deployed
+- [x] What the spike created is deleted at the end; the model is deployed
       again and the dev stack's indices are untouched.
 
 ## Open Questions

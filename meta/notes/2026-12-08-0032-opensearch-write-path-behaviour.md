@@ -138,8 +138,7 @@ whole multiple of 5 s, at least 10 s.
   Recommended fix: set `index.analyze.max_token_count` in the `documents`
   mapping (20,000 checked here; any value above about 10,100 covers the
   cap); the alternative is a lower content cap. Recorded in design 2.4; the
-  mapping change is left for the user to place (0042 is the nearest
-  ticket). The extra scratch index (`spike-documents-tokens-v1`) was
+  fix is assigned to 0042. The extra scratch index (`spike-documents-tokens-v1`) was
   needed to time `words`, which the timeout rule depends on.
 
 ### What the follow-up tickets take from this

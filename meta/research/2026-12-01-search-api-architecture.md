@@ -427,7 +427,7 @@ With `index.analyze.max_token_count: 20000` on a scratch copy of the index,
 the same document is stored with 84 chunks (under `text_chunking`'s
 `max_chunk_limit` of 100). Not fixed yet: the `documents` mapping needs
 that setting (or the cap must come down) so every accepted document can be
-saved. Notes in
+saved (0042). Notes in
 `meta/notes/2026-12-08-0032-opensearch-write-path-behaviour.md`.
 
 **Chunking alternatives considered:**

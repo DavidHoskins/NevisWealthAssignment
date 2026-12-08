@@ -40,8 +40,9 @@ credentials to the same construction (8.5).
 - A factory, e.g. `build_opensearch(settings)`, builds the client with
   `max_retries=0`, `retry_on_timeout=False` and
   `timeout=OPENSEARCH_REQUEST_TIMEOUT_SECONDS`. The lifespan uses it.
-- `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`: a positive number; the default is
-  0032's recommendation (a 20,000-character document's create must fit).
+- `OPENSEARCH_REQUEST_TIMEOUT_SECONDS`: a positive number, default `15`
+  (0032): the slowest create of a worst-case document at the cap took
+  3.93 s, × 3 for a busier machine, rounded up to a multiple of 5.
 - The startup check keeps working: its polling waits retry on their own
   (`poll_until`), and each request in them is bounded by the new timeout.
 - Design 1.2, 6.2 and 6.7, `.env.example` and the README list the setting
@@ -71,7 +72,7 @@ credentials to the same construction (8.5).
 ## Assumptions
 
 - 0032 found the exceptions opensearch-py raises for a timeout and a
-  refused connection with `max_retries=0`.
+  refused connection with `max_retries=0` (Technical Notes).
 
 ## Technical Notes
 
@@ -79,6 +80,10 @@ credentials to the same construction (8.5).
   `main.AsyncOpenSearch` (0015 review, finding 10).
 - Request-time errors are mapped to `503` by the repositories (0039),
   through 0037's domain errors.
+- Measured in 0032: the app's client today sends a request that gets
+  `502`, `503` or `504` four times (three silent retries); with
+  `max_retries=0` the server sees it once. A timeout raises
+  `ConnectionTimeout`, a refused connection `ConnectionError`.
 
 ## Drafting Notes
 

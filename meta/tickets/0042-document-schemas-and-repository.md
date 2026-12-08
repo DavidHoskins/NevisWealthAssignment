@@ -47,6 +47,11 @@ document and the index's default pipeline adds chunks and vectors (2.2,
   `refresh=wait_for`, sending only the 2.2 source fields. Failures,
   including a failed ingest pipeline, raise `DependencyUnavailable`
   (`503`, 3.2), following 0032's notes. An in-memory fake as in 0039.
+- Every document at the cap can be saved (0032, design 2.4): the
+  `documents` mapping sets `index.analyze.max_token_count` high enough for
+  `title` + `content` at their maximums (e.g. 20000), or the content cap
+  comes down. Today a worst-case document at the cap (one-letter words,
+  about 10,100 tokens) is rejected with `500` `illegal_state_exception`.
 - `.env.example`, the README and design 5.2 and 6.7 list the setting.
 - Tests are written first and run through `make` before the code.
 
@@ -61,6 +66,9 @@ document and the index's default pipeline adds chunks and vectors (2.2,
 - [ ] Given the ingest failure 0032 found, `save` raises
       `DependencyUnavailable` and nothing is stored (unit with the
       recorded answer; integration if 0032 found a cheap way to cause it).
+- [ ] On `nevis-test`, a document with `title` and `content` at their
+      maximums, made of one-letter words, is stored with its chunks
+      (integration).
 - [ ] `make check` and `make test-integration` pass.
 
 ## Open Questions
@@ -80,6 +88,20 @@ document and the index's default pipeline adds chunks and vectors (2.2,
 
 - The search model without `content` (`DocumentSummary`) is step 4's, with
   the search results.
+- `index.analyze.max_token_count` is dynamic: a `PUT _settings` on the
+  open index takes it with no close or reindex (0032's validation). But the
+  startup check creates a missing index from its mapping file and checks an
+  existing one only for its alias and `_meta.schema_version`, never its
+  settings. So adding the setting to `documents.v1.json` reaches only a
+  new index; an existing `documents-v1` (any dev stack) needs `make clean`,
+  a hand-run `PUT _settings`, or the bootstrap applying it. The plan picks
+  one; with no migrations yet (1.2), `make clean` in development is the
+  existing rule for a mapping change.
+- The ingest failures 0032 found: an undeployed model is `400`
+  `illegal_argument_exception` ("Model not ready yet", `RequestError`);
+  just after a restart, `500` then that `400`; the token limit is `500`.
+  All map to `503`, and nothing is stored on any of them. A timeout can
+  still store the document.
 - The largest valid body: `title` and `content` at their maximums with
   every character a JSON `\uXXXX` surrogate pair (12 bytes), plus the
   keys; 0036's Technical Notes give the figure for the defaults.

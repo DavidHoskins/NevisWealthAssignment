@@ -284,3 +284,128 @@ The After state matches the Before. The model was undeployed and deployed
 again (question 4, part A) and OpenSearch restarted once (part B); neither
 left a trace. The `api` container's "created" time differs because every
 `make up` recreates it.
+
+## Phase 8
+
+`p8.sh`, exit 0, run after the design and ticket edits and before the
+spike's commit. It doesn't source `pre.sh`; its own preamble is:
+
+```bash
+set -o pipefail
+exec 2>&1
+cd "/mnt/f/Nevis - Backend Home Assignment"
+run() { printf '$ %s\n' "$1"; eval "$1"; printf '\n(exit %s)\n\n' "$?"; }
+```
+
+These results were first left only in the scratchpad and added here
+afterwards; the output is as the script printed it, with `make check`'s
+test lines trimmed (`...`).
+
+```
+$ grep -n '0032' meta/research/2026-12-01-search-api-architecture.md
+392:- Checked in 0032: a duplicate `_create` through the alias answers `409`
+396:  `meta/notes/2026-12-08-0032-opensearch-write-path-behaviour.md`.
+421:**Analyser token limit (found in 0032):** `text_chunking` analyses the text
+431:`meta/notes/2026-12-08-0032-opensearch-write-path-behaviour.md`.
+476:   gave up on it (0032), so a timed-out save is "outcome unknown". The
+502:   (0032): an undeployed model is `400` `illegal_argument_exception`
+578:| Email as a record ID | The same, through `client-emails/_create/{email}` | `EmailStr` validation plus URL encoding. Checked in 0032: ... |
+1652:  few seconds while the model is redeployed. Measured in 0032: document
+1656:  `meta/notes/2026-12-08-0032-opensearch-write-path-behaviour.md`.
+
+(exit 0)
+
+$ make check 2>&1 | tail -15
+...
+tests/unit/test_summary_model.py ................                        [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL     830      0    192      0   100%
+
+21 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 558 passed, 42 deselected in 27.07s ======================
+
+(exit 0)
+
+$ git status --porcelain
+ M meta/research/2026-12-01-search-api-architecture.md
+ M meta/tickets/0040-create-client-endpoint.md
+ M meta/tickets/0043-create-document-endpoint.md
+?? meta/notes/2026-12-08-0032-opensearch-write-path-behaviour.md
+?? meta/validations/2026-12-08-0032-opensearch-write-path-behaviour.md
+
+(exit 0)
+
+$ make up >/dev/null 2>&1; make ps
+docker compose ps
+NAME                 IMAGE                                                                                                         COMMAND                  SERVICE      CREATED          STATUS                    PORTS
+nevis-api-1          nevis-search-api:runtime                                                                                      "uvicorn app.asgi:ap…"   api          40 seconds ago   Up 8 seconds (healthy)    127.0.0.1:8000->8000/tcp
+nevis-ollama-1       ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4                 "/bin/ollama serve"      ollama       8 hours ago      Up 40 seconds (healthy)   127.0.0.1:11434->11434/tcp
+nevis-opensearch-1   opensearchproject/opensearch:3.10.1@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464   "./opensearch-docker…"   opensearch   8 hours ago      Up 40 seconds (healthy)   9300/tcp, 9600/tcp, 127.0.0.1:9200->9200/tcp, 9650/tcp
+
+(exit 0)
+```
+
+`git status` shows the plan unmodified because its checkboxes were ticked
+after this run. Only files under `meta/` changed.
+
+## Follow-up: can `documents-v1` take the token limit in place?
+
+For 0042. `p9.sh` (`pre.sh`, no model wait), exit 0, on a scratch index;
+the real `documents-v1` is only read:
+
+```
+$ curl -s -XPUT $OS/spike-settings-check-v1
+{"acknowledged":true,"shards_acknowledged":true,"index":"spike-settings-check-v1"}
+(exit 0)
+
+$ curl -s "$OS/spike-settings-check-v1/_settings?include_defaults=true&filter_path=**.max_token_count"; echo
+{"spike-settings-check-v1":{"defaults":{"index":{"analyze":{"max_token_count":"10000"}}}}}
+
+(exit 0)
+
+$ curl -s -XPUT $OS/spike-settings-check-v1/_settings -H "Content-Type: application/json" -d "{\"index.analyze.max_token_count\": 20000}"; echo
+{"acknowledged":true}
+
+(exit 0)
+
+$ curl -s "$OS/spike-settings-check-v1/_settings?include_defaults=true&filter_path=**.max_token_count"; echo
+{"spike-settings-check-v1":{"settings":{"index":{"analyze":{"max_token_count":"20000"}}}}}
+
+(exit 0)
+
+$ curl -s -XDELETE $OS/spike-settings-check-v1; echo; curl -s "$OS/_cat/indices/spike-*?v"
+{"acknowledged":true}
+health status index uuid pri rep docs.count docs.deleted store.size pri.store.size
+
+(exit 0)
+
+$ curl -s "$OS/documents-v1/_settings?include_defaults=true&filter_path=**.max_token_count"; echo
+{"documents-v1":{"defaults":{"index":{"analyze":{"max_token_count":"10000"}}}}}
+
+(exit 0)
+
+$ cd "$REPO" && make ps; cd "$S"
+docker compose ps
+NAME                 IMAGE                                                                                                         COMMAND                  SERVICE      CREATED          STATUS                    PORTS
+nevis-api-1          nevis-search-api:runtime                                                                                      "uvicorn app.asgi:ap…"   api          57 seconds ago   Up 14 seconds (healthy)   127.0.0.1:8000->8000/tcp
+nevis-ollama-1       ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4                 "/bin/ollama serve"      ollama       8 hours ago      Up 56 seconds (healthy)   127.0.0.1:11434->11434/tcp
+nevis-opensearch-1   opensearchproject/opensearch:3.10.1@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464   "./opensearch-docker…"   opensearch   8 hours ago      Up 56 seconds (healthy)   9300/tcp, 9600/tcp, 127.0.0.1:9200->9200/tcp, 9650/tcp
+
+(exit 0)
+```
+
+The setting is dynamic: a `PUT _settings` on an open index is accepted
+and takes effect, with no close or reindex. `documents-v1` is at the
+default (10,000). The startup check (`ensure_index` in
+`app/bootstrap/checks.py`) creates a missing index from its mapping file
+but checks an existing one only for its alias and `_meta.schema_version`,
+never its settings. So a change to `documents.v1.json` alone reaches only
+new indices; an existing `documents-v1` needs a `PUT _settings`, by hand
+or by the bootstrap, or `make clean`. No `spike-*` index is left and the
+stack is healthy.

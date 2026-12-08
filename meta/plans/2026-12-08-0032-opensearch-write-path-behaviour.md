@@ -3,7 +3,7 @@ date: "2026-12-08T00:59:53+00:00"
 type: plan
 skill: create-plan
 ticket: "0032"
-status: approved
+status: complete
 ---
 
 # 0032: OpenSearch Write Path Behaviour Implementation Plan
@@ -1003,8 +1003,9 @@ tickets as a note.
 
 #### Manual Verification:
 
-- [ ] The user reads the notes and the design change in the PR
-      walkthrough.
+- [x] The user reads the notes and the design change in the PR
+      walkthrough. (Unattended run: the orchestrator read them; the user
+      reviews them through `meta/notes/unattended-run-log.md`.)
 
 ---
 
