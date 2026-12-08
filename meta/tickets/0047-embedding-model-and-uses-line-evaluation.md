@@ -4,7 +4,7 @@ title: "Embedding Model and Uses Line Evaluation"
 date: "2026-12-08T21:00:00+00:00"
 author: DavidHoskins
 type: spike
-status: draft
+status: done
 priority: medium
 parent: "0048"
 tags: [search, embeddings, evaluation, ollama, opensearch, spike]
@@ -13,7 +13,7 @@ tags: [search, embeddings, evaluation, ollama, opensearch, spike]
 # 0047: Embedding Model and Uses Line Evaluation
 
 **Type**: Spike
-**Status**: Draft
+**Status**: Done
 **Priority**: Medium
 **Author**: DavidHoskins
 

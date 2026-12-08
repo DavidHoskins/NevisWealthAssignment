@@ -62,6 +62,20 @@ models again.
 Run `make build` after changing dependencies: the other targets use the
 existing `dev` image.
 
+### Evaluation
+
+`make eval DOCUMENT_USES_EXPANSION=true RUN=1` starts a fresh, separate
+stack (`nevis-eval`, no ports, sharing `nevis-test-ollama-models`), uploads
+the labelled documents in `data/evaluation/` through the API, and measures
+each query–document cosine, `/search` results, latency and memory. It
+writes `run.json`, `memory.tsv` and `api.log` to
+`meta/evaluation/0047/minilm-uses-<true|false>-run<RUN>/` (set
+`EVAL_RESULTS` to write elsewhere; the defaults overwrite 0047's recorded
+runs), then removes the stack. `make eval-report` prints the tables from
+every run there. The dev stack isn't touched; don't run it alongside
+`make test-integration`. Results and method:
+`meta/notes/2026-12-08-0047-evaluation.md`.
+
 ## Running the stack
 
 The stack is three services:

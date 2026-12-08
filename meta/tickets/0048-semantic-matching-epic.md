@@ -4,7 +4,7 @@ title: "Semantic Matching: Uses Line, bge-m3 and Their Evaluation"
 date: "2026-12-08T21:00:00+00:00"
 author: DavidHoskins
 type: epic
-status: draft
+status: done
 priority: medium
 parent: ""
 tags: [search, embeddings, ollama, evaluation]
@@ -13,9 +13,16 @@ tags: [search, embeddings, ollama, evaluation]
 # 0048: Semantic Matching: Uses Line, bge-m3 and Their Evaluation
 
 **Type**: Epic
-**Status**: Draft
+**Status**: Done
 **Priority**: Medium
 **Author**: DavidHoskins
+
+## Outcome
+
+0045's uses line is kept. 0046's bge-m3 was built, then withdrawn after
+0047's evaluation (ADR-0010). Defaults: MiniLM, `DOCUMENT_USES_EXPANSION`
+on, `SEARCH_DOCUMENT_MIN_SIMILARITY=0.45` (notes in
+`meta/notes/2026-12-08-0047-evaluation.md`).
 
 ## Summary
 
@@ -40,8 +47,8 @@ and compare all four combinations.
 
 ## Acceptance Criteria
 
-- [ ] Tickets 0045, 0046 and 0047 are done.
-- [ ] The defaults the user picked are set and documented.
+- [x] Tickets 0045, 0046 and 0047 are done.
+- [x] The defaults the user picked are set and documented.
 
 ## Open Questions
 

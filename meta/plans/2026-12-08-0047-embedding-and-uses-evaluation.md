@@ -2,7 +2,7 @@
 date: "2026-12-08"
 type: plan
 ticket: "0047"
-status: approved
+status: complete
 ---
 
 # 0047: Embedding Model and Uses Line Evaluation (lean plan, spike)
