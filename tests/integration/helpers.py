@@ -10,7 +10,6 @@ from app.bootstrap.steps.summary_model import ensure_summary_model
 
 OPENSEARCH_STEPS = tuple(step for step in STEPS if step is not ensure_summary_model)
 
-MakeContext = Callable[..., StartupContext]
 RunSteps = Callable[[], Awaitable[StartupContext]]
 
 

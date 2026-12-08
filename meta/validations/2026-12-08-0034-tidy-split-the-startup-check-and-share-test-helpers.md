@@ -433,3 +433,40 @@ Results against the plan:
 - AC3: no test module imports another test module or `tests.unit`.
 - AC4 and AC6: counts unit 474, component 84, integration 42; coverage
   100%; `make check` and `make test-integration` pass.
+
+## Simplify
+
+What changed (tests only; no production code):
+
+- `tests/unit/steps/test_summary_model.py`: dropped its local `logs`
+  fixture, identical to the one in `tests/unit/conftest.py`, and the
+  `logging` and `BOOTSTRAP` imports it alone used.
+- `tests/logs.py`: dropped the `logger` parameter of `records()` and
+  `messages()`; no caller passed it, so both filter on `BOOTSTRAP`.
+- `tests/integration/helpers.py`: dropped `MakeContext`, a second name
+  for `ContextFactory` in `tests/fakes.py`; `tests/integration/conftest.py`
+  and `tests/integration/test_summary_model.py` use `ContextFactory`.
+
+```
+$ make lint typecheck 2>&1 | grep -E 'All checks|formatted|Success|error|Found'
+All checks passed!
+76 files already formatted
+Success: no issues found in 76 source files
+(exit 0)
+
+$ make check
+TOTAL     868      0    188      0   100%
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 558 passed, 42 deselected in 29.61s ======================
+(exit 0)
+
+$ make test-unit
+===================== 474 passed, 126 deselected in 15.57s =====================
+(exit 0)
+
+$ make test-integration
+================ 42 passed, 558 deselected in 80.16s (0:01:20) =================
+(exit 0)
+```
+
+Counts are unchanged: unit 474, component 84, integration 42.

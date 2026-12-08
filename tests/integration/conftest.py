@@ -10,7 +10,8 @@ from app.bootstrap.indices import MAPPINGS
 from app.bootstrap.runner import run_startup_check
 from app.bootstrap.steps.cluster import AUTO_CREATE_SETTING
 from app.config import Settings
-from tests.integration.helpers import OPENSEARCH_STEPS, MakeContext, RunSteps
+from tests.fakes import ContextFactory
+from tests.integration.helpers import OPENSEARCH_STEPS, RunSteps
 
 
 @pytest.fixture
@@ -69,7 +70,7 @@ async def ollama(ollama_url: str) -> AsyncIterator[httpx.AsyncClient]:
 
 
 @pytest.fixture
-def startup_context(opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient) -> MakeContext:
+def startup_context(opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient) -> ContextFactory:
     def build(settings: Settings | None = None) -> StartupContext:
         return StartupContext(settings or Settings(), opensearch, ollama)
 
@@ -77,7 +78,7 @@ def startup_context(opensearch: AsyncOpenSearch, ollama: httpx.AsyncClient) -> M
 
 
 @pytest.fixture
-def run_steps(startup_context: MakeContext) -> RunSteps:
+def run_steps(startup_context: ContextFactory) -> RunSteps:
     async def run() -> StartupContext:
         context = startup_context()
         await run_startup_check(context, OPENSEARCH_STEPS)

@@ -8,7 +8,7 @@ import pytest
 from app.bootstrap.runner import StartupCheckError
 from app.bootstrap.steps.summary_model import ensure_summary_model
 from app.config import Settings
-from tests.integration.helpers import MakeContext
+from tests.fakes import ContextFactory
 from tests.logs import BOOTSTRAP, messages
 
 TINY_MODEL = "all-minilm:22m"
@@ -34,7 +34,7 @@ async def without_the_tiny_model(ollama: httpx.AsyncClient) -> AsyncIterator[Non
 
 
 async def test_the_configured_model_is_listed_and_a_second_run_pulls_nothing(
-    startup_context: MakeContext, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+    startup_context: ContextFactory, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     context = startup_context()
     model = context.settings.summary_model
@@ -52,7 +52,7 @@ async def test_the_configured_model_is_listed_and_a_second_run_pulls_nothing(
 
 @pytest.mark.usefixtures("without_the_tiny_model")
 async def test_a_missing_model_is_pulled_and_then_listed(
-    startup_context: MakeContext, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+    startup_context: ContextFactory, ollama: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO, logger=BOOTSTRAP)
     assert TINY_MODEL not in await listed(ollama)
@@ -67,7 +67,7 @@ async def test_a_missing_model_is_pulled_and_then_listed(
 
 
 async def test_a_model_the_registry_does_not_have_stops_startup(
-    startup_context: MakeContext, ollama: httpx.AsyncClient
+    startup_context: ContextFactory, ollama: httpx.AsyncClient
 ) -> None:
     missing = "nevis-test-missing:latest"
     context = startup_context(Settings(summary_model=missing))

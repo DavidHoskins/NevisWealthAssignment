@@ -1,6 +1,5 @@
 import asyncio
 import json
-import logging
 import time
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
@@ -16,7 +15,7 @@ from app.bootstrap.steps import summary_model
 from app.bootstrap.steps.summary_model import ensure_summary_model
 from app.config import Settings
 from tests.fakes import FakeClusterFactory, tags
-from tests.logs import BOOTSTRAP, messages
+from tests.logs import messages
 
 OLLAMA_URL = "http://ollama.invalid:11434"
 MODEL = "qwen2.5:1.5b"
@@ -89,12 +88,6 @@ def context(
     return StartupContext(
         Settings(ollama_url=OLLAMA_URL), fake_cluster("green").client, ollama=ollama
     )
-
-
-@pytest.fixture
-def logs(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
-    caplog.set_level(logging.INFO, logger=BOOTSTRAP)
-    return caplog
 
 
 def listing(*names: str) -> httpx.Response:
