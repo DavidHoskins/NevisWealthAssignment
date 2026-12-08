@@ -299,7 +299,45 @@ redacted.
 `/docs` shows the `422` of each route that takes input, the `400`, the
 `413` and the `415` of each route with a JSON body, the `401` of each business
 endpoint, the `409` and `503` of `POST /clients`, and the `503` of
-`/health`.
+`/health` and `/search`.
+
+## Search
+
+`GET /search?q=` searches clients and documents at once and returns one
+ranked array (`[]` when nothing matches). Each item is a client or a
+document, selected by `type`; documents come without `content`.
+
+```sh
+curl -H "X-API-Key: $KEY" 'http://127.0.0.1:8000/search?q=utility%20bill'
+```
+
+```json
+[
+  {"type": "client", "client": {"id": "…", "first_name": "Mary", "last_name": "Smith",
+    "email": "mary.smith@example.com",
+    "description": "Sent a utility bill as proof of her new address", "social_links": []}},
+  {"type": "document", "document": {"id": "…", "client_id": "…",
+    "title": "Electricity bill, March 2026", "summary": "…",
+    "created_at": "2026-12-07T00:00:00Z"}}
+]
+```
+
+- `q` is NFKC-normalised and trimmed; it can't be blank or hold control
+  characters, and is at most `SEARCH_QUERY_MAX_CHARS` (256) characters and
+  `SEARCH_QUERY_MAX_TERMS` (10) words. Otherwise `422`.
+- Clients match on name and email (exact, whole words, prefixes, one or two
+  typos, the middle of a word) and on description words. Documents match on
+  title and content words, or by meaning: a document counts only if one of
+  its chunks reaches a cosine similarity of
+  `SEARCH_DOCUMENT_MIN_SIMILARITY` (0.35, uncalibrated) with `q`.
+- Up to `SEARCH_MAX_CLIENTS` (10) clients and `SEARCH_MAX_DOCUMENTS` (10)
+  documents are merged by reciprocal rank fusion (`SEARCH_RRF_K`, 60): the
+  two lists alternate, a client first on a tie, cut to `SEARCH_MAX_RESULTS`
+  (20).
+- If either search fails, the request fails with `503` and no partial
+  result. At `LOG_LEVEL=DEBUG`, `Client search` and `Document search` lines
+  give the hit IDs, scores and the clients' matched clauses (`q` is
+  redacted by default).
 
 ## Health
 

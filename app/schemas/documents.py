@@ -69,3 +69,13 @@ class Document(BaseModel):
     content: str
     created_at: Annotated[AwareDatetime, AfterValidator(_utc)]
     summary: str
+
+
+class DocumentSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_serialization_defaults_required=True)
+
+    id: str
+    client_id: str
+    title: str
+    created_at: Annotated[AwareDatetime, AfterValidator(_utc)]
+    summary: str

@@ -4,7 +4,7 @@ title: "Search Endpoint"
 date: "2026-12-08T09:30:00+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0031"
 tags: [fastapi, search, opensearch, hybrid, rrf]
@@ -13,7 +13,7 @@ tags: [fastapi, search, opensearch, hybrid, rrf]
 # 0044: Search Endpoint
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -92,24 +92,24 @@ errors (`503`).
 
 ## Acceptance Criteria
 
-- [ ] The query builders emit 4.2's six named clauses and 4.3's hybrid
+- [x] The query builders emit 4.2's six named clauses and 4.3's hybrid
       shape, only the allowed query types, `q` only as a value, and 0.35 →
       `min_score` 0.675 (unit).
-- [ ] RRF: alternates the two lists, ties to the client, handles one or
+- [x] RRF: alternates the two lists, ties to the client, handles one or
       both lists empty, cuts at the limit (unit).
-- [ ] `q`: NFKC, trimming, a control character, blank, and each limit at
+- [x] `q`: NFKC, trimming, a control character, blank, and each limit at
       its maximum and one over (unit).
-- [ ] With the fakes: both searches run concurrently; either one failing
+- [x] With the fakes: both searches run concurrently; either one failing
       raises `DependencyUnavailable` and returns nothing (unit).
-- [ ] `GET /search` returns `200` with merged items, client items with
+- [x] `GET /search` returns `200` with merged items, client items with
       every `Client` key and document items with no `content`; `[]` for no
       matches; `401` without a key; `422` for a missing, blank or too long
       `q`; `503` from a failing fake; every error problem+json with no `q`
       in the body (component).
-- [ ] `/openapi.json` shows `GET /search` with the `ApiKey` scheme, its
+- [x] `/openapi.json` shows `GET /search` with the `ApiKey` scheme, its
       error responses and `SearchResult`'s `oneOf` + `discriminator`, and
       the 0036 allowlist test still passes (component).
-- [ ] On `nevis-test`, with clients and documents seeded through the
+- [x] On `nevis-test`, with clients and documents seeded through the
       repositories (each document with a fixed summary), an in-process app
       with its lifespan (integration):
   - "utility bill" returns a client (its description mentions a utility
@@ -120,7 +120,7 @@ errors (`503`).
     (7.3);
   - "NevisWealth" returns no documents (the relevance check);
   - document items have no `content`.
-- [ ] `make check` and `make test-integration` pass.
+- [x] `make check` and `make test-integration` pass.
 
 ## Open Questions
 

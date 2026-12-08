@@ -7,6 +7,7 @@ from fastapi.security import APIKeyHeader
 from app.bootstrap.context import StartupContext
 from app.config import Settings
 from app.repositories.clients import Clients, OpenSearchClients
+from app.repositories.documents import Documents, OpenSearchDocuments
 from app.repositories.emails import EmailReservations, OpenSearchEmailReservations
 
 API_KEY_HEADER = APIKeyHeader(name="X-API-Key", scheme_name="ApiKey", auto_error=False)
@@ -30,6 +31,10 @@ def get_email_reservations(
 
 def get_clients(startup: Annotated[StartupContext, Depends(get_startup)]) -> Clients:
     return OpenSearchClients(startup.opensearch)
+
+
+def get_documents(startup: Annotated[StartupContext, Depends(get_startup)]) -> Documents:
+    return OpenSearchDocuments(startup.opensearch)
 
 
 async def require_api_key(
