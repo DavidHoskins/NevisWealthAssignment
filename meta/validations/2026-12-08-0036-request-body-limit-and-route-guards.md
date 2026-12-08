@@ -1046,3 +1046,33 @@ $ git status --porcelain
  M tests/unit/test_middleware.py
 (exit 0)
 ```
+
+`$S/out/71-r1-git-status.txt` is an earlier status check, identical to
+file 75, and isn't pasted.
+
+## Close-out
+
+After round 2's documentation fixes (no code or test change), recorded
+with the same helper:
+
+`$S/out/76-close-make-check.txt`
+
+```
+$ make check 2>&1 | tail -15
+tests/unit/test_redaction.py ........................................... [ 84%]
+........................................................................ [ 96%]
+...............                                                          [ 98%]
+tests/unit/test_runner.py ........                                       [100%]
+
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.12.16-final-0 _______________
+
+Name    Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------
+TOTAL     891      0    190      0   100%
+
+29 files skipped due to complete coverage.
+Required test coverage of 90.0% reached. Total coverage: 100.00%
+===================== 604 passed, 43 deselected in 32.03s ======================
+(exit 0)
+```

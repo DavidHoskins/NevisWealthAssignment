@@ -200,12 +200,15 @@ redacted (see [Configuration](#configuration)).
 ## Errors
 
 Every error is returned as `application/problem+json` (RFC 9457), with
-`type` (always `about:blank`), `title` (the status phrase), `status` and
-`detail`:
+`type` (always `about:blank`), `title` (the RFC 9110 status phrase), `status`
+and `detail`:
 
 ```json
 {"type": "about:blank", "title": "Not Found", "status": 404, "detail": "Not Found"}
 ```
+
+For `413` the status line reads `Request Entity Too Large` (uvicorn writes
+Python's phrase), while `title` is `Content Too Large`.
 
 The status for each kind of error:
 

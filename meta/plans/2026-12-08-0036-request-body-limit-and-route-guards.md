@@ -3,7 +3,7 @@ date: "2026-12-08T07:00:00+00:00"
 type: plan
 skill: create-plan
 ticket: "0036"
-status: approved
+status: complete
 ---
 
 # 0036: Request Body Limit and Route Guards Implementation Plan
@@ -186,6 +186,10 @@ fastapi 0.165.0, starlette 1.10.0, uvicorn 0.55.0, httptools 0.9.0, h11
   only on ASCII digits (`isascii() and isdigit()`) and leaves anything else
   to the server and to the streamed count. `isdigit()` alone is true for
   `²` (latin-1 `\xb2`), on which `int()` raises.
+  *As changed in review round 1:* the check also strips leading zeros and
+  refuses a value with more digits than the limit before calling `int()`,
+  so a value over 4300 digits can't raise. The sketch below and the
+  middleware count (6, now 8; unit 502) predate that. See the validation.
 - **httpx sends a generator body chunked.** With `content=` an async
   generator, `httpx.ASGITransport` sends `transfer-encoding: chunked` and
   no `content-length`, one `http.request` message per chunk. The

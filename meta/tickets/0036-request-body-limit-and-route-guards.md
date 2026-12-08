@@ -4,7 +4,7 @@ title: "Request Body Limit and Route Guards"
 date: "2026-12-08T00:47:40+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0031"
 tags: [security, fastapi, config]
@@ -13,7 +13,7 @@ tags: [security, fastapi, config]
 # 0036: Request Body Limit and Route Guards
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -43,7 +43,8 @@ through. The environment can't reach that path today.
   The title is RFC 9110's `Content Too Large` (Python 3.12's phrase is
   `Request Entity Too Large`).
 - `REQUEST_BODY_MAX_BYTES`: a positive integer, default 262144 (256 KiB),
-  above the largest valid body (0042 adds the check that it stays so).
+  above a compact body (no padding whitespace) at the document limits,
+  about 242 KB (0042 adds the check that it stays so).
 - OpenAPI documents the `413` on every operation with a body.
 - **Allowlist:** a component test over the real app's OpenAPI: every
   operation except `GET /health` declares the `ApiKey` security.
@@ -55,16 +56,16 @@ through. The environment can't reach that path today.
 
 ## Acceptance Criteria
 
-- [ ] Given a body one byte over the limit, with or without
+- [x] Given a body one byte over the limit, with or without
       `Content-Length` (chunked), a test route returns `413` problem+json,
       without and with a key, and the route never runs (component).
-- [ ] Given a body exactly at the limit, it is accepted (component).
-- [ ] A router added with `app.include_router` outside `BUSINESS_ROUTERS`
+- [x] Given a body exactly at the limit, it is accepted (component).
+- [x] A router added with `app.include_router` outside `BUSINESS_ROUTERS`
       makes the allowlist test fail (shown once, recorded in
       `meta/validations/`).
-- [ ] Given `api_keys=()` or an empty key passed directly, settings fail
+- [x] Given `api_keys=()` or an empty key passed directly, settings fail
       naming the field, not the value (unit).
-- [ ] `make check` passes.
+- [x] `make check` passes.
 
 ## Open Questions
 
@@ -86,9 +87,9 @@ through. The environment can't reach that path today.
   and dependencies. A `413` must still carry `X-Request-ID`.
 - The `413` sits before the `415` and `400` rules: a large body isn't
   parsed to find out it's malformed.
-- Worst case for 256 KiB: a 200-character title and 20,000 characters of
-  content, each written as a JSON `\uXXXX` surrogate pair (12 bytes), is
-  about 243 KB.
+- Worst case for 256 KiB: a compact body (no padding whitespace) with a
+  200-character title and 20,000 characters of content, each written as a
+  JSON `\uXXXX` surrogate pair (12 bytes), is about 242 KB (design 6.7).
 
 ## Drafting Notes
 
