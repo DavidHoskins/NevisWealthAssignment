@@ -72,6 +72,7 @@ HttpUrlText = Annotated[
     str, StringConstraints(strip_whitespace=True), AfterValidator(_require_http_url)
 ]
 Timeout = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+Temperature = Annotated[float, Field(ge=0, le=2, allow_inf_nan=False)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Sha256 = Annotated[
     str, StringConstraints(strip_whitespace=True, to_lower=True), AfterValidator(_require_sha256)
@@ -114,11 +115,23 @@ class Settings(BaseSettings):
     ollama_url: HttpUrlText = "http://ollama:11434"
     summary_model: Name = "qwen2.5:1.5b"
     summary_model_pull_timeout_seconds: Timeout = 900
+    summary_num_ctx: PositiveInt = 8192
+    summary_max_tokens: PositiveInt = 150
+    summary_temperature: Temperature = 0.2
+    summary_timeout_seconds: Timeout = 110
     log_level: LogLevel = "INFO"
     log_redact_fields: RedactFields = DEFAULT_REDACT_FIELDS
     log_redact_hmac_key: Annotated[SecretStr | None, BeforeValidator(_blank_as_none)] = Field(
         default=None, validate_default=True
     )
+
+    @field_validator("summary_max_tokens")
+    @classmethod
+    def _tokens_fit_the_context(cls, value: int, info: ValidationInfo) -> int:
+        num_ctx = info.data.get("summary_num_ctx")
+        if num_ctx is not None and value >= num_ctx:
+            raise ValueError("must be less than SUMMARY_NUM_CTX")
+        return value
 
     @field_validator("log_redact_hmac_key")
     @classmethod
