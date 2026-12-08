@@ -88,7 +88,8 @@ Option 2, selectable: `EMBEDDING_MODEL=minilm` (default until 0047) or
 
 ### Neutral
 
-- MiniLM stays registered and deployed in ML Commons when bge-m3 is on
+- MiniLM, if an earlier start deployed it, stays registered and deployed
+  in ML Commons when bge-m3 is on
 - The default model is 0047's decision
 
 ## References

@@ -307,7 +307,8 @@ unexpected state stops startup with a clear error (exit non-zero).
 - With `EMBEDDING_MODEL=bge-m3` (ADR-0010), Ollama also loads bge-m3:
   about +2.3 GiB in the ollama container while it's loaded (0045 probe),
   on top of qwen's 1.5–3.5 GiB, and a further 1.16 GB download on the
-  first start. MiniLM stays deployed in OpenSearch.
+  first start. MiniLM, if an earlier start deployed it, stays deployed in
+  OpenSearch.
 
 ### 1.6 Resolved questions
 
