@@ -4,7 +4,7 @@ title: "Quick Start to a First Search, Recaptured Examples"
 date: "2026-12-08T23:30:00+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0051"
 tags: [readme, seed, documentation]
@@ -13,7 +13,7 @@ tags: [readme, seed, documentation]
 # 0057: Quick Start to a First Search, Recaptured Examples
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -72,14 +72,14 @@ but the smoke test's bill and garden notes differ from it. (Review major 4.)
 
 ## Acceptance Criteria
 
-- [ ] Quick start lists the requirements before the first command and
+- [x] Quick start lists the requirements before the first command and
       ends with a search that returns John Doe (read-through and the
       recapture).
-- [ ] Every request in the README and `docs/examples.md` was run on the
+- [x] Every request in the README and `docs/examples.md` was run on the
       reseeded stack, and its response matches the docs apart from IDs
       and times (commands, outputs in the PR doc).
-- [ ] The fallback was run as written (commands, outputs in the PR doc).
-- [ ] README stays within 200–250 lines; `make check` passes.
+- [x] The fallback was run as written (commands, outputs in the PR doc).
+- [x] README stays within 200–250 lines; `make check` passes.
 
 ## Open Questions
 

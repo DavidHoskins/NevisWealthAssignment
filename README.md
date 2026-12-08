@@ -87,10 +87,11 @@ takes a few minutes, including a ~1 GB model download.
     make seed    # adds three clients and four documents from data/seed.json
     curl -H "X-API-Key: $(grep API_KEYS .env | cut -d= -f2 | cut -d, -f1)" 'http://127.0.0.1:8000/search?q=NevisWealth'
 
-It returns John Doe ([all four example searches](docs/examples.md)). Or
-open http://127.0.0.1:8000/docs, press **Authorize** and paste the key.
-`make down` stops the stack and keeps the data. Without make, the key is
-`replace-with-a-random-key`, for local use only (else `make env`):
+It returns John Doe ([all four example searches](docs/examples.md)). Or open
+http://127.0.0.1:8000/docs, press **Authorize** and paste the key. `make down`
+stops the stack and keeps the data; after a later `make up`, searches can return
+`503` for about 30 s ([why](docs/operations.md#health)). Without make, the key
+is `replace-with-a-random-key`, for local use only (else `make env`):
 
     cp .env.example .env && docker compose up -d --wait
     docker compose -f docker-compose.yml -f docker-compose.seed.yml run --rm tools python -m scripts.seed data/seed.json
@@ -221,10 +222,9 @@ problem+json, same `dependencies` ([when each is up](docs/operations.md#health))
   "NevisWealth" (0.226). The uses line finds the bill only when
   `qwen2.5:1.5b` names the use (about 0.95; otherwise usually under 0.35):
   4 times in 10 in a first probe, 6 of 6 and 2 of 3 in two evaluations.
-- **A wrongly generated use matches in full:** the gym membership, which
-  shows no address, scores 1.0 for "proof of address". An uploader can
-  steer the uses line and the summary by prompt injection; both are plain
-  text, never run.
+- **A wrongly generated use matches in full:** the gym membership, which shows
+  no address, scores 1.0 for "proof of address". An uploader can steer the
+  uses line and the summary by prompt injection; both are plain text, never run.
 - **The 0.56 threshold rests on a small set,** and at 0.56 "utility bill"
   no longer finds the gas bill ([evidence](docs/evaluation.md#the-similarity-threshold)).
 - **Dense content** (digits, CJK, emoji) can exceed the summary's

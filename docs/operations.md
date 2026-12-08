@@ -77,9 +77,12 @@ Ubuntu (including WSL Ubuntu) sets 1048576; check it with
 
 OpenSearch is up when the cluster is `yellow` or `green` and the embedding
 model is `DEPLOYED`; Ollama when it lists `SUMMARY_MODEL`. When either is
-down, `/health` returns `503` with the detail `A dependency is down`. Just
-after an OpenSearch restart, `/health` can read up, then `503` for a few
-seconds while ML Commons redeploys the model.
+down, `/health` returns `503` with the detail `A dependency is down`. After
+a restart on existing data (`make down`, then `make up`), the model's stored
+state still reads `DEPLOYED` until ML Commons starts redeploying it, so the
+startup check and `/health` can read up first. Searches and uploads, which
+need the model, then return `503` for about 30 s, and `/health` reads `503`
+until the redeploy ends. Retry after it.
 
 `GET /health` checks both dependencies at the same time, each within
 `HEALTH_CHECK_TIMEOUT_SECONDS` (default 5; keep it under the compose
@@ -140,7 +143,8 @@ Before it serves, the api checks the services it depends on, in order:
    `DEPLOY_FAILED`), a wrong hash or format, or two models with the name.
    The errors for two models and for another state give the fix; a failed
    task or a timeout reports what failed. After an OpenSearch restart, ML Commons
-   redeploys the model by itself and the api waits for it.
+   redeploys the model by itself; the api can start before that ends (see
+   [Health](#health)).
 4. It creates the ingest pipeline `documents-ingest` (chunks of 150
    words with 20% overlap, each embedded) if it's missing, with the
    embedding model's ID filled in.
