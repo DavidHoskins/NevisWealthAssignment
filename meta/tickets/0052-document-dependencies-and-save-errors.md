@@ -4,7 +4,7 @@ title: "Document Dependencies and Save Errors"
 date: "2026-12-08T23:30:00+00:00"
 author: DavidHoskins
 type: task
-status: draft
+status: done
 priority: high
 parent: "0051"
 tags: [api, repositories, opensearch, errors]
@@ -13,7 +13,7 @@ tags: [api, repositories, opensearch, errors]
 # 0052: Document Dependencies and Save Errors
 
 **Type**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: DavidHoskins
 
@@ -62,19 +62,19 @@ client save does.
 
 ## Acceptance Criteria
 
-- [ ] A component test overriding `app.api.dependencies.get_documents`
+- [x] A component test overriding `app.api.dependencies.get_documents`
       and `get_summarizer` takes effect for `POST
       /clients/{client_id}/documents` (unit, component).
-- [ ] A timed-out and a dropped document save are `WriteOutcomeUnknown`;
+- [x] A timed-out and a dropped document save are `WriteOutcomeUnknown`;
       a refused connection, `400`, `429`, `500` and `503` answers are
       `DependencyUnavailable` and not `WriteOutcomeUnknown`; a
       `SerializationError` is `DependencyUnavailable` (unit, loopback).
-- [ ] A `200` answer without `result: created` is `DependencyUnavailable`
+- [x] A `200` answer without `result: created` is `DependencyUnavailable`
       with reason `unexpected response` (unit).
-- [ ] The service logs the outcome-unknown line for `WriteOutcomeUnknown`
+- [x] The service logs the outcome-unknown line for `WriteOutcomeUnknown`
       and `Document not saved` otherwise; both answer `503` (unit,
       component).
-- [ ] `make check` and `make test-integration` pass.
+- [x] `make check` and `make test-integration` pass.
 
 ## Open Questions
 
