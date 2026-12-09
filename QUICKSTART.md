@@ -4,7 +4,7 @@ Use this guide to start the search API, try it and run the tests. For more detai
 
 ## Requirements
 
-- Linux (tested on WSL Ubuntu), with Docker, Compose 2.24.4 or later, and GNU make.
+- Linux (tested on WSL Ubuntu), with Docker, Compose 2.24.4 or later, and GNU make. For macOS and other platforms, see [Supported platforms](README.md#supported-platforms).
 - About 4.5 GB of images (about 7 GB on disk) and about 6 GB of memory for Docker.
 - `vm.max_map_count` of 262144 or more. Run `cat /proc/sys/vm/max_map_count` to see it. Run `sudo sysctl -w vm.max_map_count=262144` to set it until the next restart.
 - The first start takes a few minutes. It downloads the summary model and the embedding model (about 1 GB).

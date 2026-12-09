@@ -54,10 +54,41 @@ when the similarity of a chunk reaches a threshold. Reciprocal rank fusion
 
 ## Run it
 
-Requirements: Linux (tested on WSL Ubuntu), Docker with Compose 2.24.4 or
-later, GNU make, about 6 GB of Docker memory, `vm.max_map_count` ≥ 262144.
-We did not test macOS on Apple Silicon or Windows without WSL. On Docker
-Desktop, set the memory to 6 GB or more.
+Requirements: Docker with Compose 2.24.4 or later, GNU make, about 6 GB of
+Docker memory, `vm.max_map_count` ≥ 262144. See the platforms below.
+
+### Supported platforms
+
+We built and tested the project on one computer. It is a Windows PC
+(x86-64) with Ubuntu in WSL 2 and about 16 GB of memory for WSL. We had no Mac or
+ARM computer for tests. Thus the table shows what we tested and what we
+expect.
+
+| Platform | Status | Notes |
+|---|---|---|
+| Windows 10 or 11 with WSL 2 | Tested | Run all commands in the WSL shell. Docker Desktop with the WSL 2 back end is not tested. |
+| Linux, x86-64 | Tested | Ubuntu in WSL 2, with Docker Engine. |
+| Linux, ARM64 | Not tested | The OpenSearch and Ollama images have ARM64 builds. |
+| macOS, Intel | Not tested, expected to work | Use Docker Desktop. See the macOS notes. |
+| macOS, Apple Silicon | Not tested, a risk | See the macOS notes. |
+| Windows without WSL | Not supported | `make` and the example commands need a Bash shell. |
+
+macOS notes:
+
+- Set the Docker Desktop memory to 6 GB or more (Settings, Resources).
+  The default is often less.
+- macOS has GNU make 3.81. We did not test the `Makefile` with this
+  version. If `make` fails, install GNU make with Homebrew
+  (`brew install make`) and use `gmake`.
+- The `sysctl` command in the quick start is for Linux only. On macOS,
+  `vm.max_map_count` comes from the Linux VM of Docker Desktop.
+- Ollama in Docker cannot use the Apple GPU. It uses the CPU, as in our
+  tests, so the upload time depends on the CPU.
+- On Apple Silicon, the embedding model runs in the OpenSearch ML Commons
+  plugin with PyTorch for ARM64. We did not test this. If the startup check
+  stops at the embedding model, this is the probable cause. Docker Desktop
+  can emulate x86-64 (`DOCKER_DEFAULT_PLATFORM=linux/amd64`). We did not
+  test this, and it is slow.
 
     make up      # create .env with a random API key if missing, build the API image, start the stack
     make seed    # create three clients and upload four documents from data/seed.json
