@@ -83,15 +83,14 @@ them is down, it answers `503` with the detail `A dependency is down`.
   (`GET /_plugins/_ml/profile/models/<id>`).
 - Ollama is up when it lists `SUMMARY_MODEL`.
 
-The check does not use the stored record of the model. After a restart on
-data that exists (`make down`, then `make up`), ML Commons redeploys the
-model. Searches and uploads need the model, so they fail until the redeploy
-ends. In tests, the model load took up to about 17 s after OpenSearch
-answered. For the first 8 s of the load, the stored record still read
-`DEPLOYED`.
-The profile API shows the live state of the model. The startup check and
-`/health` wait for the live state. So when `make up` returns, searches and
-uploads work.
+The check does not use the stored record of the embedding model. After a
+restart on data that exists (`make down`, then `make up`), ML Commons
+redeploys the embedding model. Searches and uploads need the embedding
+model, so they fail until the redeploy ends. In tests, the load took up to
+about 17 s after OpenSearch answered. For about the first 8 s of the load,
+the stored record still read `DEPLOYED`. The profile API shows the live
+state of the embedding model. The startup check and `/health` wait for the
+live state. So when `make up` returns, searches and uploads work.
 
 A restart of OpenSearch alone, while the API runs, also causes a redeploy.
 Searches, uploads and `/health` answer `503` until the redeploy ends. In a
@@ -181,7 +180,8 @@ order:
 4. It creates the ingest pipeline `documents-ingest` if it is missing, with
    the ID of the embedding model in it. The pipeline cuts the text into
    chunks of 150 tokens with 20% overlap, and embeds each chunk. A token is
-   one English word, or one CJK character.
+   about one English word, or one character in Chinese text. Hyphens and
+   slashes also split words and numbers.
 5. It creates the search pipeline `documents-hybrid` in the same way. The
    pipeline sets the model for `neural` queries. Then it combines the
    keyword search scores and the semantic search scores, with the weights

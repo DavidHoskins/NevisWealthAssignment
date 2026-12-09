@@ -70,8 +70,7 @@ evidence.
 - **Decision:** OpenSearch ML Commons runs the embedding model,
   `all-MiniLM-L6-v2` (384 dimensions). The ingest pipeline cuts the title
   and the content into chunks of 150 tokens (about 150 English words) and
-  embeds each chunk. The API
-  sends only plain text.
+  embeds each chunk. The API sends only plain text.
 - **Why:** the stack needs no API key for a model provider, and no data
   leaves the stack. The API image has no ML libraries. One model makes the
   vectors at upload and at search, so they always agree.
@@ -180,11 +179,11 @@ evidence.
   MiniLM alone gives 0.093. When the whole line was one chunk, the other
   phrases of the line diluted a named use.
 - **Cost:** the result depends on the summary model. It named the use for
-  the bill in 4 of 10 uploads in a first probe. In two evaluations, it
-  named the use in 6 of 6 and 2 of 3 uploads. A wrong use matches in full: the gym membership
-  shows no address, but has a similarity of 1.0 for "proof of address".
-  At 0.56, "utility bill" no longer finds the gas bill (0.477). The second
-  call adds about 2 s to each upload.
+  the bill in 4 of 10 tries in a first probe. In two evaluations, it named
+  the use in 6 of 6 and 2 of 3 uploads. A wrong use matches in full: the
+  gym membership shows no address, but has a similarity of 1.0 for "proof
+  of address". At 0.56, "utility bill" no longer finds the gas bill
+  (0.477). The second call adds about 2 s to each upload.
 - **Evidence:** [uses line probe](../meta/notes/2026-12-08-0045-uses-expansion-probe.md);
   [evaluation](../meta/notes/2026-12-08-0047-evaluation.md);
   [per-phrase uses chunks](../meta/notes/2026-12-08-0050-per-phrase-uses-chunks.md);
