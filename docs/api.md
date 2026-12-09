@@ -76,8 +76,9 @@ Each upload makes two calls to the summary model:
    keeps up to 5 uses phrases.
 
 The ingest pipeline divides the title and the content into chunks of 150
-tokens. A token is one English word, or one CJK character. It also makes
-one chunk for each uses phrase. The embedding model
+tokens. A token is about one English word. Hyphens and slashes also split
+words and numbers. In Chinese text, a token is one character. The ingest
+pipeline also makes one chunk for each uses phrase. The embedding model
 makes an embedding for each chunk. The API never returns the uses line
 ([the uses line](configuration.md#the-uses-line)).
 

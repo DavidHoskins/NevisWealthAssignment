@@ -5,7 +5,7 @@ It uses FastAPI and OpenSearch, and a local summary model writes a summary
 of each document at upload.
 
 [Quick start](QUICKSTART.md) · [API](docs/api.md) · [Trade-offs and next steps](docs/trade-offs-and-next-steps.md) ·
-[Configuration](docs/configuration.md) · [Operations](docs/operations.md)
+[Configuration](docs/configuration.md) · [Operations](docs/operations.md) · [Example queries](docs/examples.md)
 
 | Endpoint | What it does |
 |---|---|
@@ -113,7 +113,7 @@ Mary Smith matches on her description. The bill does not contain
 its best chunk has a similarity of 0.655, over the 0.56 threshold.
 [Example queries](docs/examples.md) shows the brief's two examples.
 `NevisWealth` returns John Doe, from his email. `address proof` returns
-Mary Smith, but not the bill in the recorded run ([why](#key-limitations)).
+Mary Smith, but not the bill in the recorded run ([how often](#key-limitations)).
 
 Each error is `application/problem+json` (RFC 9457), with `type`, `title`,
 `status` and `detail`. The [API reference](docs/api.md) has the input
@@ -123,7 +123,9 @@ rules, the search rules and the status codes.
 
 - **The brief's "address proof" example does not work each time.**
   Semantic search finds the bill only when the uses line names the use,
-  for example "proof of address".
+  for example "proof of address". In a first probe, the summary model named
+  it for the bill in 4 of 10 tries. It named it in 6 of 6 and 2 of 3 uploads
+  in two evaluations, and in 2 of 3 seed loads.
 - **A wrong uses phrase matches in full.** The gym membership shows no
   address, but it has a similarity of 1.0 for "proof of address".
 - **The 0.56 threshold rests on a small set** of 25 documents and 22
@@ -139,9 +141,8 @@ The full list is in [known limitations](docs/trade-offs-and-next-steps.md#known-
 ## More documentation
 
 - [The code map](QUICKSTART.md#where-to-look-in-the-code): the main files for search, upload and the summary model.
-- [Trade-offs and next steps](docs/trade-offs-and-next-steps.md): each
-  decision with its reason and cost, the evaluation evidence, all known
-  limitations and what we do next.
+- [Trade-offs and next steps](docs/trade-offs-and-next-steps.md): each decision with
+  its reason and cost, the evaluation evidence, all known limitations and what we do next.
 - [API](docs/api.md) · [Example queries](docs/examples.md) ·
   [Configuration](docs/configuration.md) · [Operations](docs/operations.md) ·
   [Evaluation](docs/evaluation.md) · [Development](docs/development.md)

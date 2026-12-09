@@ -212,6 +212,7 @@ Code, commands, variables and endpoint names stay as they are.
 | deploy | run on a server: not built | (do not use for `make up`) |
 | startup check | the seven steps before the API serves | bootstrap (in prose) |
 | API key | the `X-API-Key` value | token, the key (before first use) |
+| token | the chunk unit of the standard analyser: about one English word (added in 0067). Qualify other uses: "subword token" (MiniLM), "the context of 8192 tokens" (summary model), `SUMMARY_MAX_TOKENS` | (do not use for the API key) |
 
 ### STE rules used
 

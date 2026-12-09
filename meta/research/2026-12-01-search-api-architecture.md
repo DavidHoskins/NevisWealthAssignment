@@ -43,13 +43,13 @@ summaries**. Everything runs through docker-compose and a Makefile, on Linux.
     "NevisWealth" matches `john.doe@neviswealth.com`.
   - **Documents** use OpenSearch's `hybrid` query: BM25 keyword search plus a
     `neural` query on MiniLM embeddings. The embedding model is hosted in
-    ML Commons; an ingest pipeline splits documents into 150-word chunks and
-    embeds them; a search pipeline normalises and combines the scores.
-    "address proof" should find a utility bill. MiniLM alone doesn't
-    (0022). Since 0045 the summary model writes a short "uses" line for
-    each document at upload, each of its phrases embedded as one more chunk
-    (0050; switchable). It
-    finds the bill when the line names "proof of address", but the model
+    ML Commons; an ingest pipeline splits documents into 150-token chunks
+    (about 150 English words) and embeds them; a search pipeline
+    normalises and combines the scores. "address proof" should find a
+    utility bill. MiniLM alone doesn't (0022). Since 0045 the summary model
+    writes a short "uses" line for each document at upload, each of its
+    phrases embedded as one more chunk (0050; switchable). It finds the
+    bill when the line names "proof of address", but the summary model
     did so only about 4 times in 10 in the 0045 probe (6 of 6 in 0047's
     evaluation, which also saw it name the use for documents with no
     address), so the example isn't met reliably (open question 2, 8.7).
@@ -455,9 +455,10 @@ Steps:
 
 **Why 150 tokens (about 150 English words):**
 
-- The chunker counts the tokens of the standard analyser: one per English
-  word, one per CJK character (0066 checked this with the pipeline's
-  `_simulate`). MiniLM's limit is 256 *subword* tokens, including 2 marker
+- The chunker counts the tokens of the standard analyser: about one per
+  English word (hyphens and slashes also split words and numbers), one per
+  Chinese character (0066 checked English words and Chinese characters with
+  the pipeline's `_simulate`). MiniLM's limit is 256 *subword* tokens, including 2 marker
   tokens.
 - English averages about 1.3 subwords per word, and number-heavy financial
   text (IBANs, amounts, surnames) splits further.
@@ -2126,7 +2127,7 @@ test-deploy-smoke` passing before deployment.
   embedding model by itself, and embedding requests fail until it ends
   (`400` "Model not ready yet", answered `503`). In 0059's tests the load
   took up to about 17 s after OpenSearch answered, and the model's stored
-  state read `DEPLOYED` for its first 8 s; a restart of OpenSearch alone
+  state read `DEPLOYED` for about its first 8 s; a restart of OpenSearch alone
   gave about 40 s of `503` in all (about 24 s until OpenSearch answered,
   then the load). Since 0059 the startup check and `/health` read the live state
   from the profile API instead, so after `make down` and `make up` the api

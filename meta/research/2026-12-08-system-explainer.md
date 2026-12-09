@@ -587,9 +587,9 @@ anything but `CREATED`, `RUNNING` or `COMPLETED` stops the start
 **The live state.** The stored state is a record in the ML Commons model
 index. After an OpenSearch restart on data that exists, ML Commons loads
 the model again. In the 0059 tests, the load took up to about 17 s after
-OpenSearch answered. For the first 8 s of the load, the record still read
-`DEPLOYED`, but no node had the model loaded. A search or an upload fails
-until the load ends. The ML Commons profile API,
+OpenSearch answered. For about the first 8 s of the load, the record still
+read `DEPLOYED`, but no node had the model loaded. A search or an upload
+fails until the load ends. The ML Commons profile API,
 `GET /_plugins/_ml/profile/models/<id>`, gives the state on each node.
 `live_model_state` reads it (`app/bootstrap/opensearch.py:12-21`):
 
@@ -1103,8 +1103,10 @@ embedding_chunks_vector:
 
 A long document has several content chunks before the phrases. Each content
 chunk holds up to 150 tokens, with a 20% overlap with the next chunk. A token
-is one word of the standard analyser: one English word, or one CJK character
-(0066 checked this with the pipeline's `_simulate`).
+is one word of the standard analyser, about one English word. The analyser
+also splits words and numbers at hyphens and slashes. In Chinese text, a
+token is one character. 0066 checked the chunk size with the pipeline's
+`_simulate`, on English words and on Chinese characters.
 
 **Why 150 tokens.** MiniLM reads at most 256 subword tokens, two of them
 markers. It cuts longer input silently. English has about 1.3 subwords for
@@ -1382,12 +1384,14 @@ field, and no client has that.
 tie goes to the client. The response is `[Mary, bill]`. The bill item has no
 `content` and no `uses` (`tests/integration/test_search.py:130-137`).
 
-**The weak point.** This works only when the LLM names "proof of address".
-In the run recorded in Example queries (0066), the model gave the bill
-"Record of payment, billing information, utility usage". The best chunk
-reached a cosine of 0.285, and the bill was not in the results. The hit
-rate was about 4 in 10 in 0045, 6 of 6 in 0047 and 2 of 3 in 0050 (design
-8.7). The integration test seeds a fixed uses line to make the result
+**The weak point.** This works only when the summary model names "proof of
+address". In the run recorded in `docs/examples.md` (0066), the summary
+model gave the bill "Record of payment, billing information, utility
+usage". The best chunk reached a cosine of 0.285, and the bill was not in
+the results. The hit rate was 4 of 10 in 0045, 6 of 6 in 0047 and 2 of 3 in
+0050 (design 8.7). The 0045 figure counts probe calls, not uploads. Of
+three seed loads, two found the bill: 0057 and the second load in 0066
+(4.2). The integration test seeds a fixed uses line to make the result
 stable.
 
 In summary: `q` is validated, two queries run in parallel, the client query

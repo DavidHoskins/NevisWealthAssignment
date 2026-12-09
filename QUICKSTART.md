@@ -53,7 +53,7 @@ Each email must be unique, so the first command makes a new email each time. The
 
     curl -sS -w '\n%{http_code}\n' -X POST "http://127.0.0.1:8000/clients/$CLIENT/documents" -H "X-API-Key: $KEY" -H "Content-Type: application/json" -d '{"title": "Pension transfer note", "content": "Tomasz Nowak asks to move his workplace pension from Harbour Life to a self-invested personal pension. Transfer value 48,200 GBP. No exit fee."}'
 
-The API returns the document with its `id`, `created_at` and `summary`, and the last line of the output is `201`. The summary model writes the summary during the request, so an upload takes some seconds. If `CLIENT` is empty, this command gets `404` with the detail `Not Found`. Fix the cause. Then run the first four commands of this step again.
+The API returns the document with its `id`, `created_at` and `summary`, and the last line of the output is `201`. The summary model writes the summary during the request, so an upload takes some seconds. If `CLIENT` is empty, this command gets `404` with the detail `Not Found`. First correct the cause that the create command shows in its `detail`. Then run the first four commands of this step again.
 
     curl -H "X-API-Key: $KEY" 'http://127.0.0.1:8000/search?q=pension%20transfer'
 
