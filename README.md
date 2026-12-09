@@ -56,6 +56,8 @@ when the similarity of a chunk reaches a threshold. Reciprocal rank fusion
 
 Requirements: Linux (tested on WSL Ubuntu), Docker with Compose 2.24.4 or
 later, GNU make, about 6 GB of Docker memory, `vm.max_map_count` ≥ 262144.
+We did not test macOS on Apple Silicon or Windows without WSL. On Docker
+Desktop, set the memory to 6 GB or more.
 
     make up      # create .env with a random API key if missing, build the API image, start the stack
     make seed    # create three clients and upload four documents from data/seed.json
